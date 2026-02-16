@@ -37,8 +37,9 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	implementation 'com.opencsv:opencsv:5.9'
     implementation 'me.paulschwarz:spring-dotenv:4.0.0'
-
+	implementation 'com.mysql:mysql-connector-j:8.3.0'
 }
 
 tasks.named('test') {
