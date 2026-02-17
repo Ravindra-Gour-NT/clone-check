@@ -3,6 +3,8 @@ package com.nucleusteq.isms.model;
 import com.nucleusteq.isms.enums.StatusEnum;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
@@ -36,7 +38,8 @@ public class TrustServicesCriteria {
     private String description;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "status", nullable = false, columnDefinition = "status_enum")
     private StatusEnum status;
 
     @Column(name = "created_by", nullable = false)
