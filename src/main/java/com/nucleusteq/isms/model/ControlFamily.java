@@ -29,6 +29,7 @@ public class ControlFamily {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+//    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private String status;
 
@@ -46,8 +47,8 @@ public class ControlFamily {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
         status = "active";
-        createdBy = 1L;
-        updatedBy = 1L;
+        createdBy = 1L;  //adding 1L because we need to fetch the user for these fields
+        updatedBy = 1L;  //the user will be fetched from the current session
     }
 
     @PreUpdate
@@ -55,6 +56,30 @@ public class ControlFamily {
         updatedAt = LocalDateTime.now();
         updatedBy = 1L;
     }
+//
+//    public enum Status {
+//        active,
+//        inactive
+//    }
+
+
+//    public enum Status {
+//        ACTIVE,
+//        INACTIVE;
+//
+//        public static Status fromString(String status) {
+//            if (status != null) {
+//                for (Status s : Status.values()) {
+//                    if (s.name().equalsIgnoreCase(status)) {
+//                        return s;
+//                    }
+//                }
+//            }
+//            throw new IllegalArgumentException("No enum constant for status: " + status);
+//        }
+//    }
+
+
 }
 
 
