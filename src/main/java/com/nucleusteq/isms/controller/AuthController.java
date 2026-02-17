@@ -29,37 +29,14 @@ public class AuthController {
             @Valid @RequestBody UserLoginRequest request
     ) {
 
-        try {
+        AuthResponse authResponse =
+                userService.authenticateUser(request);
 
-            AuthResponse authResponse =
-                    userService.authenticateUser(request);
-
-            return ResponseEntity.ok(
-                    ApiResponse.success(
-                            "Login successful",
-                            authResponse
-                    )
-            );
-
-        } catch (IllegalArgumentException e) {
-
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(ApiResponse.error(
-                            "UNAUTHORIZED",
-                            e.getMessage()
-                    ));
-
-        } catch (Exception e) {
-
-            log.error("Login error", e);
-
-            return ResponseEntity.status(
-                            HttpStatus.INTERNAL_SERVER_ERROR
-                    )
-                    .body(ApiResponse.error(
-                            "INTERNAL_SERVER_ERROR",
-                            "Login failed"
-                    ));
-        }
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Login successful",
+                        authResponse
+                )
+        );
     }
 }
