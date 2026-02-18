@@ -23,12 +23,12 @@ public class ControlDTO {
     private String pitfalls;
     private Boolean isActive;
     private String status;
-    private Long frameworkId;
-    private String frameworkName;
+    private Long policyId;
+    private String policyName;
     private Long trustServicesCriteriaId;
     private String trustServicesCriteriaName;
-    private Long controlGroupId;
-    private String controlGroupName;
+    private Long controlFamilyId;
+    private String controlFamilyName;
     private Long assignedDepartmentId;
     private String assignedDepartmentName;
     private Long assignedToUserId;

@@ -19,7 +19,7 @@ public class ControlCreateRequest {
     private String checklist;
     private String pitfalls;
     private Boolean isActive = true;
-    private Long frameworkId;
+    private Long policyId;
     private Long trustServicesCriteriaId;
-    private Long controlGroupId;
+    private Long controlFamilyId;
 }

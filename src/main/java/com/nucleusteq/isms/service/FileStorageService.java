@@ -13,26 +13,37 @@ public class FileStorageService {
     private final String uploadDir =
             System.getProperty("user.dir") + File.separator +
                     "uploads" + File.separator +
-                    "frameworks" + File.separator;
+                    "policies" + File.separator;
 
-    public String saveFrameworkFile(MultipartFile file) throws IOException {
+    public String savePolicyFile(MultipartFile file) throws IOException {
+
         if (file == null || file.isEmpty())
             throw new RuntimeException("File is empty");
 
-    String filename = UUID.randomUUID() + "_" + file.getOriginalFilename();
+        if(file.getSize()>10_000_000)
+            throw new RuntimeException("Too large");
 
-    if (!(filename.endsWith(".pdf") || filename.endsWith(".docx")))
-        throw new RuntimeException("Only PDF and DOCX allowed");
+        String uploadDir =
+                System.getProperty("user.dir")
+                        + "/uploads/policies/";
 
-    File dir = new File(uploadDir);
+        File dir = new File(uploadDir);
 
-    if (!dir.exists())
-        dir.mkdirs();
+        if (!dir.exists())
+            dir.mkdirs();
 
-    String path = uploadDir + filename;
+        String filename =
+                UUID.randomUUID()
+                        + "_"
+                        + file.getOriginalFilename();
 
-    file.transferTo(new File(path));
+        if(!(filename.endsWith(".pdf") || filename.endsWith(".docx")))
+            throw new RuntimeException("Only PDF/DOCX allowed");
 
-    return "uploads/frameworks/" + filename;
-}
+        String path = uploadDir + filename;
+        file.transferTo(new File(path));
+
+        return "uploads/policies/" + filename;
+
+    }
 }

@@ -16,19 +16,20 @@ public class Control {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @Column(name="control_id")
+    private Long controlId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "framework_id", nullable = false)
-    private Framework framework;
+    @JoinColumn(name = "policy_id")
+    private Policy policy;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "trust_services_criteria_id")
     private TrustServicesCriteria trustServicesCriteria;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "control_group_id")
-    private ControlGroup controlGroup;
+    @JoinColumn(name = "control_family_id",nullable = false)
+    private ControlFamilies controlFamilies;
 
     @Column(name = "evidence_id")
     private Long evidenceId;
@@ -66,13 +67,18 @@ public class Control {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
-    @Column(name = "created_by")
-    private Long createdBy;
+    @ManyToOne
+    @JoinColumn(name = "created_by", nullable = false)
+    private User createdBy;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @ManyToOne
+    @JoinColumn(name = "updated_by", nullable = false)
+    private User updatedBy;
+
+    @Column(name = "created_at",nullable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at")
+    @Column(name = "updated_at",nullable = false)
     private LocalDateTime updatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -84,7 +90,7 @@ public class Control {
     private User assignedTo;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status")
+    @Column(name = "status", nullable = false)
     private ControlStatus status;
 
     public enum ControlStatus{

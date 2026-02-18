@@ -4,13 +4,13 @@ import com.nucleusteq.isms.dto.ControlDTO;
 import com.nucleusteq.isms.dto.ControlCreateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
 import com.nucleusteq.isms.model.*;
+import com.nucleusteq.isms.model.Control.ControlStatus;
 import com.nucleusteq.isms.repository.*;
 import com.opencsv.CSVReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import com.nucleusteq.isms.model.Control.ControlStatus;
 
 import java.io.InputStreamReader;
 import java.util.ArrayList;
@@ -24,48 +24,106 @@ public class ControlService {
     private ControlRepository controlRepository;
 
     @Autowired
-    private FrameworkRepository frameworkRepository;
+    private UserRepository userRepository;
+
+    @Autowired
+    private PolicyRepository policyRepository;
 
     @Autowired
     private TrustServicesCriteriaRepository trustServicesCriteriaRepository;
 
     @Autowired
-    private ControlGroupRepository controlGroupRepository;
+    private ControlFamiliesRepository controlFamiliesRepository;
+
+    // GET ALL CONTROLS
+    @Transactional(readOnly = true)
+    public List<ControlDTO> getAllControls(
+    ) {
+
+        List<Control> controls;
+
+
+        return controlRepository.findAll()
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+
+    }
+
+    // GET CONTROLS BY POLICY
+    @Transactional(readOnly = true)
+    public List<ControlDTO> getControlsByPolicy(Long policyId) {
+
+        return controlRepository.findByPolicyPolicyId(policyId)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+
+    }
 
     @Transactional(readOnly = true)
-    public List<ControlDTO> getAllControls() {
-        return controlRepository.findAll().stream()
+    public List<ControlDTO> searchControls(String keyword) {
+
+        return controlRepository
+                .searchControls(keyword)
+                .stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
+
     }
+
     @Transactional(readOnly = true)
-    public List<ControlDTO> getControlsByFramework(Long frameworkId) {
-        return controlRepository.findActiveControlsByFramework(frameworkId).stream()
+    public List<ControlDTO> getExternalAuditQueue() {
+
+        return controlRepository
+                .findByStatus(ControlStatus.APPROVED)
+                .stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
+
     }
+
+    // GET BY ID
     @Transactional(readOnly = true)
     public ControlDTO getControlById(Long id) {
+
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Control not found"));
+
         return convertToDTO(control);
+
     }
 
+    // CREATE CONTROL
     @Transactional
     public ControlDTO createControl(ControlCreateRequest request) {
+
         if (request.getControlCode() == null || request.getControlCode().isEmpty())
             throw new RuntimeException("Control code required");
 
         if (request.getControlStatement() == null || request.getControlStatement().isEmpty())
             throw new RuntimeException("Control statement required");
 
-        if(controlRepository.findByControlCode(request.getControlCode()).isPresent())
+        if (controlRepository.findByControlCode(request.getControlCode()).isPresent())
             throw new RuntimeException("Control code already exists");
-            
-        Framework framework = frameworkRepository.findById(request.getFrameworkId())
-                .orElseThrow(() -> new RuntimeException("Framework not found"));
+
+
+        Policy policy = policyRepository.findById(request.getPolicyId())
+                .orElseThrow(() -> new RuntimeException("Policy not found"));
+
+        ControlFamilies family = controlFamiliesRepository.findById(request.getControlFamilyId())
+                .orElseThrow(() -> new RuntimeException("Control family not found"));
+
+        User user = (User) userRepository.findById(1L)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         Control control = new Control();
+
+        control.setPolicy(policy);
+        control.setControlFamilies(family);
+        control.setCreatedBy(user);
+        control.setUpdatedBy(user);
+
         control.setControlCode(request.getControlCode());
         control.setControlObjective(request.getControlObjective());
         control.setControlStatement(request.getControlStatement());
@@ -77,105 +135,168 @@ public class ControlService {
         control.setChecklist(request.getChecklist());
         control.setPitfalls(request.getPitfalls());
         control.setIsActive(request.getIsActive());
-        control.setFramework(framework);
 
-        if (request.getTrustServicesCriteriaId() != null) {
-            TrustServicesCriteria tsc = trustServicesCriteriaRepository.findById(request.getTrustServicesCriteriaId())
-                    .orElseThrow(() -> new RuntimeException("Trust Services Criteria not found"));
-            control.setTrustServicesCriteria(tsc);
-        }
-
-        if (request.getControlGroupId() != null) {
-            ControlGroup group = controlGroupRepository.findById(request.getControlGroupId())
-                    .orElseThrow(() -> new RuntimeException("Control Group not found"));
-            control.setControlGroup(group);
-        }
-
-        control = controlRepository.save(control);
-        return convertToDTO(control);
-    }
-
-    @Transactional
-    public ControlDTO updateControl(Long id, ControlUpdateRequest request) {
-        Control control = controlRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Control not found"));
 
         if (request.getTrustServicesCriteriaId() != null) {
 
             TrustServicesCriteria tsc =
-                trustServicesCriteriaRepository.findById(
-                    request.getTrustServicesCriteriaId())
-                .orElseThrow(() -> new RuntimeException("TrustServicesCriteria not found"));
+                    trustServicesCriteriaRepository
+                            .findById(request.getTrustServicesCriteriaId())
+                            .orElseThrow(() -> new RuntimeException("Trust Services Criteria not found"));
 
             control.setTrustServicesCriteria(tsc);
+
         }
 
-        if (request.getControlGroupId() != null) {
+        control = controlRepository.save(control);
 
-            ControlGroup group =
-                controlGroupRepository.findById(
-                    request.getControlGroupId())
-                .orElseThrow(() -> new RuntimeException("ControlGroup not found"));
+        return convertToDTO(control);
 
-            control.setControlGroup(group);
+    }
+
+    // UPDATE CONTROL
+    @Transactional
+    public ControlDTO updateControl(Long id, ControlUpdateRequest request) {
+
+        Control control = controlRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Control not found"));
+
+        User user = userRepository.findById(1L)
+                .orElseThrow(() -> new RuntimeException(
+                        "Hardcoded user 1 not found"));
+
+        control.setUpdatedBy(user);
+
+        if (request.getTrustServicesCriteriaId() != null) {
+
+            TrustServicesCriteria tsc =
+                    trustServicesCriteriaRepository
+                            .findById(request.getTrustServicesCriteriaId())
+                            .orElseThrow(() -> new RuntimeException("Trust Services Criteria not found"));
+
+            control.setTrustServicesCriteria(tsc);
+
         }
 
-        if (request.getControlObjective() != null) {
+        if (request.getControlFamilyId() != null) {
+
+            ControlFamilies family =
+                    controlFamiliesRepository
+                            .findById(request.getControlFamilyId())
+                            .orElseThrow(() -> new RuntimeException("Control Family not found"));
+
+            control.setControlFamilies(family);
+
+        }
+
+        if (request.getControlObjective() != null)
             control.setControlObjective(request.getControlObjective());
-        }
-        if (request.getControlStatement() != null) {
+
+        if (request.getControlStatement() != null)
             control.setControlStatement(request.getControlStatement());
-        }
-        if (request.getControlDefinition() != null) {
+
+        if (request.getControlDefinition() != null)
             control.setControlDefinition(request.getControlDefinition());
-        }
-        if (request.getControlPurpose() != null) {
+
+        if (request.getControlPurpose() != null)
             control.setControlPurpose(request.getControlPurpose());
-        }
-        if (request.getKeyComponents() != null) {
+
+        if (request.getKeyComponents() != null)
             control.setKeyComponents(request.getKeyComponents());
-        }
-        if (request.getImplementation() != null) {
+
+        if (request.getImplementation() != null)
             control.setImplementation(request.getImplementation());
-        }
-        if (request.getFaq() != null) {
+
+        if (request.getFaq() != null)
             control.setFaq(request.getFaq());
-        }
-        if (request.getChecklist() != null) {
+
+        if (request.getChecklist() != null)
             control.setChecklist(request.getChecklist());
-        }
-        if (request.getPitfalls() != null) {
+
+        if (request.getPitfalls() != null)
             control.setPitfalls(request.getPitfalls());
-        }
-        if (request.getIsActive() != null) {
+
+        if (request.getIsActive() != null)
             control.setIsActive(request.getIsActive());
-        }
+
 
         control = controlRepository.save(control);
         return convertToDTO(control);
     }
-
-    @Transactional
-    public void deleteControl(Long id) {
-        controlRepository.deleteById(id);
-    }
-
+    // Control Filters
     @Transactional(readOnly = true)
-    public List<ControlDTO> searchControls(String keyword) {
-        return controlRepository.searchControls(keyword).stream()
+    public List<ControlDTO> getControlsWithFilters(
+            Long policyId,
+            Long familyId,
+            Long criteriaId,
+            String status,
+            Boolean isActive
+    ) {
+
+        List<Control> controls = controlRepository.findAll();
+
+        if (policyId != null) {
+
+            controls = controls.stream()
+                    .filter(c ->
+                            c.getPolicy() != null &&
+                                    c.getPolicy().getPolicyId().equals(policyId))
+                    .collect(Collectors.toList());
+        }
+
+        if (familyId != null) {
+
+            controls = controls.stream()
+                    .filter(c ->
+                            c.getControlFamilies() != null &&
+                                    c.getControlFamilies().getControlFamilyId().equals(familyId))
+                    .collect(Collectors.toList());
+        }
+
+        if (criteriaId != null) {
+
+            controls = controls.stream()
+                    .filter(c ->
+                            c.getTrustServicesCriteria() != null &&
+                                    c.getTrustServicesCriteria().getTrustServicesCriteriaId().equals(criteriaId))
+                    .collect(Collectors.toList());
+        }
+
+        if (status != null) {
+
+            ControlStatus enumStatus =
+                    ControlStatus.valueOf(status.toUpperCase());
+
+            controls = controls.stream()
+                    .filter(c -> c.getStatus() == enumStatus)
+                    .collect(Collectors.toList());
+        }
+
+        if (isActive != null) {
+
+            controls = controls.stream()
+                    .filter(c ->
+                            c.getIsActive() != null &&
+                                    c.getIsActive().equals(isActive))
+                    .collect(Collectors.toList());
+        }
+
+        return controls.stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
-    @Transactional(readOnly = true)
-    public List<ControlDTO> getExternalAuditQueue() {
 
-    return controlRepository
-            .findByStatus(ControlStatus.APPROVED)
-            .stream()
-            .map(this::convertToDTO)
-            .collect(Collectors.toList());
+    // DELETE
+    @Transactional
+    public void deleteControl(Long id) {
 
+        Control control = controlRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Control not found"));
+
+        controlRepository.delete(control);
     }
+
+    // STATUS UPDATE
     @Transactional
     public ControlDTO updateStatus(Long id, ControlStatus status) {
 
@@ -187,45 +308,79 @@ public class ControlService {
         return convertToDTO(controlRepository.save(control));
     }
 
-
+    // CSV UPLOAD
     @Transactional
-    public List<ControlDTO> uploadControlsFromCSV(MultipartFile file, Long frameworkId) {
+    public List<ControlDTO> uploadControlsFromCSV(
+            MultipartFile file,
+            Long policyId) {
 
-        Framework framework = frameworkRepository.findById(frameworkId)
-                .orElseThrow(() -> new RuntimeException("Framework not found"));
+        String filename = file.getOriginalFilename();
+        if (filename == null || !filename.toLowerCase().endsWith(".csv")) {
+            throw new RuntimeException("Only CSV file allowed");
+        }
+
+        Policy policy = policyRepository.findById(policyId)
+                .orElseThrow(() -> new RuntimeException("Policy not found"));
+        // REQUIRED: valid user (schema requires created_by, updated_by)
+        User user = userRepository.findById(1L)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         List<ControlDTO> successList = new ArrayList<>();
+        List<String> errorList = new ArrayList<>();
 
-        try (CSVReader reader = new CSVReader(new InputStreamReader(file.getInputStream()))) {
+        try (CSVReader reader =
+                     new CSVReader(
+                             new InputStreamReader(file.getInputStream()))) {
 
             String[] row;
-            boolean isHeader = true;
+            int rowNumber = 0;
+            boolean header = true;
 
             while ((row = reader.readNext()) != null) {
-
-                if (isHeader) {
-                    isHeader = false;
+                rowNumber++;
+                if (header) {
+                    header = false;
                     continue;
                 }
-
                 try {
+                    // Validate column count safely
+                    if (row.length < 4) {
 
-                    if(row.length < 2)
-                        throw new RuntimeException("Invalid CSV format");
+                        errorList.add(
+                                "Row " + rowNumber +
+                                        ": insufficient columns");
+
+                        continue;
+                    }
 
                     String code = row[0] != null ? row[0].trim() : "";
                     String statement = row[1] != null ? row[1].trim() : "";
+                    Long familyId = Long.parseLong(row[2].trim());
+                    Long tscId = Long.parseLong(row[3].trim());
 
-                    if (code.isEmpty() || statement.isEmpty())
-                        throw new RuntimeException("Code or Statement empty");
+                    ControlFamilies family =
+                            controlFamiliesRepository.findById(familyId)
+                                    .orElseThrow(() ->
+                                            new RuntimeException("Control family not found: " + familyId));
+
+                    TrustServicesCriteria tsc =
+                            trustServicesCriteriaRepository.findById(tscId)
+                                    .orElseThrow(() ->
+                                            new RuntimeException("TSC not found: " + tscId));
 
                     if (controlRepository.findByControlCode(code).isPresent())
-                        throw new RuntimeException("Duplicate control code");
+                        throw new RuntimeException("Duplicate code");
+
 
                     Control control = new Control();
+
+                    control.setPolicy(policy);
+                    control.setControlFamilies(family);
+                    control.setTrustServicesCriteria(tsc);
+                    control.setCreatedBy(user);
+                    control.setUpdatedBy(user);
                     control.setControlCode(code);
                     control.setControlStatement(statement);
-                    control.setFramework(framework);
                     control.setIsActive(true);
 
                     Control saved = controlRepository.save(control);
@@ -233,30 +388,37 @@ public class ControlService {
                     successList.add(convertToDTO(saved));
 
                 } catch (Exception ex) {
-
-                    System.out.println("Skipped row: " + ex.getMessage());
-
+                    errorList.add(
+                            "Row " + rowNumber + ": " + ex.getMessage()
+                    );
                 }
+
             }
-
         } catch (Exception ex) {
+            throw new RuntimeException("CSV upload failed:"+ex.getMessage());
+        }
 
-            throw new RuntimeException("CSV processing failed");
+        if(successList.isEmpty()) {
+            throw new RuntimeException("No controls uploaded. Errors: " + errorList);
+        }
 
+        if (!errorList.isEmpty()) {
+            System.out.println("CSV Upload Errors:");
+            errorList.forEach(System.out::println);
         }
 
         return successList;
     }
 
-
+    // CONVERT TO DTO
     private ControlDTO convertToDTO(Control control) {
 
         ControlDTO dto = new ControlDTO();
 
-        dto.setId(control.getId());
+        dto.setId(control.getControlId());
         dto.setControlCode(control.getControlCode());
-        dto.setControlObjective(control.getControlObjective());
         dto.setControlStatement(control.getControlStatement());
+        dto.setControlObjective(control.getControlObjective());
         dto.setControlDefinition(control.getControlDefinition());
         dto.setControlPurpose(control.getControlPurpose());
         dto.setKeyComponents(control.getKeyComponents());
@@ -264,78 +426,36 @@ public class ControlService {
         dto.setFaq(control.getFaq());
         dto.setChecklist(control.getChecklist());
         dto.setPitfalls(control.getPitfalls());
+        dto.setStatus(
+                control.getStatus() != null ?
+                        control.getStatus().name() : null
+        );
         dto.setIsActive(control.getIsActive());
         dto.setCreatedAt(control.getCreatedAt());
         dto.setUpdatedAt(control.getUpdatedAt());
 
-        dto.setUpdatedAt(control.getUpdatedAt());
-
-        if (control.getStatus() != null) {
-            dto.setStatus(control.getStatus().name());
-        }
-        // Framework
-        if (control.getFramework() != null) {
-
-            dto.setFrameworkId(
-                control.getFramework().getFrameworkId()
-            );
-
-            dto.setFrameworkName(
-                control.getFramework().getName()
-            );
+        if (control.getPolicy() != null) {
+            dto.setPolicyId(control.getPolicy().getPolicyId());
+            dto.setPolicyName(control.getPolicy().getName());
         }
 
-        // Trust Criteria
         if (control.getTrustServicesCriteria() != null) {
 
             dto.setTrustServicesCriteriaId(
-                control.getTrustServicesCriteria().getTrustServicesCriteriaId()
-            );
+                    control.getTrustServicesCriteria().getTrustServicesCriteriaId());
 
             dto.setTrustServicesCriteriaName(
-                control.getTrustServicesCriteria().getName()
-            );
+                    control.getTrustServicesCriteria().getName());
         }
 
-        // Control Group
-        if (control.getControlGroup() != null) {
+        if (control.getControlFamilies() != null) {
 
-            dto.setControlGroupId(
-                control.getControlGroup().getControlGroupId()
-            );
+            dto.setControlFamilyId(
+                    control.getControlFamilies().getControlFamilyId());
 
-            dto.setControlGroupName(
-                control.getControlGroup().getName()
-            );
+            dto.setControlFamilyName(
+                    control.getControlFamilies().getName());
         }
-
-        // ADD THIS PART (VERY IMPORTANT)
-
-        if (control.getAssignedDepartment() != null) {
-
-            dto.setAssignedDepartmentId(
-                control.getAssignedDepartment().getId()
-            );
-
-            dto.setAssignedDepartmentName(
-                control.getAssignedDepartment().getName()
-            );
-        }
-
-        if (control.getAssignedTo() != null) {
-
-            dto.setAssignedToUserId(
-                control.getAssignedTo().getId()
-            );
-
-            dto.setAssignedToUserName(
-                control.getAssignedTo().getFirstName()
-                + " " +
-                control.getAssignedTo().getLastName()
-            );
-        }
-
         return dto;
     }
-
 }

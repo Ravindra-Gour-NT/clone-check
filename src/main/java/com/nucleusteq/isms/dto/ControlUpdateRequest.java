@@ -19,5 +19,5 @@ public class ControlUpdateRequest {
     private String pitfalls;
     private Boolean isActive;
     private Long trustServicesCriteriaId;
-    private Long controlGroupId;
+    private Long controlFamilyId;
 }

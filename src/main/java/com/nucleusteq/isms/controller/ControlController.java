@@ -19,10 +19,24 @@ public class ControlController {
 
     @Autowired
     private ControlService controlService;
-
+    // Get all the controls
     @GetMapping
-    public ResponseEntity<List<ControlDTO>> getAllControls() {
-        return ResponseEntity.ok(controlService.getAllControls());
+    public ResponseEntity<List<ControlDTO>> getAllControls(
+            @RequestParam(required = false) Long policyId,
+            @RequestParam(required = false) Long familyId,
+            @RequestParam(required = false) Long criteriaId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Boolean isActive
+    ) {
+        return ResponseEntity.ok(
+                controlService.getControlsWithFilters(
+                        policyId,
+                        familyId,
+                        criteriaId,
+                        status,
+                        isActive
+                )
+        );
     }
 
     @GetMapping("/{id}")
@@ -41,32 +55,52 @@ public class ControlController {
     }
 
 
-    @GetMapping("/framework/{frameworkId}")
-    public ResponseEntity<List<ControlDTO>> getControlsByFramework(@PathVariable Long frameworkId) {
-        return ResponseEntity.ok(controlService.getControlsByFramework(frameworkId));
+    @GetMapping("/policy/{policyId}")
+    public ResponseEntity<List<ControlDTO>> getControlsByPolicy(
+            @PathVariable Long policyId) {
+
+        return ResponseEntity.ok(
+                controlService.getControlsByPolicy(policyId)
+        );
+
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<ControlDTO>> searchControls(@RequestParam String keyword) {
-        return ResponseEntity.ok(controlService.searchControls(keyword));
+    public ResponseEntity<List<ControlDTO>> searchControls(
+            @RequestParam String keyword) {
+
+        return ResponseEntity.ok(
+                controlService.searchControls(keyword)
+        );
+
     }
 
     @PostMapping
     public ResponseEntity<ControlDTO> createControl(@RequestBody ControlCreateRequest request) {
-        return ResponseEntity.ok(controlService.createControl(request));
+        ControlDTO dto =
+                controlService.createControl(request);
+
+        return ResponseEntity
+                .status(201)
+                .body(dto);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ControlDTO> updateControl(
             @PathVariable Long id,
             @RequestBody ControlUpdateRequest request) {
-        return ResponseEntity.ok(controlService.updateControl(id, request));
+        ControlDTO dto =
+                controlService.updateControl(id, request);
+
+        return ResponseEntity.ok(dto);
     }
 
     @GetMapping("/external-audit-queue")
-    public List<ControlDTO> getExternalAuditQueue() {
+    public ResponseEntity<List<ControlDTO>> getExternalAuditQueue() {
 
-        return controlService.getExternalAuditQueue();
+        return ResponseEntity.ok(
+                controlService.getExternalAuditQueue()
+        );
 
     }
 
@@ -80,7 +114,7 @@ public class ControlController {
     @PostMapping("/upload-csv")
     public ResponseEntity<List<ControlDTO>> uploadControlsFromCSV(
             @RequestParam("file") MultipartFile file,
-            @RequestParam("frameworkId") Long frameworkId) {
-        return ResponseEntity.ok(controlService.uploadControlsFromCSV(file, frameworkId));
+            @RequestParam("policyId") Long policyId) {
+        return ResponseEntity.ok(controlService.uploadControlsFromCSV(file, policyId));
     }
 }

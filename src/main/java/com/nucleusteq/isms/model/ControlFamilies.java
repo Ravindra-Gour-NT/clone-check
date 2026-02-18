@@ -10,20 +10,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "control_group")
+@Table(name = "control_families",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"policy_id", "name"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class ControlGroup {
+public class ControlFamilies {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "control_group_id")
-    private Long controlGroupId;
+    @Column(name = "control_family_id")
+    private Long controlFamilyId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "framework_id", nullable = false)
-    private Framework framework;
+    @JoinColumn(name = "policy_id")
+    private Policy policy;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "trust_services_criteria_id")
@@ -35,14 +36,29 @@ public class ControlGroup {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @ManyToOne
+    @JoinColumn(name = "created_by", nullable = false)
+    private User createdBy;
+
+    @ManyToOne
+    @JoinColumn(name = "updated_by", nullable = false)
+    private User updatedBy;
+    @Column(name = "created_at",nullable = false)
     private LocalDateTime createdAt;
 
-    @OneToMany(mappedBy = "controlGroup", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Column(name = "updated_at",nullable = false)
+    private LocalDateTime updatedAt;
+
+    @OneToMany(mappedBy = "controlFamilies", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Control> controls = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
+    @PreUpdate
+    public void onUpdate() {
+        updatedAt = LocalDateTime.now();
     }
 }

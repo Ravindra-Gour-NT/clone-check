@@ -22,8 +22,8 @@ public class TrustServicesCriteria {
     private Long trustServicesCriteriaId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "framework_id", nullable = false)
-    private Framework framework;
+    @JoinColumn(name = "policy_id", nullable = false)
+    private Policy policy;
 
     @Column(name = "name", nullable = false, length = 100)
     private String name; // e.g., "Security", "Availability", "Confidentiality"
@@ -34,8 +34,16 @@ public class TrustServicesCriteria {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @ManyToOne
+    @JoinColumn(name="created_by", nullable=false)
+    private User createdBy;
+
+    @ManyToOne
+    @JoinColumn(name="updated_by", nullable=false)
+    private User updatedBy;
+
     @OneToMany(mappedBy = "trustServicesCriteria", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<ControlGroup> controlGroups = new ArrayList<>();
+    private List<ControlFamilies> controlFamilies = new ArrayList<>();
 
     @OneToMany(mappedBy = "trustServicesCriteria", cascade = CascadeType.ALL)
     private List<Control> controls = new ArrayList<>();
