@@ -48,7 +48,7 @@ public class ControlFamilyService {
     public ControlFamilyResponse update(Long id, ControlFamilyRequest request) {
         ControlFamily entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family now found"));
-
+        entity.setPolicyId(request.getPolicyId());
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
         entity.setUpdatedBy(1L);
