@@ -1,15 +1,19 @@
 package com.nucleusteq.isms.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.nucleusteq.isms.model.UserRole;
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-@JsonIgnoreProperties({"password"})
 @Entity
 @Table(name = "users")
-@Data
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class User {
 
     @Id
@@ -17,38 +21,32 @@ public class User {
     @Column(name = "user_id")
     private Long userId;
 
-    @Column(name = "first_name", nullable = false)
+    @Column(name = "first_name", nullable = false, length = 100)
     private String firstName;
 
-    @Column(name = "middle_name")
+    @Column(name = "middle_name", length = 100)
     private String middleName;
 
-    @Column(name = "last_name", nullable = false)
+    @Column(name = "last_name", nullable = false, length = 100)
     private String lastName;
 
-    @Column(nullable = false, unique = true)
+    @Column(name = "email", nullable = false, unique = true, length = 255)
     private String email;
 
-    @Column(nullable = false)
+    @Column(name = "password", nullable = false, length = 255)
     private String password;
 
     @Enumerated(EnumType.STRING)
-    @Column(name="role", nullable = false)
+    @Column(name = "role", nullable = false)
     private UserRole role;
 
-    @Column(name = "created_at", updatable = false, nullable = false)
-    private LocalDateTime createdAt;
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
 
-    public enum UserRole {
-        ADMIN,
-        DEPARTMENT_HEAD,
-        INTERNAL_AUDITOR,
-        CONTRIBUTOR,
-        EXTERNAL_AUDITOR
-    }
-
-    @PrePersist
-    public void onCreate() {
-        createdAt = LocalDateTime.now();
+    public String getFullName() {
+        return firstName
+                + (middleName != null ? " " + middleName : "")
+                + " " + lastName;
     }
 }

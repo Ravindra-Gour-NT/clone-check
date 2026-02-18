@@ -7,6 +7,7 @@ import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.model.Control.ControlStatus;
 import com.nucleusteq.isms.repository.*;
 import com.opencsv.CSVReader;
+import com.nucleusteq.isms.utils.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,7 +115,9 @@ public class ControlService {
         ControlFamilies family = controlFamiliesRepository.findById(request.getControlFamilyId())
                 .orElseThrow(() -> new RuntimeException("Control family not found"));
 
-        User user = (User) userRepository.findById(1L)
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         Control control = new Control();
@@ -161,9 +164,10 @@ public class ControlService {
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Control not found"));
 
-        User user = userRepository.findById(1L)
-                .orElseThrow(() -> new RuntimeException(
-                        "Hardcoded user 1 not found"));
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         control.setUpdatedBy(user);
 
@@ -321,8 +325,10 @@ public class ControlService {
 
         Policy policy = policyRepository.findById(policyId)
                 .orElseThrow(() -> new RuntimeException("Policy not found"));
-        // REQUIRED: valid user (schema requires created_by, updated_by)
-        User user = userRepository.findById(1L)
+
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         List<ControlDTO> successList = new ArrayList<>();

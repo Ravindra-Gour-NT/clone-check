@@ -4,6 +4,7 @@ import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.PolicyRepository;
+import com.nucleusteq.isms.utils.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -30,7 +31,9 @@ public class PolicyService {
         if(repo.findByNameAndVersion(policy.getName(), policy.getVersion()).isPresent())
             throw new RuntimeException("Policy already exists");
 
-        User user = (User) userRepository.findById(1L)
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         // TEMP: set valid user id
@@ -44,7 +47,9 @@ public class PolicyService {
         Policy policy = repo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Policy not found"));
 
-        User user = (User) userRepository.findById(1L)
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         if (req.getName() != null)
