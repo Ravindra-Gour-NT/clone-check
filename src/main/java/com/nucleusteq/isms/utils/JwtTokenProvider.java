@@ -39,7 +39,7 @@ public class JwtTokenProvider {
                 .claim("lastName", lastName)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-                .signWith(getSigningKey()) // ✅ correct new syntax
+                .signWith(getSigningKey())
                 .compact();
     }
 
