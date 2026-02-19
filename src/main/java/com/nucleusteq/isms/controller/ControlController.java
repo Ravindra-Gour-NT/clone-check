@@ -14,7 +14,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/controls")
-@CrossOrigin(origins = "*", maxAge = 3600)
 public class ControlController {
 
     @Autowired
@@ -50,7 +49,7 @@ public class ControlController {
             @RequestBody ControlStatusUpdateRequest request) {
 
         return ResponseEntity.ok(
-                controlService.updateStatus(id, request.getStatus())
+                controlService.updateStatus(id, request)
         );
     }
 

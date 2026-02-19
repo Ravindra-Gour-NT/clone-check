@@ -11,10 +11,6 @@ import java.util.List;
 public interface TrustServicesCriteriaRepository
         extends JpaRepository<TrustServicesCriteria, Long> {
 
-    // Get all criteria for a policy
-    List<TrustServicesCriteria> findByPolicy(Policy policy);
-
     // Get all criteria using policyId
-    List<TrustServicesCriteria> findByPolicyPolicyId(Long policyId);
-
+    List<TrustServicesCriteria> findByPolicy_PolicyId(Long policyId);
 }

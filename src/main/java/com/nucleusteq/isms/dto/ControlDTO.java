@@ -23,6 +23,7 @@ public class ControlDTO {
     private String pitfalls;
     private Boolean isActive;
     private String status;
+    private String statusReason;
     private Long policyId;
     private String policyName;
     private Long trustServicesCriteriaId;

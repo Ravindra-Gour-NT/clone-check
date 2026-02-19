@@ -93,6 +93,9 @@ public class Control {
     @Column(name = "status", nullable = false)
     private ControlStatus status;
 
+    @Column(name = "status_reason", columnDefinition = "TEXT")
+    private String statusReason;
+
     public enum ControlStatus{
 
         NOT_STARTED,

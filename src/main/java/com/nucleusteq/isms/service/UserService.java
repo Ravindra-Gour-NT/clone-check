@@ -63,26 +63,6 @@ public class UserService {
                 .build();
     }
 
-    public UserDto getUserById(Long userId) {
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("User not found")
-                );
-
-        return mapToUserDto(user);
-    }
-
-    public UserDto getUserByEmail(String email) {
-
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("User not found")
-                );
-
-        return mapToUserDto(user);
-    }
-
     private UserDto mapToUserDto(User user) {
 
         return UserDto.builder()

@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.service;
 
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -38,7 +39,7 @@ public class FileStorageService {
                         + file.getOriginalFilename();
 
         if(!(filename.endsWith(".pdf") || filename.endsWith(".docx")))
-            throw new RuntimeException("Only PDF/DOCX allowed");
+            throw new ResourceNotFoundException("Only PDF/DOCX allowed");
 
         String path = uploadDir + filename;
         file.transferTo(new File(path));

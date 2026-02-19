@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.service;
 
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.UserRepository;
@@ -24,17 +25,17 @@ public class PolicyService {
 
     public Policy getById(Long id) {
         return repo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Policy not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
     }
 
     public Policy create(Policy policy) {
         if(repo.findByNameAndVersion(policy.getName(), policy.getVersion()).isPresent())
-            throw new RuntimeException("Policy already exists");
+            throw new ResourceNotFoundException("Policy already exists");
 
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         // TEMP: set valid user id
         policy.setCreatedBy(user);
@@ -45,12 +46,12 @@ public class PolicyService {
     public Policy update(Long id, Policy req) {
 
         Policy policy = repo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Policy not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
 
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (req.getName() != null)
             policy.setName(req.getName());

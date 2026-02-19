@@ -4,13 +4,21 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "trust_services_criteria")
+@Table(name = "trust_services_criteria",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uq_tsc_policy_name",
+                        columnNames = {"policy_id", "name"}
+                )
+        })
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -31,6 +39,11 @@ public class TrustServicesCriteria {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "status", nullable = false, columnDefinition = "status_enum")
+    private StatusEnum status;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -47,6 +60,11 @@ public class TrustServicesCriteria {
 
     @OneToMany(mappedBy = "trustServicesCriteria", cascade = CascadeType.ALL)
     private List<Control> controls = new ArrayList<>();
+
+    public enum StatusEnum {
+        ACTIVE,
+        INACTIVE
+    }
 
     @PrePersist
     protected void onCreate() {

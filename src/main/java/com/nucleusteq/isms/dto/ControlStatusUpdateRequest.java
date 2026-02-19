@@ -1,10 +1,16 @@
 package com.nucleusteq.isms.dto;
 
+import com.nucleusteq.isms.model.Control;
 import lombok.Data;
-import com.nucleusteq.isms.model.Control.ControlStatus;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 @Data
 public class ControlStatusUpdateRequest {
-    private ControlStatus status;
+    @NotNull(message = "Status is required")
+    private Control.ControlStatus status;
+
+    @NotBlank(message = "Reason is required")
+    private String reason;
 }
 

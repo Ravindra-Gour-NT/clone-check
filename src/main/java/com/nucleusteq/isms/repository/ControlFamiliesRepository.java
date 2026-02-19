@@ -20,4 +20,6 @@ public interface ControlFamiliesRepository
     List<ControlFamilies> findByTrustServicesCriteria(
             TrustServicesCriteria trustServicesCriteria
     );
+
+    boolean existsByPolicyPolicyIdAndName(Long policyId, String name);
 }

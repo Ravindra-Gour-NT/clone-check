@@ -2,7 +2,9 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.ControlDTO;
 import com.nucleusteq.isms.dto.ControlCreateRequest;
+import com.nucleusteq.isms.dto.ControlStatusUpdateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.model.Control.ControlStatus;
 import com.nucleusteq.isms.repository.*;
@@ -89,7 +91,7 @@ public class ControlService {
     public ControlDTO getControlById(Long id) {
 
         Control control = controlRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Control not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
 
         return convertToDTO(control);
 
@@ -100,25 +102,25 @@ public class ControlService {
     public ControlDTO createControl(ControlCreateRequest request) {
 
         if (request.getControlCode() == null || request.getControlCode().isEmpty())
-            throw new RuntimeException("Control code required");
+            throw new ResourceNotFoundException("Control code required");
 
         if (request.getControlStatement() == null || request.getControlStatement().isEmpty())
-            throw new RuntimeException("Control statement required");
+            throw new ResourceNotFoundException("Control statement required");
 
         if (controlRepository.findByControlCode(request.getControlCode()).isPresent())
-            throw new RuntimeException("Control code already exists");
+            throw new ResourceNotFoundException("Control code already exists");
 
 
         Policy policy = policyRepository.findById(request.getPolicyId())
-                .orElseThrow(() -> new RuntimeException("Policy not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
 
         ControlFamilies family = controlFamiliesRepository.findById(request.getControlFamilyId())
-                .orElseThrow(() -> new RuntimeException("Control family not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
 
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         Control control = new Control();
 
@@ -145,7 +147,7 @@ public class ControlService {
             TrustServicesCriteria tsc =
                     trustServicesCriteriaRepository
                             .findById(request.getTrustServicesCriteriaId())
-                            .orElseThrow(() -> new RuntimeException("Trust Services Criteria not found"));
+                            .orElseThrow(() -> new ResourceNotFoundException("Trust Services Criteria not found"));
 
             control.setTrustServicesCriteria(tsc);
 
@@ -162,12 +164,12 @@ public class ControlService {
     public ControlDTO updateControl(Long id, ControlUpdateRequest request) {
 
         Control control = controlRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Control not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
 
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         control.setUpdatedBy(user);
 
@@ -176,7 +178,7 @@ public class ControlService {
             TrustServicesCriteria tsc =
                     trustServicesCriteriaRepository
                             .findById(request.getTrustServicesCriteriaId())
-                            .orElseThrow(() -> new RuntimeException("Trust Services Criteria not found"));
+                            .orElseThrow(() -> new ResourceNotFoundException("Trust Services Criteria not found"));
 
             control.setTrustServicesCriteria(tsc);
 
@@ -187,7 +189,7 @@ public class ControlService {
             ControlFamilies family =
                     controlFamiliesRepository
                             .findById(request.getControlFamilyId())
-                            .orElseThrow(() -> new RuntimeException("Control Family not found"));
+                            .orElseThrow(() -> new ResourceNotFoundException("Control Family not found"));
 
             control.setControlFamilies(family);
 
@@ -295,22 +297,28 @@ public class ControlService {
     public void deleteControl(Long id) {
 
         Control control = controlRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Control not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
 
         controlRepository.delete(control);
     }
 
     // STATUS UPDATE
     @Transactional
-    public ControlDTO updateStatus(Long id, ControlStatus status) {
+    public ControlDTO updateStatus(Long id, ControlStatusUpdateRequest request) {
 
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Control not found"));
 
-        control.setStatus(status);
+        if (request.getReason() == null || request.getReason().trim().isEmpty()) {
+            throw new RuntimeException("Reason is required for status change");
+        }
+
+        control.setStatus(request.getStatus());
+        control.setStatusReason(request.getReason());
 
         return convertToDTO(controlRepository.save(control));
     }
+
 
     // CSV UPLOAD
     @Transactional
@@ -320,16 +328,16 @@ public class ControlService {
 
         String filename = file.getOriginalFilename();
         if (filename == null || !filename.toLowerCase().endsWith(".csv")) {
-            throw new RuntimeException("Only CSV file allowed");
+            throw new ResourceNotFoundException("Only CSV file allowed");
         }
 
         Policy policy = policyRepository.findById(policyId)
-                .orElseThrow(() -> new RuntimeException("Policy not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
 
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         List<ControlDTO> successList = new ArrayList<>();
         List<String> errorList = new ArrayList<>();
@@ -367,15 +375,15 @@ public class ControlService {
                     ControlFamilies family =
                             controlFamiliesRepository.findById(familyId)
                                     .orElseThrow(() ->
-                                            new RuntimeException("Control family not found: " + familyId));
+                                            new ResourceNotFoundException("Control family not found: " + familyId));
 
                     TrustServicesCriteria tsc =
                             trustServicesCriteriaRepository.findById(tscId)
                                     .orElseThrow(() ->
-                                            new RuntimeException("TSC not found: " + tscId));
+                                            new ResourceNotFoundException("TSC not found: " + tscId));
 
                     if (controlRepository.findByControlCode(code).isPresent())
-                        throw new RuntimeException("Duplicate code");
+                        throw new ResourceNotFoundException("Duplicate code");
 
 
                     Control control = new Control();
@@ -401,11 +409,11 @@ public class ControlService {
 
             }
         } catch (Exception ex) {
-            throw new RuntimeException("CSV upload failed:"+ex.getMessage());
+            throw new ResourceNotFoundException("CSV upload failed:"+ex.getMessage());
         }
 
         if(successList.isEmpty()) {
-            throw new RuntimeException("No controls uploaded. Errors: " + errorList);
+            throw new ResourceNotFoundException("No controls uploaded. Errors: " + errorList);
         }
 
         if (!errorList.isEmpty()) {
@@ -436,6 +444,7 @@ public class ControlService {
                 control.getStatus() != null ?
                         control.getStatus().name() : null
         );
+        dto.setStatusReason(control.getStatusReason());
         dto.setIsActive(control.getIsActive());
         dto.setCreatedAt(control.getCreatedAt());
         dto.setUpdatedAt(control.getUpdatedAt());

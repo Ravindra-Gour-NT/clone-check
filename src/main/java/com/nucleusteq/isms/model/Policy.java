@@ -29,7 +29,7 @@ public class Policy {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private Status status = Status.active;
+    private Status status = Status.ACTIVE;
 
     @Column(name = "file_path")
     private String filePath;
@@ -53,8 +53,8 @@ public class Policy {
     private List<Control> controls;
 
     public enum Status {
-        active,
-        inactive
+        ACTIVE,
+        INACTIVE
     }
 
     @PrePersist
@@ -63,7 +63,7 @@ public class Policy {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
         if (status == null) {
-            status = Status.active;
+            status = Status.ACTIVE;
         }
 
         // Safety fallback (if service forgets)

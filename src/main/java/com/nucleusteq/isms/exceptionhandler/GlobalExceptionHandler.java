@@ -78,4 +78,20 @@ public class GlobalExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR
         );
     }
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiResponse<Object>> handleResourceNotFound(
+            ResourceNotFoundException ex
+    ) {
+
+        ApiResponse<Object> response =
+                ApiResponse.builder()
+                        .success(false)
+                        .error("NOT_FOUND")
+                        .message(ex.getMessage())
+                        .timestamp(Instant.now())
+                        .build();
+
+        return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+    }
+
 }
