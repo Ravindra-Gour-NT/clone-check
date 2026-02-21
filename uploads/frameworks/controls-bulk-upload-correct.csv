@@ -1,5 +1,5 @@
 controlCode,controlStatement,controlFamilyId,trustServicesCriteriaId
-CC-101,Access must be restricted based on role,13,2
-CC-102,Passwords must follow strong policy,13,3
-CC-103,Sensitive data must be encrypted,14,2
-CC-104,Audit logs must be monitored regularly,14,3
+CC-101,Access must be restricted based on role,1,1
+CC-102,Passwords must follow strong policy,1,1
+CC-103,Sensitive data must be encrypted,1,1
+CC-104,Audit logs must be monitored regularly,1,1

@@ -4,7 +4,7 @@ import com.nucleusteq.isms.model.TrustServicesCriteria.StatusEnum;
 import lombok.Builder;
 import lombok.Data;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 @Data
 @Builder
@@ -22,9 +22,9 @@ public class TrustServicesCriteriaResponse {
 
     private Long createdBy;
 
-    private Instant createdAt;
+    private LocalDateTime createdAt;
 
     private Long updatedBy;
 
-    private Instant updatedAt;
+    private LocalDateTime updatedAt;
 }

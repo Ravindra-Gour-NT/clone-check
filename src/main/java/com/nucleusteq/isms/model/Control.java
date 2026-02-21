@@ -75,15 +75,11 @@ public class Control {
     @JoinColumn(name = "updated_by", nullable = false)
     private User updatedBy;
 
-    @Column(name = "created_at",nullable = false)
+    @Column(name = "created_at", updatable = false, nullable = false)
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at",nullable = false)
     private LocalDateTime updatedAt;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "assigned_department_id")
-    private Department assignedDepartment;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to_user_id")
@@ -106,18 +102,27 @@ public class Control {
     }
 
     @PrePersist
-    protected void onCreate() {
+    public void onCreate() {
 
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
-
         if(status == null)
             status = ControlStatus.NOT_STARTED;
 
+        // Safety fallback (if service forgets)
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
     }
 
     @PreUpdate
-    protected void onUpdate() {
+    public void onUpdate() {
+
         updatedAt = LocalDateTime.now();
+
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
     }
+
 }

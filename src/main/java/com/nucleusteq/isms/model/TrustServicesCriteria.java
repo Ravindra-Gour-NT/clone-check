@@ -44,16 +44,19 @@ public class TrustServicesCriteria {
     @Column(name = "status", nullable = false, columnDefinition = "status_enum")
     private StatusEnum status;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
     @ManyToOne
-    @JoinColumn(name="created_by", nullable=false)
+    @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
 
     @ManyToOne
-    @JoinColumn(name="updated_by", nullable=false)
+    @JoinColumn(name = "updated_by", nullable = false)
     private User updatedBy;
+
+    @Column(name = "created_at", updatable = false, nullable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at",nullable = false)
+    private LocalDateTime updatedAt;
 
     @OneToMany(mappedBy = "trustServicesCriteria", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ControlFamilies> controlFamilies = new ArrayList<>();
@@ -67,7 +70,24 @@ public class TrustServicesCriteria {
     }
 
     @PrePersist
-    protected void onCreate() {
+    public void onCreate() {
+
         createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+
+        // Safety fallback (if service forgets)
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
+    }
+
+    @PreUpdate
+    public void onUpdate() {
+
+        updatedAt = LocalDateTime.now();
+
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
     }
 }

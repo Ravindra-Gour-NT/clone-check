@@ -30,8 +30,6 @@ public class ControlDTO {
     private String trustServicesCriteriaName;
     private Long controlFamilyId;
     private String controlFamilyName;
-    private Long assignedDepartmentId;
-    private String assignedDepartmentName;
     private Long assignedToUserId;
     private String assignedToUserName;
     private LocalDateTime createdAt;

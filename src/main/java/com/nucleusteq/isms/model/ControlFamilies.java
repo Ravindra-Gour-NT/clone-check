@@ -53,12 +53,23 @@ public class ControlFamilies {
     private List<Control> controls = new ArrayList<>();
 
     @PrePersist
-    protected void onCreate() {
+    public void onCreate() {
+
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+
+        // Safety fallback (if service forgets)
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
     }
+
     @PreUpdate
     public void onUpdate() {
         updatedAt = LocalDateTime.now();
+
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
     }
 }

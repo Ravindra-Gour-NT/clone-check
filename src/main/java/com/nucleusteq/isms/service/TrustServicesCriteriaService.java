@@ -104,7 +104,7 @@ public class TrustServicesCriteriaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
 
         if (!entity.getControls().isEmpty()) {
-            throw new ResourceNotFoundException("Cannot delete mapped TSC");
+            throw new IllegalStateException("Cannot delete mapped TSC");
         }
         repository.deleteById(id);
     }
@@ -145,6 +145,8 @@ public class TrustServicesCriteriaService {
                 .status(entity.getStatus())
                 .createdBy(entity.getCreatedBy().getUserId())
                 .updatedBy(entity.getUpdatedBy().getUserId())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
                 .build();
     }
 }
