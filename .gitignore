@@ -12,6 +12,7 @@ uploads/
 .sts4-cache
 bin/
 
+.application-env.properties
 
 ### IntelliJ IDEA ###
 .idea
