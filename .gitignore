@@ -13,6 +13,7 @@ uploads/
 bin/
 
 .application-env.properties
+application-env.properties
 
 ### IntelliJ IDEA ###
 .idea
