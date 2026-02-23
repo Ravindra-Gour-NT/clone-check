@@ -4,8 +4,9 @@ import { Provider } from "react-redux"
 import { Toaster } from "react-hot-toast"
 import { store } from "./store/index.js"
 import { AppRouter } from "./routes/index.jsx"
+import "./theme.css"
 import "./index.css"
-import "./assets/css/LoginForm.css"
+import "./assets/css/custom-css/LoginForm.css"
 
 class ErrorBoundary extends Component {
   state = { hasError: false, error: null }
