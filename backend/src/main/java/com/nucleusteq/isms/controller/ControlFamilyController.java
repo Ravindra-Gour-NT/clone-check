@@ -10,6 +10,7 @@ import com.nucleusteq.isms.service.ControlFamilyService;
 import com.nucleusteq.isms.dto.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/control-families")
@@ -43,5 +44,12 @@ public class ControlFamilyController{
     public ResponseEntity<Void> delete(@PathVariable Long id, HttpServletRequest httpRequest) {
         service.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ControlFamilyResponse> toggleStatus(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(service.toggleStatus(id));
     }
 }
