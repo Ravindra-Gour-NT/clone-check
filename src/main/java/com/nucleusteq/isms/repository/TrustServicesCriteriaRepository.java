@@ -1,0 +1,15 @@
+package com.nucleusteq.isms.repository;
+
+import com.nucleusteq.isms.model.TrustServicesCriteria;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public interface TrustServicesCriteriaRepository
+        extends JpaRepository<TrustServicesCriteria, Long> {
+
+    // Get all criteria using policyId
+    List<TrustServicesCriteria> findByPolicy_PolicyId(Long policyId);
+}

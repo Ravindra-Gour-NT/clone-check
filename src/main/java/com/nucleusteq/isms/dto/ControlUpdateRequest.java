@@ -1,0 +1,23 @@
+package com.nucleusteq.isms.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ControlUpdateRequest {
+    private String controlObjective;
+    private String controlStatement;
+    private String controlDefinition;
+    private String controlPurpose;
+    private String keyComponents;
+    private String implementation;
+    private String faq;
+    private String checklist;
+    private String pitfalls;
+    private Boolean isActive;
+    private Long trustServicesCriteriaId;
+    private Long controlFamilyId;
+}
