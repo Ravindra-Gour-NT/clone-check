@@ -1,0 +1,8 @@
+[
+  { "id": "TS1", "title": "Common Criteria" },
+  { "id": "TS2", "title": "Security" },
+  { "id": "TS3", "title": "Processing Integrity" },
+  { "id": "TS4", "title": "Confidentiality" },
+  { "id": "TS5", "title": "Privacy" },
+  { "id": "TS6", "title": "Availability" }
+]

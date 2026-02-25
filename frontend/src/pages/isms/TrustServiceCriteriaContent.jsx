@@ -1,0 +1,418 @@
+import React, { useState } from "react"
+import "../../assets/css/custom-css/trust-services.css"
+import { Button } from "../../components/button/Button.jsx"
+import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
+import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
+import { Table } from "../../components/table/Table.jsx"
+import { Toast } from "../../components/toast/Toast.jsx"
+import { Toggle } from "../../components/toggle/Toggle.jsx"
+import { formatDate } from "../../utility/formatDate.js"
+import iconPencil from "../../assets/icons/pencil.svg"
+import iconTrash from "../../assets/icons/trash.svg"
+import initialCriteria from "../../data/criteria.json"
+
+const COLUMNS = [
+  { id: "id", label: "TS Criteria ID" },
+  { id: "title", label: "Title" },
+  { id: "description", label: "Description" },
+  { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?criteria=${row.id}` },
+  { id: "_status", label: "Status", type: "status" },
+  { id: "createdDate", label: "Created date" },
+  { id: "lastUpdated", label: "Last updated date" },
+  { id: "_action", label: "Action", type: "action" },
+]
+
+const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdit: "" }
+const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
+
+export function TrustServiceCriteriaContent() {
+  const [criteriaList, setCriteriaList] = useState(initialCriteria)
+  const [statusByRow, setStatusByRow] = useState(() =>
+    Object.fromEntries(initialCriteria.map((row) => [row.id, true]))
+  )
+  const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
+
+  const [editDrawerOpen, setEditDrawerOpen] = useState(false)
+  const [editingCriteria, setEditingCriteria] = useState(null)
+  const [editForm, setEditForm] = useState(EDIT_FORM_EMPTY)
+  const [editFormErrors, setEditFormErrors] = useState({})
+  const [toastVisible, setToastVisible] = useState(false)
+  const [toastMessage, setToastMessage] = useState("")
+
+  const [deleteDrawerOpen, setDeleteDrawerOpen] = useState(false)
+  const [itemToDelete, setItemToDelete] = useState(null)
+  const [deleteForm, setDeleteForm] = useState(DELETE_FORM_EMPTY)
+  const [deleteFormErrors, setDeleteFormErrors] = useState({})
+
+  const [searchQuery, setSearchQuery] = useState("")
+  const filteredCriteria = searchQuery.trim()
+    ? criteriaList.filter(
+        (row) =>
+          (row.title || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+          (row.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
+      )
+    : criteriaList
+
+  const setRowStatus = (id, active) => {
+    setStatusByRow((prev) => ({ ...prev, [id]: active }))
+  }
+
+  const openCreateDrawer = () => setCreateDrawerOpen(true)
+  const closeCreateDrawer = () => setCreateDrawerOpen(false)
+
+  const handleCreateCriteria = ({ name, description, status }) => {
+    const now = formatDate(new Date())
+    const nextId = Math.max(0, ...criteriaList.map((r) => r.id)) + 1
+    const newRow = {
+      id: nextId,
+      title: name,
+      description,
+      createdDate: now,
+      lastUpdated: now,
+    }
+    setCriteriaList((prev) => [...prev, newRow])
+    setStatusByRow((prev) => ({ ...prev, [nextId]: status }))
+    setToastMessage("Trust Service Criteria created successfully.")
+    setToastVisible(true)
+  }
+
+  const openEditDrawer = (row) => {
+    setEditingCriteria(row)
+    setEditForm({
+      title: row.title,
+      description: row.description ?? "",
+      status: statusByRow[row.id] !== false,
+      reasonForEdit: "",
+    })
+    setEditFormErrors({})
+    setEditDrawerOpen(true)
+  }
+
+  const closeEditDrawer = () => {
+    setEditDrawerOpen(false)
+    setEditingCriteria(null)
+    setEditForm(EDIT_FORM_EMPTY)
+    setEditFormErrors({})
+  }
+
+  const handleEditFormChange = (field, value) => {
+    setEditForm((prev) => ({ ...prev, [field]: value }))
+    if (editFormErrors[field]) setEditFormErrors((prev) => ({ ...prev, [field]: null }))
+  }
+
+  const validateEditForm = () => {
+    const err = {}
+    const titleTrim = (editForm.title || "").trim()
+    if (!titleTrim) err.title = "Required"
+    else {
+      const otherRows = criteriaList.filter((r) => r.id !== editingCriteria?.id)
+      const isDuplicate = otherRows.some((r) => (r.title || "").trim().toLowerCase() === titleTrim.toLowerCase())
+      if (isDuplicate) err.title = "Title must be unique"
+    }
+    if (!(editForm.description ?? "").trim()) err.description = "Required"
+    if (!(editForm.reasonForEdit ?? "").trim()) err.reasonForEdit = "Required for audit"
+    setEditFormErrors(err)
+    return Object.keys(err).length === 0
+  }
+
+  const handleSaveEdit = () => {
+    if (!validateEditForm() || !editingCriteria) return
+    const now = formatDate(new Date())
+    const updated = {
+      ...editingCriteria,
+      title: editForm.title.trim(),
+      description: editForm.description.trim(),
+      lastUpdated: now,
+    }
+    setCriteriaList((prev) => prev.map((r) => (r.id === editingCriteria.id ? updated : r)))
+    setStatusByRow((prev) => ({ ...prev, [editingCriteria.id]: editForm.status }))
+    closeEditDrawer()
+    setToastMessage("Trust Service Criteria updated successfully.")
+    setToastVisible(true)
+  }
+
+  const mappedCount = editingCriteria?.mappedControlCount ?? 0
+
+  const openDeleteDrawer = (row) => {
+    setItemToDelete(row)
+    setDeleteForm(DELETE_FORM_EMPTY)
+    setDeleteFormErrors({})
+    setDeleteDrawerOpen(true)
+  }
+
+  const closeDeleteDrawer = () => {
+    setDeleteDrawerOpen(false)
+    setItemToDelete(null)
+    setDeleteForm(DELETE_FORM_EMPTY)
+    setDeleteFormErrors({})
+  }
+
+  const handleDeleteFormChange = (field, value) => {
+    setDeleteForm((prev) => ({ ...prev, [field]: value }))
+    if (deleteFormErrors[field]) setDeleteFormErrors((prev) => ({ ...prev, [field]: null }))
+  }
+
+  const deleteVerificationMatch = itemToDelete && (deleteForm.confirmName.trim() === (itemToDelete.title || "").trim())
+  const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
+  const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
+
+  const validateDeleteForm = () => {
+    const err = {}
+    if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
+    if (!deleteVerificationMatch && (deleteForm.confirmName || "").trim()) err.confirmName = "Title must match exactly"
+    setDeleteFormErrors(err)
+    return Object.keys(err).length === 0
+  }
+
+  const handleConfirmDelete = () => {
+    if (!canConfirmDelete || !itemToDelete) return
+    if (!validateDeleteForm()) return
+    setCriteriaList((prev) => prev.filter((r) => r.id !== itemToDelete.id))
+    setStatusByRow((prev) => {
+      const next = { ...prev }
+      delete next[itemToDelete.id]
+      return next
+    })
+    closeDeleteDrawer()
+    setToastMessage("Trust Service Criteria deleted successfully.")
+    setToastVisible(true)
+  }
+
+  return (
+    <div className="tsc-content">
+      <div className="tsc-header-row">
+        <div>
+          <h2 className="tsc-title">Trust Services Criteria</h2>
+        </div>
+        <div className="tsc-header-actions">
+          <Searchbar
+            placeholder="Search Trust Service Criteria"
+            value={searchQuery}
+            onChange={setSearchQuery}
+            aria-label="Search trust service criteria"
+          />
+          <Button variant="primary" onClick={openCreateDrawer}>
+            Add New Criteria
+          </Button>
+        </div>
+      </div>
+
+      <Table
+        columns={COLUMNS}
+        data={filteredCriteria}
+        getRowId={(r) => r.id}
+        totalLabel="Trust Service Criteria"
+        statusByRow={statusByRow}
+        onStatusChange={(id, active) => setRowStatus(id, active)}
+        renderActions={(row) => (
+          <>
+            <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
+            <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
+          </>
+        )}
+      />
+      <CreateEntityDrawer
+        open={createDrawerOpen}
+        onClose={closeCreateDrawer}
+        title="Create New Trust Service Criteria"
+        submitButtonLabel="Create Trust Service Criteria"
+        existingNames={criteriaList.map((r) => r.title)}
+        onSubmit={handleCreateCriteria}
+        nameLabel="Name"
+        descriptionLabel="Description"
+      />
+
+      <Drawer
+        open={editDrawerOpen}
+        onClose={closeEditDrawer}
+        title="Edit Trust Service Criteria"
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeEditDrawer}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleSaveEdit}>
+              Save Changes
+            </Button>
+          </>
+        }
+      >
+        {editingCriteria && (
+          <>
+            {mappedCount > 0 && (
+              <div className="drawer-warning" role="alert">
+                This Criteria is mapped to {mappedCount} Control{mappedCount !== 1 ? "s" : ""}. Renaming may affect audit reports.
+              </div>
+            )}
+
+            <div className="drawer-field-group-label">TS Criteria ID</div>
+            <div className="drawer-field" style={{ marginBottom: "var(--space-20)" }}>
+              <input
+                type="text"
+                className="drawer-input drawer-field-readonly"
+                value={editingCriteria.id}
+                readOnly
+                aria-readonly="true"
+              />
+            </div>
+
+            <div className={`drawer-field ${editForm.title ? "drawer-field--float" : ""}`}>
+              <label className="drawer-field-label" htmlFor="tsc-edit-title">
+                Title
+              </label>
+              <input
+                type="text"
+                id="tsc-edit-title"
+                className={`drawer-input ${editFormErrors.title ? "drawer-field--error" : ""}`}
+                value={editForm.title}
+                onChange={(e) => handleEditFormChange("title", e.target.value)}
+                placeholder=" "
+                aria-invalid={!!editFormErrors.title}
+                aria-describedby={editFormErrors.title ? "tsc-edit-title-error" : undefined}
+              />
+              {editFormErrors.title && (
+                <span id="tsc-edit-title-error" className="drawer-field-error">
+                  {editFormErrors.title}
+                </span>
+              )}
+            </div>
+
+            <div className={`drawer-field ${editForm.description ? "drawer-field--float" : ""}`}>
+              <label className="drawer-field-label" htmlFor="tsc-edit-description">
+                Description
+              </label>
+              <textarea
+                id="tsc-edit-description"
+                className={`drawer-input drawer-textarea ${editFormErrors.description ? "drawer-field--error" : ""}`}
+                value={editForm.description}
+                onChange={(e) => handleEditFormChange("description", e.target.value)}
+                placeholder=" "
+                rows={3}
+                aria-invalid={!!editFormErrors.description}
+                aria-describedby={editFormErrors.description ? "tsc-edit-desc-error" : undefined}
+              />
+              {editFormErrors.description && (
+                <span id="tsc-edit-desc-error" className="drawer-field-error">
+                  {editFormErrors.description}
+                </span>
+              )}
+            </div>
+
+            <div className="drawer-field-group-label">Status</div>
+            <div className="drawer-status-row">
+              <span
+                className={`drawer-status-badge ${editForm.status ? "drawer-status-badge--active" : "drawer-status-badge--inactive"}`}
+                aria-hidden
+              >
+                {editForm.status ? "Active" : "Inactive"}
+              </span>
+              <Toggle
+                checked={editForm.status}
+                onChange={(active) => handleEditFormChange("status", active)}
+                variant="primary"
+              />
+            </div>
+
+            <div className={`drawer-field ${editForm.reasonForEdit ? "drawer-field--float" : ""}`}>
+              <label className="drawer-field-label" htmlFor="tsc-edit-reason">
+                Reason for Edit <span className="modal-required">*</span>
+              </label>
+              <textarea
+                id="tsc-edit-reason"
+                className={`drawer-input drawer-textarea ${editFormErrors.reasonForEdit ? "drawer-field--error" : ""}`}
+                value={editForm.reasonForEdit}
+                onChange={(e) => handleEditFormChange("reasonForEdit", e.target.value)}
+                placeholder=" "
+                rows={3}
+                aria-required="true"
+                aria-invalid={!!editFormErrors.reasonForEdit}
+                aria-describedby={editFormErrors.reasonForEdit ? "tsc-edit-reason-error" : undefined}
+              />
+              {editFormErrors.reasonForEdit && (
+                <span id="tsc-edit-reason-error" className="drawer-field-error">
+                  {editFormErrors.reasonForEdit}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={deleteDrawerOpen}
+        onClose={closeDeleteDrawer}
+        title="Delete Trust Service Criteria"
+        variant="danger"
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeDeleteDrawer}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleConfirmDelete} disabled={!canConfirmDelete}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        {itemToDelete && (
+          <>
+            <div className="drawer-danger-alert" role="alert">
+              {itemToDelete.mappedControlCount != null && itemToDelete.mappedControlCount > 0
+                ? `Deleting this Criteria will unmap ${itemToDelete.mappedControlCount} Control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}.`
+                : "Deleting this Criteria will remove it permanently."}
+            </div>
+
+            <div className="drawer-field-group-label">Type the title to confirm</div>
+            <div className="drawer-field">
+              <input
+                type="text"
+                id="tsc-delete-confirm"
+                className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
+                value={deleteForm.confirmName}
+                onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
+                placeholder="Type the title exactly"
+                aria-invalid={!!deleteFormErrors.confirmName}
+                aria-describedby={deleteFormErrors.confirmName ? "tsc-delete-confirm-error" : undefined}
+              />
+              {deleteFormErrors.confirmName && (
+                <span id="tsc-delete-confirm-error" className="drawer-field-error">
+                  {deleteFormErrors.confirmName}
+                </span>
+              )}
+            </div>
+
+            <div className={`drawer-field ${deleteForm.reasonForDeletion ? "drawer-field--float" : ""}`}>
+              <label className="drawer-field-label" htmlFor="tsc-delete-reason">
+                Reason for Deletion <span className="modal-required">*</span>
+              </label>
+              <textarea
+                id="tsc-delete-reason"
+                className={`drawer-input drawer-textarea ${deleteFormErrors.reasonForDeletion ? "drawer-field--error" : ""}`}
+                value={deleteForm.reasonForDeletion}
+                onChange={(e) => handleDeleteFormChange("reasonForDeletion", e.target.value)}
+                placeholder=" "
+                rows={3}
+                aria-required="true"
+                aria-invalid={!!deleteFormErrors.reasonForDeletion}
+                aria-describedby={deleteFormErrors.reasonForDeletion ? "tsc-delete-reason-error" : undefined}
+              />
+              {deleteFormErrors.reasonForDeletion && (
+                <span id="tsc-delete-reason-error" className="drawer-field-error">
+                  {deleteFormErrors.reasonForDeletion}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </Drawer>
+
+      <Toast
+        visible={toastVisible}
+        message={toastMessage}
+        onClose={() => setToastVisible(false)}
+        duration={3000}
+      />
+    </div>
+  )
+}

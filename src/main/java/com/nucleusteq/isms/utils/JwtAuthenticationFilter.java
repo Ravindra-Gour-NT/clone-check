@@ -1,19 +1,26 @@
 package com.nucleusteq.isms.utils;
 
-import com.nucleusteq.isms.model.UserRole;
+import com.nucleusteq.isms.enums.UserRole;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
 import org.springframework.security.core.context.SecurityContextHolder;
+
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+
 import org.springframework.stereotype.Component;
+
 import org.springframework.util.StringUtils;
+
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -33,7 +40,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
 
         // Skip JWT filter for public endpoints
-        return path.startsWith("/api/auth/")
+        return path.startsWith("/auth/")
                 || path.startsWith("/api/health");
     }
 
@@ -48,11 +55,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (StringUtils.hasText(token)
                 && tokenProvider.validateToken(token)) {
+
             String email = tokenProvider.getEmailFromToken(token);
+
             UserRole role = tokenProvider.getRoleFromToken(token);
 
             GrantedAuthority authority =
                     new SimpleGrantedAuthority("ROLE_" + role.name());
+
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             email,
@@ -79,8 +89,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (StringUtils.hasText(bearerToken)
                 && bearerToken.startsWith("Bearer ")) {
+
             return bearerToken.substring(7);
         }
+
         return null;
     }
 }

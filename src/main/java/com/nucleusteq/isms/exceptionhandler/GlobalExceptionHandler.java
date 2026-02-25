@@ -2,96 +2,76 @@ package com.nucleusteq.isms.exceptionhandler;
 
 import com.nucleusteq.isms.dto.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.time.Instant;
+import java.util.stream.Collectors;
 
+/**
+ * Central exception handler for all REST controllers.
+ * Converts exceptions into consistent {@link ApiResponse} JSON and appropriate HTTP status codes.
+ */
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
 
-    // Handle IllegalArgumentException (Login failure)
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiResponse<Object>> handleIllegalArgumentException(
-            IllegalArgumentException ex
-    ) {
-
-        log.error("IllegalArgumentException: {}", ex.getMessage());
-
-        ApiResponse<Object> response =
-                ApiResponse.builder()
-                        .success(false)
-                        .error("UNAUTHORIZED")
-                        .message(ex.getMessage())
-                        .timestamp(Instant.now())
-                        .build();
-
-        return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
-    }
-
-    // Handle validation errors
+    /**
+     * Handles validation failures from @Valid on request body (e.g. blank email, invalid format).
+     * Returns 400 Bad Request with field-level error messages.
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Object>> handleValidationException(
+    public ResponseEntity<ApiResponse<Object>> handleValidation(
             MethodArgumentNotValidException ex
     ) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(err -> err.getField() + ": " + err.getDefaultMessage())
+                .collect(Collectors.joining("; "));
 
-        String message =
-                ex.getBindingResult()
-                        .getFieldError()
-                        .getDefaultMessage();
+        log.warn("Validation failed: {}", message);
 
-        ApiResponse<Object> response =
-                ApiResponse.builder()
-                        .success(false)
-                        .error("VALIDATION_ERROR")
-                        .message(message)
-                        .timestamp(Instant.now())
-                        .build();
-
-        return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("VALIDATION_ERROR", message));
     }
 
-    // Handle all other exceptions
+    /**
+     * Handles illegal argument (e.g. invalid credentials, not found by id).
+     * Login auth failures ("Invalid email or password") return 401; others return 400.
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Object>> handleIllegalArgument(
+            IllegalArgumentException ex
+    ) {
+        // Login flow uses this message for bad credentials; treat as 401 Unauthorized
+        if ("Invalid email or password".equals(ex.getMessage())) {
+            log.warn("Authentication failed: invalid credentials");
+            return ResponseEntity
+                    .status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error("UNAUTHORIZED", ex.getMessage()));
+        }
+
+        log.warn("Bad request: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("BAD_REQUEST", ex.getMessage()));
+    }
+
+    /**
+     * Fallback for any unhandled exception. Returns 500 with a generic message;
+     * full stack trace is logged but not exposed in the response.
+     */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Object>> handleGlobalException(
-            Exception ex
-    ) {
+    public ResponseEntity<ApiResponse<Object>> handleException(Exception ex) {
+        log.error("Unexpected error", ex);
 
-        log.error("Unhandled exception", ex);
-
-        ApiResponse<Object> response =
-                ApiResponse.builder()
-                        .success(false)
-                        .error("INTERNAL_SERVER_ERROR")
-                        .message("Something went wrong")
-                        .timestamp(Instant.now())
-                        .build();
-
-        return new ResponseEntity<>(
-                response,
-                HttpStatus.INTERNAL_SERVER_ERROR
-        );
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error(
+                        "INTERNAL_SERVER_ERROR",
+                        "An unexpected error occurred"
+                ));
     }
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiResponse<Object>> handleResourceNotFound(
-            ResourceNotFoundException ex
-    ) {
-
-        ApiResponse<Object> response =
-                ApiResponse.builder()
-                        .success(false)
-                        .error("NOT_FOUND")
-                        .message(ex.getMessage())
-                        .timestamp(Instant.now())
-                        .build();
-
-        return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
-    }
-
 }

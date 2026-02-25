@@ -1,0 +1,83 @@
+/* ====================================
+   Trust Service Criteria tab content
+   ==================================== */
+
+.tsc-content {
+  width: 100%;
+}
+
+.tsc-title {
+  font-size: var(--font-size-8half-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary-110);
+  margin: 0 0 var(--space-4);
+}
+
+.tsc-subtitle {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-secondary);
+  margin: var(--space-2) 0 0;
+}
+
+.tsc-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+  margin-bottom: var(--space-20);
+}
+
+.tsc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.tsc-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-16);
+}
+
+.tsc-total-criteria {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-primary);
+  cursor: default;
+}
+
+.tsc-actions-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.tsc-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  background: none;
+  border: none;
+  color: var(--color-primary-110);
+  font-size: var(--font-size-2xl);
+  cursor: pointer;
+  padding: var(--space-4) 0;
+}
+
+.tsc-link-btn:hover {
+  text-decoration: underline;
+}
+
+.tsc-link-btn-icon {
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+  display: block;
+}
+

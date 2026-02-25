@@ -1,0 +1,61 @@
+.dashboard-page {
+  min-height: 100vh;
+  background: #f5f6f8;
+  color: var(--color-text-dark);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-2xl);
+}
+
+.dashboard-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 28px;
+}
+
+.dashboard-welcome h1 {
+  font-size: var(--font-size-10xl);
+  font-weight: var(--font-weight-medium);
+  color: #272727;
+  font-family: var(--font-family-primary);
+}
+
+.dashboard-welcome p {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xl);
+}
+
+.dashboard-metrics {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.metric-card {
+  background: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-xl);
+  padding: 18px;
+}
+
+.metric-card h2 {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--font-family-primary);
+}
+
+.metric-card p {
+  margin-top: 8px;
+  font-size: var(--font-size-10xl);
+  color: var(--color-secondary-100);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-family-primary);
+}
+
+@media (max-width: 960px) {
+  .dashboard-metrics {
+    grid-template-columns: 1fr;
+  }
+}

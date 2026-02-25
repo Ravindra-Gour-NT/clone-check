@@ -1,9 +1,9 @@
 package com.nucleusteq.isms.utils;
 
-import com.nucleusteq.isms.model.UserRole;
+import com.nucleusteq.isms.enums.UserRole;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -13,15 +13,16 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.function.Function;
 
 @Component
 @Slf4j
 public class JwtTokenProvider {
 
-    @Value("${JWT_SECRET}")
+    @Value("${jwt.secret:your-secret-key-change-in-production-very-long-secret-key}")
     private String jwtSecret;
 
-    @Value("${JWT_EXPIRATION}")
+    @Value("${jwt.expiration:86400000}")
     private long jwtExpirationMs;
 
     private SecretKey getSigningKey() {
@@ -38,7 +39,7 @@ public class JwtTokenProvider {
                 .claim("lastName", lastName)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-                .signWith(getSigningKey())
+                .signWith(getSigningKey()) // ✅ correct new syntax
                 .compact();
     }
 
@@ -51,46 +52,61 @@ public class JwtTokenProvider {
                     .parseSignedClaims(token);
 
             return true;
+
         } catch (JwtException | IllegalArgumentException e) {
+
             log.error("JWT validation failed: {}", e.getMessage());
+
             return false;
         }
     }
 
     public String getEmailFromToken(String token) {
+
         return getClaims(token).getSubject();
     }
 
     public Long getUserIdFromToken(String token) {
+
         return getClaims(token).get("userId", Long.class);
     }
 
     public UserRole getRoleFromToken(String token) {
+
         String role = getClaims(token).get("role", String.class);
+
         return UserRole.valueOf(role);
     }
 
     public String getFirstNameFromToken(String token) {
+
         return getClaims(token).get("firstName", String.class);
     }
 
     public String getLastNameFromToken(String token) {
+
         return getClaims(token).get("lastName", String.class);
     }
 
     public long getExpirationTimeMs() {
+
         return jwtExpirationMs;
     }
 
     public String getTokenFromRequest(HttpServletRequest request) {
+
         String bearerToken = request.getHeader("Authorization");
+
         if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
+
             return bearerToken.substring(7);
         }
+
         return null;
     }
 
     private Claims getClaims(String token) {
+
         return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()

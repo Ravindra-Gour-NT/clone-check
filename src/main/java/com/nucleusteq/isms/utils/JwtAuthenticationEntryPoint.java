@@ -5,8 +5,10 @@ import com.nucleusteq.isms.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
+
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -37,6 +39,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
                 .build();
 
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+
         response.getWriter().write(objectMapper.writeValueAsString(apiResponse));
     }
 }

@@ -1,0 +1,312 @@
+/* ====================================
+   ISMS Super Admin Dashboard
+   Red banner, metric cards, charts, activity, warnings
+   ==================================== */
+
+.isms-dashboard {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-dark);
+}
+
+/* ----- Red gradient banner (title + search) ----- */
+.isms-dashboard__banner {
+  background: var(--gradient-primary);
+  color: var(--color-white);
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-24);
+}
+
+.isms-dashboard__banner-title {
+  font-size: var(--font-size-8xl);
+  font-weight: var(--font-weight-semibold);
+  margin: 0 0 var(--space-16);
+  text-align: center;
+}
+
+.isms-dashboard__banner-search-wrap {
+  max-width: 28rem;
+  margin: 0 auto;
+  position: relative;
+}
+
+.isms-dashboard__banner-search {
+  width: 100%;
+  padding: var(--space-12) var(--space-14) var(--space-12) 2.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--color-white);
+  font-size: var(--font-size-2xl);
+  font-family: var(--font-family-primary);
+}
+
+.isms-dashboard__banner-search::placeholder {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.isms-dashboard__banner-search-icon {
+  position: absolute;
+  left: var(--space-12);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
+  color: var(--color-white);
+  opacity: 0.9;
+}
+
+/* ----- Metric cards row ----- */
+.isms-dashboard__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-20);
+  margin-bottom: var(--space-24);
+}
+
+@media (max-width: 1024px) {
+  .isms-dashboard__metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .isms-dashboard__metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+.isms-dashboard__card {
+  background: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-xl);
+  padding: var(--space-20);
+  box-shadow: 0 var(--space-2) var(--space-8) var(--shadow-light);
+}
+
+.isms-dashboard__metric-title {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-bold);
+  margin: 0 0 var(--space-8);
+}
+
+.isms-dashboard__metric-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.isms-dashboard__metric-number {
+  font-size: var(--font-size-10xl);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary-110);
+  line-height: 1.2;
+}
+
+.isms-dashboard__metric-sub {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-muted);
+  margin-top: var(--space-4);
+  width: 100%;
+}
+
+.isms-dashboard__metric-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+/* ----- Charts row ----- */
+.isms-dashboard__charts {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: var(--space-24);
+  margin-bottom: var(--space-24);
+}
+
+@media (max-width: 900px) {
+  .isms-dashboard__charts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.isms-dashboard__chart-title {
+  font-size: var(--font-size-5xl);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-dark);
+  margin: 0 0 var(--space-20);
+}
+
+/* Bar chart */
+.isms-dashboard__bar-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.isms-dashboard__bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.isms-dashboard__bar-label {
+  min-width: 10rem;
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-primary);
+}
+
+.isms-dashboard__bar-track {
+  flex: 1;
+  height: 1.75rem;
+  background: var(--color-secondary-05);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.isms-dashboard__bar-fill {
+  height: 100%;
+  background: var(--color-primary-100);
+  border-radius: var(--radius-full);
+  min-width: 2%;
+  transition: width 0.3s ease;
+}
+
+.isms-dashboard__bar-pct {
+  min-width: 3rem;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+/* Donut chart */
+.isms-dashboard__donut-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-16) 0;
+}
+
+.isms-dashboard__donut-svg {
+  width: 12rem;
+  height: 12rem;
+}
+
+.isms-dashboard__donut-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-20);
+  margin-top: var(--space-16);
+}
+
+.isms-dashboard__donut-legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-primary);
+}
+
+.isms-dashboard__donut-legend-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-full);
+}
+
+.isms-dashboard__donut-legend-dot--active {
+  background: var(--color-primary-100);
+}
+
+.isms-dashboard__donut-legend-dot--inactive {
+  background: var(--color-border-muted);
+}
+
+/* ----- Activity + Warnings row ----- */
+.isms-dashboard__bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-24);
+}
+
+@media (max-width: 768px) {
+  .isms-dashboard__bottom {
+    grid-template-columns: 1fr;
+  }
+}
+
+.isms-dashboard__activity-list,
+.isms-dashboard__warnings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.isms-dashboard__activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-12) 0;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: var(--font-size-2xl);
+}
+
+.isms-dashboard__activity-item:last-child {
+  border-bottom: none;
+}
+
+.isms-dashboard__activity-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.isms-dashboard__activity-text {
+  flex: 1;
+  color: var(--color-text-dark);
+}
+
+.isms-dashboard__activity-time {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xl);
+}
+
+/* Warnings card - red border */
+.isms-dashboard__card--warnings {
+  border-color: var(--color-primary-100);
+  border-width: 2px;
+}
+
+.isms-dashboard__warnings-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+
+.isms-dashboard__warnings-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  color: var(--color-primary-110);
+}
+
+.isms-dashboard__warnings-list li {
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-dark);
+}
+
+.isms-dashboard__warnings-list li:last-child {
+  border-bottom: none;
+}

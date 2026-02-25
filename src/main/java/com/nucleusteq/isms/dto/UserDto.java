@@ -1,6 +1,6 @@
 package com.nucleusteq.isms.dto;
 
-import com.nucleusteq.isms.model.UserRole;
+import com.nucleusteq.isms.enums.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

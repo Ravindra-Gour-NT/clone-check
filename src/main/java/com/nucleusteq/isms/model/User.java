@@ -1,6 +1,6 @@
 package com.nucleusteq.isms.model;
 
-import com.nucleusteq.isms.model.UserRole;
+import com.nucleusteq.isms.enums.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;

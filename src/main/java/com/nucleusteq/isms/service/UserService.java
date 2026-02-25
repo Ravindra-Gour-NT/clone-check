@@ -21,8 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 public class UserService {
+
     private final UserRepository userRepository;
+
     private final PasswordEncoder passwordEncoder;
+
     private final JwtTokenProvider jwtTokenProvider;
 
     // LOGIN METHOD
@@ -50,6 +53,7 @@ public class UserService {
                 user.getFirstName(),
                 user.getLastName()
         );
+
         log.info("User authenticated successfully: {}", user.getEmail());
 
         return AuthResponse.builder()
@@ -61,6 +65,26 @@ public class UserService {
                 .lastName(user.getLastName())
                 .role(user.getRole())
                 .build();
+    }
+
+    public UserDto getUserById(Long userId) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found")
+                );
+
+        return mapToUserDto(user);
+    }
+
+    public UserDto getUserByEmail(String email) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found")
+                );
+
+        return mapToUserDto(user);
     }
 
     private UserDto mapToUserDto(User user) {
