@@ -1,0 +1,178 @@
+/* ====================================
+   CSS CUSTOM PROPERTIES (THEME SYSTEM)
+   ==================================== */
+
+:root {
+  /* Primary Color Palette */
+  --color-primary-100: #e74860;
+  --color-primary-110: #910e10;
+  --color-primary-120: #910e11;
+  --color-primary-05: #fef6f7;
+  --color-primary-muted: rgba(231, 72, 96, 0.25);
+
+  /* Secondary color Palette */
+  --color-secondary-05: #f9f3f3;
+  --color-secondary-100: #910e11;
+  --color-secondary-30: #DEB7B7;
+
+  --color-text-dark: #333333;
+  --color-text-muted: #747474;
+  --color-text-tertiary: #aaaaaa;
+  --color-border-light: #e8e8e8;
+  --color-border-muted: #dddddd;
+
+  /* Border Color --separator */
+  --Separator: #E8E8E8;
+
+  /* Error */
+  --color-text-error: #c80000;
+
+  /* Links */
+  --color-link: #e74c3c;
+
+  /* Gradient Colors */
+  --gradient-primary: linear-gradient(243.95deg, #e74860 0%, #910e10 100%);
+
+  /* Blue colors */
+  --light-blue: #E8F1FF;
+  --blue-80: #4592FF;
+  --blue: #025DDE;
+
+  /* Neutral Colors */
+  --color-white: #ffffff;
+  --color-text-primary: #5d5d5d;
+  --color-text-secondary: #666666;
+  --color-black: #000000;
+
+  /* Shadow Colors */
+  --shadow-light: rgba(0, 0, 0, 0.1);
+  --shadow-medium: rgba(0, 0, 0, 0.12);
+  --shadow-dark: rgba(0, 0, 0, 0.15);
+  --shadow-primary: rgba(185, 28, 60, 0.3);
+  --shadow-dropdown-primary: rgba(0, 0, 0, 11%);
+  --shadow-dropdown-secondary: rgba(0, 0, 0, 5%);
+  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.08);
+
+  /* Typography Scale */
+  --font-family-primary: "Inter", sans-serif;
+  --font-family-serif: Georgia, "Times New Roman", serif;
+
+  /* Font Sizes */
+  --font-size-xs: 0.5rem;
+  --font-size-sm: 0.5625rem;
+  --font-size-base: 0.625rem;
+  --font-size-md: 0.6875rem;
+  --font-size-lg: 0.75rem;
+  --font-size-xl: 0.8125rem;
+  --font-size-2xl: 0.875rem;
+  --font-size-3xl: 0.9rem;
+  --font-size-4xl: 0.9375rem;
+  --font-size-5xl: 1rem;
+  --font-size-6xl: 1.0625rem;
+  --font-size-7xl: 1.125rem;
+  --font-size-8half-xl: 1.25rem;
+  --font-size-8xl: 1.375rem;
+  --font-size-9xl: 1.4375rem;
+  --font-size-10xl: 1.5rem;
+
+  /* Font Weights */
+  --font-weight-light: 300;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Letter Spacing */
+  --letter-spacing-tight: 0.0625rem;
+
+  /* Line Heights */
+  --line-height-none: 1;
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.75;
+
+  /* Spacing Scale */
+  --space-1: 0.0625rem;
+  --space-2: 0.125rem;
+  --space-3: 0.1875rem;
+  --space-4: 0.25rem;
+  --space-5: 0.3125rem;
+  --space-6: 0.375rem;
+  --space-8: 0.5rem;
+  --space-10: 0.625rem;
+  --space-12: 0.75rem;
+  --space-14: 0.875rem;
+  --space-16: 1rem;
+  --space-18: 1.125rem;
+  --space-20: 1.25rem;
+  --space-24: 1.5rem;
+  --space-28: 1.75rem;
+  --space-32: 2rem;
+  --space-36: 2.25rem;
+  --space-40: 2.5rem;
+  --space-44: 2.75rem;
+  --space-46: 2.86rem;
+  --space-48: 3rem;
+  --space-64: 4rem;
+  --space-72: 4.5rem;
+  --space-80: 5rem;
+  --space-100: 10rem;
+
+  /* Border Radius Scale */
+  --radius-xs: 0.0625rem;
+  --radius-sm: 0.125rem;
+  --radius-base: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.875rem;
+  --radius-5xl: 2.25rem;
+  --radius-6xl: 2.5rem;
+  --radius-full: 50rem;
+
+  /* Header Heights */
+  --header-height-mobile: 3.5rem;
+  --header-height-tablet: 4.5rem;
+  --header-height-desktop: 7.1875rem;
+  --header-height-large: 8rem;
+  --header-height-xl: 8.5rem;
+
+  /* Nav Heights */
+  --nav-height-mobile: 2rem;
+  --nav-height-tablet: 2.5rem;
+  --nav-height-desktop: 3.4375rem;
+  --nav-height-large: 3.75rem;
+  --nav-height-xl: 4rem;
+
+  /* Logo Widths */
+  --logo-width-mobile: 2rem;
+  --logo-width-tablet: 5.5rem;
+  --logo-width-desktop: 7.5rem;
+  --logo-width-large: 9rem;
+  --logo-width-xl: 10rem;
+
+  /* Icon Sizes */
+  --icon-size-sm: 0.875rem;
+  --icon-size-base: 1.5rem;
+  --icon-size-lg: 1.75rem;
+
+  /* Transition Durations */
+  --transition-fast: 0.15s;
+  --transition-base: 0.3s;
+  --transition-slow: 0.5s;
+
+  /* Transition Easing */
+  --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-smooth: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  /* Z-index Scale */
+  --z-dropdown: 1000;
+  --z-dropdown-arrow: 1001;
+  --z-dropdown-shadow: 999;
+
+  /* Text Stroke */
+  --text-stroke-light: 0.25px;
+}

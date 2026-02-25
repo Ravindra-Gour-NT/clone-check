@@ -1,0 +1,157 @@
+/* ====================================
+   ISMS Dashboard layout: left navbar + middle section
+   ==================================== */
+
+.isms-page {
+  min-height: 100vh;
+  background: #f5f6f8;
+  color: var(--color-text-dark);
+}
+
+.isms-page-title {
+  font-size: var(--font-size-10xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+  padding: var(--space-16) var(--space-24) var(--space-12);
+  background: #f5f6f8;
+}
+
+.isms-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: #f5f6f8;
+}
+
+/* ====================================
+   Left navbar (sidebar)
+   ==================================== */
+
+.isms-sidebar {
+  width: 14rem;
+  min-width: 14rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  margin: 0 var(--space-24) var(--space-24);
+  padding: var(--space-12) 0;
+  box-shadow: 0 var(--space-2) var(--space-8) var(--shadow-light);
+  flex-shrink: 0;
+}
+
+.isms-sidebar-nav {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.isms-sidebar-item {
+  margin: 0;
+}
+
+.isms-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-20);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-medium);
+  border-left: 3px solid transparent;
+  transition: background var(--transition-base), color var(--transition-base),
+    border-color var(--transition-base);
+}
+
+.isms-sidebar-link:hover {
+  background: var(--color-secondary-05);
+  color: var(--color-primary-110);
+}
+
+.isms-sidebar-item.active .isms-sidebar-link {
+  border-left-color: var(--color-primary-110);
+  color: var(--color-primary-110);
+  background: var(--color-primary-05);
+}
+
+.isms-sidebar-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  object-fit: contain;
+  display: block;
+}
+
+/* ====================================
+   Middle section (main content)
+   ==================================== */
+
+.isms-main {
+  flex: 1;
+  min-width: 0;
+  background: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  margin-right: var(--space-24);
+  margin-bottom: var(--space-24);
+  padding: var(--space-24);
+  box-shadow: 0 var(--space-2) var(--space-8) var(--shadow-light);
+  overflow: auto;
+}
+
+.isms-main-title {
+  font-size: var(--font-size-8half-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary-110);
+  margin-bottom: var(--space-20);
+}
+
+.isms-main-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: var(--space-20);
+}
+
+.isms-search {
+  flex: 1;
+  min-width: 12rem;
+  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xl);
+  background: var(--color-white);
+}
+
+.isms-search::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.isms-content-placeholder {
+  min-height: 20rem;
+  border: 1px dashed var(--color-border-muted);
+  border-radius: var(--radius-md);
+  background: var(--color-secondary-05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xl);
+}
+
+@media (max-width: 768px) {
+  .isms-layout {
+    flex-direction: column;
+  }
+
+  .isms-sidebar {
+    width: 100%;
+    min-width: 0;
+    margin: 0 var(--space-24) var(--space-12);
+  }
+
+  .isms-main {
+    margin-right: var(--space-24);
+  }
+}

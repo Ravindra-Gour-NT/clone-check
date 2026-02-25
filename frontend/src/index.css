@@ -1,0 +1,20 @@
+/* Base styles – theme variables are in theme.css */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-2xl);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-dark);
+  background: var(--color-white);
+}
+
+#root {
+  min-height: 100vh;
+  min-width: 100%;
+}
