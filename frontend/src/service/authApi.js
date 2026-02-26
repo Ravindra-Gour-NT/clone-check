@@ -1,52 +1,64 @@
 import axios from "axios"
 import { PayloadBuilder } from "../utility/builders/PayloadBuilder.js"
-import { GOOGLE_LOGIN_URL } from "./URLs.js"
+import { LOGIN_URL, GOOGLE_LOGIN_URL } from "./URLs.js"
 
-const TOKEN_ACCESS_HEADER = "x-auth-plasma-code"
-const TOKEN_REFRESH_HEADER = "x-auth-plasma-refresh-code"
 const STORAGE_ACCESS = "accessToken"
 const STORAGE_REFRESH = "refreshToken"
-const TEMP_LOGIN_EMAIL = "admin@nucleusteq.com"
-const TEMP_LOGIN_PASSWORD = "Admin@123"
 
+/**
+ * Store token from backend login response.
+ * Backend returns { success, message, data: { token, expiresIn, userId, email, firstName, lastName, role } }
+ */
 function storeTokensFromResponse(response) {
-  const access = response.headers?.[TOKEN_ACCESS_HEADER]
-  const refresh = response.headers?.[TOKEN_REFRESH_HEADER]
-  if (access) localStorage.setItem(STORAGE_ACCESS, access)
-  if (refresh) localStorage.setItem(STORAGE_REFRESH, refresh)
   const body = response.data
-  if (body?.accessToken) localStorage.setItem(STORAGE_ACCESS, body.accessToken)
+  const data = body?.data
+  if (data?.token) localStorage.setItem(STORAGE_ACCESS, data.token)
   if (body?.refreshToken) localStorage.setItem(STORAGE_REFRESH, body.refreshToken)
 }
 
 /**
- * Login with email and password.
+ * Login with email and password via backend API.
  * @param {{ email: string, password: string }} payload - lowercase email recommended
- * @returns {{ success: boolean, data?: any }}
+ * @returns {{ success: boolean, data?: any }} - on success, data is backend AuthResponse (token, userId, email, firstName, lastName, role)
  */
 export async function loginWithEmail(payload) {
-  const email = (payload.email || "").toLowerCase().trim()
-  const password = payload.password || ""
+  try {
+    const body = new PayloadBuilder()
+      .set("email", (payload.email || "").toLowerCase().trim())
+      .set("password", payload.password || "")
+      .build()
 
-  if (email === TEMP_LOGIN_EMAIL && password === TEMP_LOGIN_PASSWORD) {
+    const response = await axios.post(LOGIN_URL, body, {
+      headers: { "Content-Type": "application/json" },
+      validateStatus: () => true,
+    })
+
+    if (response.status >= 200 && response.status < 300) {
+      const apiData = response.data?.data
+      if (apiData?.token) storeTokensFromResponse(response)
+      return { success: true, data: apiData ?? response.data }
+    }
+
+    const message =
+      response.data?.message ??
+      response.data?.error ??
+      "Login failed"
+    return { success: false, data: typeof message === "string" ? message : "Login failed" }
+  } catch (err) {
+    const message =
+      err.response?.data?.message ??
+      err.response?.data?.error ??
+      err.message ??
+      "Network error"
     return {
-      success: true,
-      data: {
-        user: {
-          employeeId: 1,
-          email: TEMP_LOGIN_EMAIL,
-          fullName: "Admin User",
-        },
-        role: "ADMIN",
-      },
+      success: false,
+      data: typeof message === "string" ? message : "Login failed",
     }
   }
-
-  return { success: false, data: "Invalid email or password" }
 }
 
 /**
- * Login with Google ID token (optional).
+ * Login with Google ID token (optional; backend may not implement).
  * @param {{ googleToken: string }} payload
  * @returns {{ success: boolean, data?: any }}
  */
@@ -59,19 +71,18 @@ export async function loginWithGoogle(payload) {
 
     if (response.status >= 200 && response.status < 300) {
       storeTokensFromResponse(response)
-      return { success: true, data: response.data }
+      return { success: true, data: response.data?.data ?? response.data }
     }
 
     const message =
       response.data?.message ??
-      response.data?.data ??
       response.data?.error ??
       "Google sign-in failed"
     return { success: false, data: typeof message === "string" ? message : "Google sign-in failed" }
   } catch (err) {
     const message =
       err.response?.data?.message ??
-      err.response?.data?.data ??
+      err.response?.data?.error ??
       err.message ??
       "Network error"
     return {

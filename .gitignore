@@ -32,3 +32,20 @@ out/
 .vscode/
 
 application-env.properties
+
+# Dependencies
+node_modules
+
+# Build
+dist
+dist-ssr
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor
+.vscode
+.idea
+.cursor

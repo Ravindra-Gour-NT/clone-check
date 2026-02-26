@@ -1,6 +1,8 @@
 import axios from "axios"
 import { PayloadBuilder } from "../utils/PayloadBuilder.js"
-import { LOGIN_URL, GOOGLE_LOGIN_URL } from "../config/api.js"
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
+const LOGIN_URL = `${API_BASE}/auth/login`
+const GOOGLE_LOGIN_URL = `${API_BASE}/auth/google-login`
 
 const TOKEN_ACCESS_HEADER = "x-auth-plasma-code"
 const TOKEN_REFRESH_HEADER = "x-auth-plasma-refresh-code"
@@ -8,11 +10,9 @@ const STORAGE_ACCESS = "accessToken"
 const STORAGE_REFRESH = "refreshToken"
 
 function storeTokensFromResponse(response) {
-  const access = response.headers?.[TOKEN_ACCESS_HEADER]
-  const refresh = response.headers?.[TOKEN_REFRESH_HEADER]
-  if (access) localStorage.setItem(STORAGE_ACCESS, access)
-  if (refresh) localStorage.setItem(STORAGE_REFRESH, refresh)
   const body = response.data
+  const data = body?.data
+  if (data?.token) localStorage.setItem(STORAGE_ACCESS, data.token)
   if (body?.accessToken) localStorage.setItem(STORAGE_ACCESS, body.accessToken)
   if (body?.refreshToken) localStorage.setItem(STORAGE_REFRESH, body.refreshToken)
 }
@@ -35,7 +35,8 @@ export async function loginWithEmail(payload) {
 
     if (response.status >= 200 && response.status < 300) {
       storeTokensFromResponse(response)
-      return { success: true, data: response.data }
+      const apiData = response.data?.data
+      return { success: true, data: apiData ?? response.data }
     }
 
     const message =
@@ -71,7 +72,8 @@ export async function loginWithGoogle(payload) {
 
     if (response.status >= 200 && response.status < 300) {
       storeTokensFromResponse(response)
-      return { success: true, data: response.data }
+      const apiData = response.data?.data
+      return { success: true, data: apiData ?? response.data }
     }
 
     const message =

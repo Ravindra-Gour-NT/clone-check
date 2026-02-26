@@ -24,6 +24,7 @@ function Login() {
     userObj != null &&
       (userObj?.data?.employeeId != null ||
         userObj?.employeeId != null ||
+        userObj?.userId != null ||
         (typeof userObj === "object" && Object.keys(userObj).length > 0)) &&
       (role != null || userObj?.role != null)
   )

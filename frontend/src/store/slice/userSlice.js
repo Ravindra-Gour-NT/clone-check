@@ -55,7 +55,7 @@ const userSlice = createSlice({
         state.loading = false
         state.error = null
         const data = payload?.data ?? payload
-        state.userObj = data?.user ?? data?.userObj ?? data
+        state.userObj = data?.user ?? data?.userObj ?? data ?? payload
         state.role = data?.role ?? payload?.role ?? null
       })
       .addCase(loginUser.rejected, (state, { payload }) => {
