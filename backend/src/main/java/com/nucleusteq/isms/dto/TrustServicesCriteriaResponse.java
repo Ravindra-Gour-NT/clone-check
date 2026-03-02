@@ -2,12 +2,14 @@ package com.nucleusteq.isms.dto;
 
 import com.nucleusteq.isms.model.TrustServicesCriteria.StatusEnum;
 import lombok.Builder;
-import lombok.Data;
+import lombok.*;
 
 import java.time.LocalDateTime;
 
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class TrustServicesCriteriaResponse {
 
     private Long id;

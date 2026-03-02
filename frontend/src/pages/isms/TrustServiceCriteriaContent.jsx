@@ -41,7 +41,6 @@ export function TrustServiceCriteriaContent() {
         if (policies && policies.length > 0) {
           setPolicyId(policies[0].policyId)
         }
-
       } catch (e) {
         console.error(e)
         setToastMessage("Error loading data!")
@@ -67,7 +66,6 @@ export function TrustServiceCriteriaContent() {
     res.forEach(item => {
       statusMap[item.id] = item.status === "ACTIVE"
     })
-
     setStatusByRow(statusMap)
   }
 
@@ -97,7 +95,6 @@ export function TrustServiceCriteriaContent() {
     try {
       await toggleCriteriaStatus(id)
       await loadCriteria()
-
     } catch (err) {
       setToastMessage("Operation failed")
       setToastVisible(true)
@@ -109,18 +106,15 @@ export function TrustServiceCriteriaContent() {
 
   const handleCreateCriteria = async ({ name, description }) => {
     try {
-
       await createCriteria({
         policyId: policyId,
         name,
         description
       })
-
       await loadCriteria()
 
       setToastMessage("Trust Service Criteria created successfully.")
       setToastVisible(true)
-
     } catch (err) {
       setToastMessage("Operation failed")
       setToastVisible(true)

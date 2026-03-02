@@ -49,7 +49,6 @@ export function PolicyRepositoryContent() {
     const loadPolicies = async () => {
       try {
           const policies = await getAllPolicies()
-
           const formatted = policies.map((p) => ({
               id: p.policyId,
               name: p.name,

@@ -75,3 +75,6 @@ Then open the URL shown in the terminal (usually `http://localhost:5173`) in you
 - `src/` – React app source (e.g. `main.jsx`, `App.jsx`)
 - `public/` – Static assets
 - `index.html` – App entry HTML
+
+## For testing 
+- use ./gradlew build --refresh-dependencies
