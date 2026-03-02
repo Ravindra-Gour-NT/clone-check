@@ -19,10 +19,10 @@ import java.util.function.Function;
 @Slf4j
 public class JwtTokenProvider {
 
-    @Value("${jwt.secret:your-secret-key-change-in-production-very-long-secret-key}")
+    @Value("${jwt.secret}")
     private String jwtSecret;
 
-    @Value("${jwt.expiration:86400000}")
+    @Value("${jwt.expiration}")
     private long jwtExpirationMs;
 
     private SecretKey getSigningKey() {
@@ -39,7 +39,7 @@ public class JwtTokenProvider {
                 .claim("lastName", lastName)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-                .signWith(getSigningKey()) // ✅ correct new syntax
+                .signWith(getSigningKey())
                 .compact();
     }
 
