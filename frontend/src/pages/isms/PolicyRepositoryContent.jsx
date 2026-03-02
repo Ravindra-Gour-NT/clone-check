@@ -71,7 +71,7 @@ export function PolicyRepositoryContent() {
       try {
           const createdPolicy = await createPolicy({
               name,
-              version: version || "1.0",
+              version: version || "v1.0",
               description
           })
           if(file){
@@ -115,13 +115,34 @@ export function PolicyRepositoryContent() {
     setEditDrawerOpen(false)
     setEditingPolicy(null)
   }
+  // patch version
+    const incrementVersion = (version) => {
+        if (!version) return "v1.0"
+
+        const clean = version.replace(/^v/, "")
+        const parts = clean.split(".")
+
+        if (parts.length === 2) {
+            return `v${parts[0]}.${parts[1]}.1`
+        }
+
+        if (parts.length === 3) {
+            parts[2] = parseInt(parts[2]) + 1
+            return `v${parts.join(".")}`
+        }
+
+        return "v1.0"
+    }
 
   const handleEditPolicy = async (updated) => {
     if (!editingPolicy) return
       try {
+        // version handling on each update or edit
+          const newVersion = incrementVersion(editingPolicy.version)
+
           await updatePolicy(editingPolicy.id, {
               name: updated.name,
-              version: updated.version,
+              version: newVersion,
               description: updated.description,
               status: updated.status ? "ACTIVE" : "INACTIVE"
           })
@@ -197,6 +218,7 @@ export function PolicyRepositoryContent() {
                         downloadPolicyFile(policy.id)
                     }}
                     style={{ cursor: "pointer" }}
+                    alt={"Doc"}
                 />
                 <h3 className="policy-card-title">{policy.name}</h3>
             </div>

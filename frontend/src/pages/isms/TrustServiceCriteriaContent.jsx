@@ -30,7 +30,7 @@ const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 export function TrustServiceCriteriaContent() {
   const [criteriaList, setCriteriaList] = useState([])
   const [statusByRow, setStatusByRow] = useState({})
-  const [policyId, setPolicyId] = useState(null)
+  const [policyId, setPolicyId] = useState(1)
 
   useEffect(() => {
     async function init() {
@@ -40,6 +40,9 @@ export function TrustServiceCriteriaContent() {
 
         if (policies && policies.length > 0) {
           setPolicyId(policies[0].policyId)
+        }
+        else{
+          setPolicyId(1)
         }
       } catch (e) {
         console.error(e)
