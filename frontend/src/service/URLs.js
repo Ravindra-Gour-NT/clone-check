@@ -9,3 +9,5 @@ export const GOOGLE_LOGIN_PATH = "/auth/google-login"
 
 export const LOGIN_URL = `${API_BASE_URL}${LOGIN_PATH}`
 export const GOOGLE_LOGIN_URL = `${API_BASE_URL}${GOOGLE_LOGIN_PATH}`
+
+export default API_BASE_URL

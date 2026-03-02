@@ -11,8 +11,7 @@ build/
 .springBeans
 .sts4-cache
 bin/
-
-
+/backend/src/test/java/com/nucleusteq/isms/controller
 ### IntelliJ IDEA ###
 .idea
 *.iws

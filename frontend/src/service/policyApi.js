@@ -1,0 +1,64 @@
+import api from "./service.js"
+
+export const getAllPolicies = async () => {
+    const res = await api.get("/api/policies")
+    return res.data
+}
+
+export const createPolicy = async (data) => {
+    const res = await api.post("/api/policies", data)
+    return res.data
+}
+
+export const updatePolicy = async (id, data) => {
+    const res = await api.put(`/api/policies/${id}`, data)
+    return res.data
+}
+
+export const togglePolicyStatus = async (id, status) => {
+    const res = await api.patch(
+        `/api/policies/${id}/status`,
+        `"${status}"`,
+        { headers: { "Content-Type": "application/json" } }
+    )
+    return res.data
+}
+
+export const deletePolicy = async (id) => {
+    const res = await api.delete(`/api/policies/${id}`)
+    return res.data
+}
+
+export const downloadPolicyFile = async (id) => {
+    try {
+        const res = await api.get(`/api/policies/${id}/file`, {
+            responseType: "blob"
+        })
+
+        const url = window.URL.createObjectURL(new Blob([res.data]))
+        const link = document.createElement("a")
+
+        link.href = url
+        link.download = `policy-${id}.pdf`
+        document.body.appendChild(link)
+        link.click()
+    } catch (err) {
+        alert("File not found or not uploaded")
+    }
+}
+
+export const uploadPolicyFile = async (id, file) => {
+    const formData = new FormData()
+    formData.append("file", file)
+
+    const res = await api.post(
+        `/api/policies/${id}/upload`,
+        formData,
+        {
+            headers: {
+                "Content-Type": "multipart/form-data"
+            }
+        }
+    )
+    return res.data
+}

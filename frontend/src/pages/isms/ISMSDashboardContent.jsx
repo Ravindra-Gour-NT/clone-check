@@ -1,16 +1,14 @@
-import React, { useMemo, useState } from "react"
+import React, { useMemo, useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import controlsData from "../../data/controls.json"
 import familiesData from "../../data/families.json"
 import familiesRef from "../../data/families_ref.json"
-import criteriaData from "../../data/criteria.json"
-import criteriaRef from "../../data/criteria_ref.json"
-import policiesData from "../../data/policies.json"
+import { getAllCriteria } from "../../service/trustCriteriaApi.js";
+import { getAllPolicies } from "../../service/policyApi.js";
 import activityData from "../../data/dashboard_activity.json"
 import "./isms-dashboard.css"
 
 const familyLookupFromRef = Object.fromEntries((familiesRef || []).map((f) => [f.id, f.title]))
-const tscLookupFromRef = Object.fromEntries((criteriaRef || []).map((c) => [c.id, c.title]))
 
 function BarChartIcon() {
   return (
@@ -57,14 +55,45 @@ function WarningIcon() {
 }
 
 export function ISMSDashboardContent() {
+  const [criteriaRef, setCriteriaRef] = useState([])
+  const [policiesRef, setPoliciesRef] = useState([])
+
+  useEffect(() => {
+    const loadCriteria = async () => {
+      try {
+        const res = await getAllCriteria()
+        setCriteriaRef(res?.data ?? res ?? [])
+      } catch (e) {
+        console.error("Criteria API error:", e)
+        setCriteriaRef([])
+      }
+    }
+    const loadPolicies = async () => {
+      try {
+        const res = await getAllPolicies()
+        setPoliciesRef(res?.data ?? res ?? [])
+      } catch (e) {
+        console.error("Policies API error:", e)
+        setPoliciesRef([])
+      }
+    }
+
+    loadCriteria()
+    loadPolicies()
+  }, [])
+
+  const tscLookupFromRef = useMemo(() => {
+    return Object.fromEntries((criteriaRef || []).map((c) => [c.id, c.title]))
+  }, [criteriaRef])
+
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState("")
 
   const metrics = useMemo(() => {
     const controls = controlsData || []
     const families = familiesData || []
-    const criteria = criteriaData || []
-    const policies = policiesData || []
+    const criteria = criteriaRef  || []
+    const policies = policiesRef || []
     const active = controls.filter((c) => c.status !== false).length
     const inactive = controls.length - active
     return {
@@ -75,7 +104,7 @@ export function ISMSDashboardContent() {
       totalTSCs: criteria.length,
       totalPolicies: policies.length,
     }
-  }, [])
+  }, [criteriaRef,familyLookupFromRef,policiesRef])
 
   const distributionByFamily = useMemo(() => {
     const controls = controlsData || []
@@ -146,8 +175,8 @@ export function ISMSDashboardContent() {
       navigate(`/isms/controls/${match.id}`)
       return
     }
-    const policies = policiesData || []
-    const policyMatch = policies.find((p) => (p.name || "").toLowerCase().includes(q) || (p.id || "").toLowerCase().includes(q))
+    const policies = policiesRef || []
+    const policyMatch = policies.find((p) => (p.name || "").toLowerCase().includes(q) || (p.policyId || "").toLowerCase().includes(q))
     if (policyMatch) {
       navigate("/isms/policy-repository")
       return
