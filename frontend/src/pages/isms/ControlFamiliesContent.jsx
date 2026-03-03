@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, {useEffect, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
 import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
@@ -7,10 +7,15 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
-import { formatDate } from "../../utility/formatDate.js"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
-import initialFamilies from "../../data/families.json"
+import {
+  getAllControlFamilies,
+  createControlFamily,
+  updateControlFamily,
+  deleteControlFamily,
+  toggleControlFamilyStatus
+} from "../../service/ControlFamilyApi.js"
 
 const COLUMNS = [
   { id: "id", label: "ID" },
@@ -27,12 +32,8 @@ const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdi
 const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 
 export function ControlFamiliesContent() {
-  const [familiesList, setFamiliesList] = useState(initialFamilies)
-  const [statusByRow, setStatusByRow] = useState(() =>
-    Object.fromEntries(initialFamilies.map((row) => [row.id, true]))
-  )
+  const [familiesList, setFamiliesList] = useState([])
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
-
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingFamily, setEditingFamily] = useState(null)
   const [editForm, setEditForm] = useState(EDIT_FORM_EMPTY)
@@ -54,32 +55,52 @@ export function ControlFamiliesContent() {
       )
     : familiesList
 
-  const setRowStatus = (id, active) => {
-    setStatusByRow((prev) => ({ ...prev, [id]: active }))
+  const setRowStatus = async (id) => {
+    await toggleControlFamilyStatus(id)
+    await loadFamilies()
   }
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
-  const handleCreateFamily = ({ name, description, status }) => {
-    const now = formatDate(new Date())
-    const nums = familiesList
-      .map((r) => {
-        const m = String(r.id).match(/^CF(\d+)$/i)
-        return m ? parseInt(m[1], 10) : 0
-      })
-      .filter((n) => n > 0)
-    const nextNum = nums.length ? Math.max(...nums) + 1 : 1
-    const nextId = `CF${nextNum}`
-    const newRow = {
-      id: nextId,
-      title: name,
-      description,
-      createdDate: now,
-      lastUpdated: now,
-    }
-    setFamiliesList((prev) => [...prev, newRow])
-    setStatusByRow((prev) => ({ ...prev, [nextId]: status }))
+  useEffect(() => {
+    const fetchFamilies = async () => {
+      try {
+        await loadFamilies();
+      } catch (e) {
+        console.error(e);
+        setToastMessage("Error loading families!");
+        setToastVisible(true);
+      }
+    };
+
+    fetchFamilies();
+  }, []);
+
+  const loadFamilies = async () => {
+    const res = await getAllControlFamilies()
+
+    const mapped = res.map(f => ({
+      id: f.controlFamilyId,
+      title: f.name,
+      description: f.description,
+      status: f.status,
+      createdDate: f.createdAt,
+      lastUpdated: f.updatedAt,
+      policyId: f.policyId
+    }))
+
+    setFamiliesList(mapped)
+  }
+
+  const handleCreateFamily = async ({ name, description }) => {
+    await createControlFamily({
+      policyId: 1,
+      name: name,
+      description: description,
+    })
+
+    await loadFamilies()
     setToastMessage("Control family created successfully.")
     setToastVisible(true)
   }
@@ -89,7 +110,7 @@ export function ControlFamiliesContent() {
     setEditForm({
       title: row.title,
       description: row.description ?? "",
-      status: statusByRow[row.id] !== false,
+      status: row.status === "ACTIVE",
       reasonForEdit: "",
     })
     setEditFormErrors({})
@@ -123,17 +144,15 @@ export function ControlFamiliesContent() {
     return Object.keys(err).length === 0
   }
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!validateEditForm() || !editingFamily) return
-    const now = formatDate(new Date())
-    const updated = {
-      ...editingFamily,
-      title: editForm.title.trim(),
-      description: editForm.description.trim(),
-      lastUpdated: now,
-    }
-    setFamiliesList((prev) => prev.map((r) => (r.id === editingFamily.id ? updated : r)))
-    setStatusByRow((prev) => ({ ...prev, [editingFamily.id]: editForm.status }))
+    await updateControlFamily(editingFamily.id, {
+      policyId: editingFamily.policyId,
+      name: editForm.title,
+      description: editForm.description,
+    })
+
+    await loadFamilies()
     closeEditDrawer()
     setToastMessage("Control family updated successfully.")
     setToastVisible(true)
@@ -172,15 +191,11 @@ export function ControlFamiliesContent() {
     return Object.keys(err).length === 0
   }
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!canConfirmDelete || !itemToDelete) return
     if (!validateDeleteForm()) return
-    setFamiliesList((prev) => prev.filter((r) => r.id !== itemToDelete.id))
-    setStatusByRow((prev) => {
-      const next = { ...prev }
-      delete next[itemToDelete.id]
-      return next
-    })
+    await deleteControlFamily(itemToDelete.id)
+    await loadFamilies()
     closeDeleteDrawer()
     setToastMessage("Control family deleted successfully.")
     setToastVisible(true)
@@ -210,7 +225,9 @@ export function ControlFamiliesContent() {
         data={filteredFamilies}
         getRowId={(r) => r.id}
         totalLabel="Control Families"
-        statusByRow={statusByRow}
+        statusByRow={Object.fromEntries(
+            familiesList.map(f => [f.id, f.status === "ACTIVE"])
+        )}
         onStatusChange={(id, active) => setRowStatus(id, active)}
         renderActions={(row) => (
           <>

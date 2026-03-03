@@ -1,14 +1,11 @@
 import React, { useMemo, useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import controlsData from "../../data/controls.json"
-import familiesData from "../../data/families.json"
-import familiesRef from "../../data/families_ref.json"
+import {getAllControlFamilies} from "../../service/ControlFamilyApi.js";
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
 import { getAllPolicies } from "../../service/policyApi.js";
 import activityData from "../../data/dashboard_activity.json"
 import "./isms-dashboard.css"
-
-const familyLookupFromRef = Object.fromEntries((familiesRef || []).map((f) => [f.id, f.title]))
 
 function BarChartIcon() {
   return (
@@ -57,6 +54,7 @@ function WarningIcon() {
 export function ISMSDashboardContent() {
   const [criteriaRef, setCriteriaRef] = useState([])
   const [policiesRef, setPoliciesRef] = useState([])
+  const [familiesRef, setFamiliesRef] = useState([])
 
   useEffect(() => {
     const loadCriteria = async () => {
@@ -77,9 +75,19 @@ export function ISMSDashboardContent() {
         setPoliciesRef([])
       }
     }
+    const loadFamilies = async () => {
+      try {
+        const res = await getAllControlFamilies()
+        setFamiliesRef(res?.data ?? res ?? [])
+      } catch (e) {
+        console.error("Control families API error:", e)
+        setFamiliesRef([])
+      }
+    }
 
     loadCriteria()
     loadPolicies()
+    loadFamilies()
   }, [])
 
   const tscLookupFromRef = useMemo(() => {
@@ -91,7 +99,7 @@ export function ISMSDashboardContent() {
 
   const metrics = useMemo(() => {
     const controls = controlsData || []
-    const families = familiesData || []
+    const families = familiesRef || []
     const criteria = criteriaRef  || []
     const policies = policiesRef || []
     const active = controls.filter((c) => c.status !== false).length
@@ -104,7 +112,7 @@ export function ISMSDashboardContent() {
       totalTSCs: criteria.length,
       totalPolicies: policies.length,
     }
-  }, [criteriaRef,familyLookupFromRef,policiesRef])
+  }, [criteriaRef,familiesRef,policiesRef])
 
   const distributionByFamily = useMemo(() => {
     const controls = controlsData || []
@@ -119,7 +127,7 @@ export function ISMSDashboardContent() {
       .filter(([id]) => id !== "_none")
       .map(([id, count]) => ({
         id,
-        title: familyLookupFromRef[id] || id,
+        title: familiesRef[id] || id,
         count,
         pct: Math.round((count / total) * 100),
       }))

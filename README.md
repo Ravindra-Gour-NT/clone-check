@@ -78,3 +78,5 @@ Then open the URL shown in the terminal (usually `http://localhost:5173`) in you
 
 ## For testing 
 - use ./gradlew build --refresh-dependencies
+- To get all test output with loggings use : 
+  - ./gradlew clean test

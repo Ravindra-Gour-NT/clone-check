@@ -118,6 +118,7 @@ public class ControlFamilyService {
                 .name(entity.getName())
                 .description(entity.getDescription())
                 .createdBy(entity.getCreatedBy().getUserId())
+                .status(entity.getStatus().name())
                 .createdAt(entity.getCreatedAt())
                 .updatedBy(entity.getUpdatedBy().getUserId())
                 .updatedAt(entity.getUpdatedAt())

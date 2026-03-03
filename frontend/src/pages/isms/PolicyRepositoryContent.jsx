@@ -43,8 +43,18 @@ export function PolicyRepositoryContent() {
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
     useEffect(() => {
-        loadPolicies()
-    }, [])
+        const fetchPolicies = async () => {
+            try {
+                await loadPolicies();
+            } catch (e) {
+                console.error(e);
+                setToastMessage("Error loading Policies!");
+                setToastVisible(true);
+            }
+        };
+
+        fetchPolicies();
+    }, []);
 
     const loadPolicies = async () => {
       try {
