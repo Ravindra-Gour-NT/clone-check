@@ -78,6 +78,22 @@ public class ControlFamilyService {
     }
 
     @Transactional
+    public ControlFamilyResponse toggleStatus(Long id) {
+
+        ControlFamilies entity = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
+
+        if(entity.getStatus() == ControlFamilies.Status.ACTIVE)
+            entity.setStatus(ControlFamilies.Status.INACTIVE);
+        else
+            entity.setStatus(ControlFamilies.Status.ACTIVE);
+
+        repository.save(entity);
+
+        return mapToResponse(entity);
+    }
+
+    @Transactional
     public void delete(Long id) {
         ControlFamilies entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
@@ -102,6 +118,7 @@ public class ControlFamilyService {
                 .name(entity.getName())
                 .description(entity.getDescription())
                 .createdBy(entity.getCreatedBy().getUserId())
+                .status(entity.getStatus().name())
                 .createdAt(entity.getCreatedAt())
                 .updatedBy(entity.getUpdatedBy().getUserId())
                 .updatedAt(entity.getUpdatedAt())

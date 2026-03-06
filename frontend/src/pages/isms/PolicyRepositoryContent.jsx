@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/policy-repository.css"
@@ -12,10 +12,18 @@ import { formatDate } from "../../utility/formatDate.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
-import initialPolicies from "../../data/policies.json"
+import {
+    getAllPolicies,
+    createPolicy,
+    updatePolicy,
+    togglePolicyStatus,
+    deletePolicy,
+    downloadPolicyFile,
+    uploadPolicyFile
+} from "../../service/policyApi.js"
 
 export function PolicyRepositoryContent() {
-  const [policiesList, setPoliciesList] = useState(initialPolicies)
+  const [policiesList, setPoliciesList] = useState([])
   const [searchQuery, setSearchQuery] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
@@ -34,27 +42,59 @@ export function PolicyRepositoryContent() {
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
-  const handleCreatePolicy = ({ name, description, status }) => {
-    const now = formatDate(new Date())
-    const nums = policiesList
-      .map((p) => {
-        const m = String(p.id).match(/^P(\d+)$/i)
-        return m ? parseInt(m[1], 10) : 0
-      })
-      .filter((n) => n > 0)
-    const nextNum = nums.length ? Math.max(...nums) + 1 : 1
-    const nextId = `P${nextNum}`
-    const newPolicy = {
-      id: nextId,
-      name,
-      description,
-      status: status ? "Active" : "Inactive",
-      uploadedDate: now,
-      mappedControlCount: 0,
+    useEffect(() => {
+        const fetchPolicies = async () => {
+            try {
+                await loadPolicies();
+            } catch (e) {
+                console.error(e);
+                setToastMessage("Error loading Policies!");
+                setToastVisible(true);
+            }
+        };
+
+        fetchPolicies();
+    }, []);
+
+    const loadPolicies = async () => {
+      try {
+          const policies = await getAllPolicies()
+          const formatted = policies.map((p) => ({
+              id: p.policyId,
+              name: p.name,
+              description: p.description,
+              version:p.version ?? "v1.0",
+              status: p.status,
+              uploadedDate: formatDate(p.createdAt),
+              lastUpdated: formatDate(p.updatedAt),
+              mappedControlCount: p.mappedControlCount ?? 0,
+              filePath: p.filePath
+          }))
+          setPoliciesList(formatted)
+      } catch {
+          setToastMessage("Failed to load policies")
+          setToastVisible(true)
+      }
     }
-    setPoliciesList((prev) => [...prev, newPolicy])
-    setToastMessage("Policy created successfully.")
-    setToastVisible(true)
+
+  const handleCreatePolicy = async ({ name, description,version,file }) => {
+      try {
+          const createdPolicy = await createPolicy({
+              name,
+              version: version || "v1.0",
+              description
+          })
+          if(file){
+              await uploadPolicyFile(createdPolicy.policyId,file)
+          }
+
+          await loadPolicies()
+          setToastMessage("Policy created successfully.")
+          setToastVisible(true)
+      } catch (err) {
+          setToastMessage("Operation failed")
+          setToastVisible(true)
+      }
   }
 
   const getDateLabel = (policy) => {
@@ -63,14 +103,16 @@ export function PolicyRepositoryContent() {
     return ""
   }
 
-  const isPolicyActive = (policy) =>
-    policy.status === "Active" || policy.status === "Required"
-
-  const setPolicyStatus = (id, active) => {
-    setPoliciesList((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: active ? "Active" : "Inactive" } : p))
-    )
-  }
+    const isPolicyActive = (policy) => policy.status === "ACTIVE"
+    const setPolicyStatus = async (id, active) => {
+        try {
+            await togglePolicyStatus(id, active ? "ACTIVE" : "INACTIVE")
+            await loadPolicies()
+        } catch (err) {
+            setToastMessage("Operation failed")
+            setToastVisible(true)
+        }
+    }
 
   const isDeleteDisabled = (policy) =>
     isPolicyActive(policy) && (policy.mappedControlCount ?? 0) > 0
@@ -83,26 +125,57 @@ export function PolicyRepositoryContent() {
     setEditDrawerOpen(false)
     setEditingPolicy(null)
   }
+  // patch version
+    const incrementVersion = (version) => {
+        if (!version) return "v1.0"
 
-  const handleEditPolicy = (updated) => {
+        const clean = version.replace(/^v/, "")
+        const parts = clean.split(".")
+
+        if (parts.length === 2) {
+            return `v${parts[0]}.${parts[1]}.1`
+        }
+
+        if (parts.length === 3) {
+            parts[2] = parseInt(parts[2]) + 1
+            return `v${parts.join(".")}`
+        }
+
+        return "v1.0"
+    }
+
+  const handleEditPolicy = async (updated) => {
     if (!editingPolicy) return
-    setPoliciesList((prev) =>
-      prev.map((p) =>
-        p.id === editingPolicy.id
-          ? {
-              ...p,
+      try {
+        // version handling on each update or edit
+          const newVersion = incrementVersion(editingPolicy.version)
+
+          await updatePolicy(editingPolicy.id, {
               name: updated.name,
+              version: newVersion,
               description: updated.description,
-              status: updated.status ? "Active" : "Inactive",
-              lastUpdated: formatDate(new Date()),
-            }
-          : p
-      )
-    )
-    setToastMessage("Policy updated successfully.")
-    setToastVisible(true)
-    closeEditDrawer()
+              status: updated.status ? "ACTIVE" : "INACTIVE"
+          })
+          await loadPolicies()
+          setToastMessage("Policy updated successfully.")
+          setToastVisible(true)
+          closeEditDrawer()
+      } catch (err) {
+          setToastMessage("Operation failed")
+          setToastVisible(true)
+      }
   }
+    const deletePolicyHandler = async (id) => {
+        try {
+            await deletePolicy(id)
+            await loadPolicies()
+            setToastMessage("Policy deleted successfully.")
+            setToastVisible(true)
+        } catch (err) {
+            setToastMessage("Operation failed")
+            setToastVisible(true)
+        }
+    }
 
   return (
     <div className="tsc-content policy-repository">
@@ -144,8 +217,20 @@ export function PolicyRepositoryContent() {
         {filteredPolicies.map((policy) => (
           <article key={policy.id} className="policy-card">
             <div className="policy-card-header">
-              <img src={iconDocument} alt="" className="policy-card-icon" aria-hidden="true" />
-              <h3 className="policy-card-title">{policy.name}</h3>
+                <img
+                    src={iconDocument}
+                    className="policy-card-icon"
+                    onClick={() => {
+                        if (!policy.filePath) {
+                            alert("No document uploaded for this policy")
+                            return
+                        }
+                        downloadPolicyFile(policy.id)
+                    }}
+                    style={{ cursor: "pointer" }}
+                    alt={"Doc"}
+                />
+                <h3 className="policy-card-title">{policy.name}</h3>
             </div>
             <p className="policy-card-description">{policy.description}</p>
             <p className="policy-card-date">{getDateLabel(policy)}</p>
@@ -168,7 +253,7 @@ export function PolicyRepositoryContent() {
                   checked={isPolicyActive(policy)}
                   onChange={(active) => setPolicyStatus(policy.id, active)}
                   variant="primary"
-                  aria-label={isPolicyActive(policy) ? "Set policy inactive" : "Set policy active"}
+                  aria-label={isPolicyActive(policy) ? "Set policy INACTIVE" : "Set policy ACTIVE"}
                 />
               </div>
               <div className="policy-card-actions">
@@ -182,7 +267,7 @@ export function PolicyRepositoryContent() {
                   variant="icon"
                   icon={iconTrash}
                   aria-label="Delete policy"
-                  onClick={() => {}}
+                  onClick={() => deletePolicyHandler(policy.id)}
                   disabled={isDeleteDisabled(policy)}
                   title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : undefined}
                 />

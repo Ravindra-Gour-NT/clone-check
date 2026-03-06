@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
 import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
@@ -10,7 +10,8 @@ import { Toggle } from "../../components/toggle/Toggle.jsx"
 import { formatDate } from "../../utility/formatDate.js"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
-import initialCriteria from "../../data/criteria.json"
+import { getAllPolicies } from "../../service/policyApi.js"
+import {getAllCriteria, createCriteria,updateCriteria,deleteCriteria,toggleCriteriaStatus} from "../../service/trustCriteriaApi.js";
 
 const COLUMNS = [
   { id: "id", label: "TS Criteria ID" },
@@ -27,12 +28,51 @@ const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdi
 const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 
 export function TrustServiceCriteriaContent() {
-  const [criteriaList, setCriteriaList] = useState(initialCriteria)
-  const [statusByRow, setStatusByRow] = useState(() =>
-    Object.fromEntries(initialCriteria.map((row) => [row.id, true]))
-  )
-  const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
+  const [criteriaList, setCriteriaList] = useState([])
+  const [statusByRow, setStatusByRow] = useState({})
+  const [policyId, setPolicyId] = useState(1)
 
+  useEffect(() => {
+    async function init() {
+      try {
+        await loadCriteria()
+        const policies = await getAllPolicies()
+
+        if (policies && policies.length > 0) {
+          setPolicyId(policies[0].policyId)
+        }
+        else{
+          setPolicyId(1)
+        }
+      } catch (e) {
+        console.error(e)
+        setToastMessage("Error loading data!")
+        setToastVisible(true)
+      }
+    }
+    init()
+  }, [])
+
+  const loadCriteria = async () => {
+    const res = await getAllCriteria()
+    const formatted = res.map((item) => ({
+      id: item.id,
+      title: item.name,
+      description: item.description,
+      mappedControlCount: item.mappedControlCount ?? 0,
+      createdDate: formatDate(item.createdAt),
+      lastUpdated: formatDate(item.updatedAt),
+    }))
+
+    setCriteriaList(formatted)
+    const statusMap = {}
+    res.forEach(item => {
+      statusMap[item.id] = item.status === "ACTIVE"
+    })
+    setStatusByRow(statusMap)
+  }
+
+  const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingCriteria, setEditingCriteria] = useState(null)
   const [editForm, setEditForm] = useState(EDIT_FORM_EMPTY)
@@ -54,27 +94,34 @@ export function TrustServiceCriteriaContent() {
       )
     : criteriaList
 
-  const setRowStatus = (id, active) => {
-    setStatusByRow((prev) => ({ ...prev, [id]: active }))
+  const setRowStatus = async (id) => {
+    try {
+      await toggleCriteriaStatus(id)
+      await loadCriteria()
+    } catch (err) {
+      setToastMessage("Operation failed")
+      setToastVisible(true)
+    }
   }
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
-  const handleCreateCriteria = ({ name, description, status }) => {
-    const now = formatDate(new Date())
-    const nextId = Math.max(0, ...criteriaList.map((r) => r.id)) + 1
-    const newRow = {
-      id: nextId,
-      title: name,
-      description,
-      createdDate: now,
-      lastUpdated: now,
+  const handleCreateCriteria = async ({ name, description }) => {
+    try {
+      await createCriteria({
+        policyId: policyId,
+        name,
+        description
+      })
+      await loadCriteria()
+
+      setToastMessage("Trust Service Criteria created successfully.")
+      setToastVisible(true)
+    } catch (err) {
+      setToastMessage("Operation failed")
+      setToastVisible(true)
     }
-    setCriteriaList((prev) => [...prev, newRow])
-    setStatusByRow((prev) => ({ ...prev, [nextId]: status }))
-    setToastMessage("Trust Service Criteria created successfully.")
-    setToastVisible(true)
   }
 
   const openEditDrawer = (row) => {
@@ -116,20 +163,27 @@ export function TrustServiceCriteriaContent() {
     return Object.keys(err).length === 0
   }
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!validateEditForm() || !editingCriteria) return
-    const now = formatDate(new Date())
-    const updated = {
-      ...editingCriteria,
-      title: editForm.title.trim(),
-      description: editForm.description.trim(),
-      lastUpdated: now,
+
+    try {
+      await updateCriteria(editingCriteria.id, {
+        policyId: policyId,
+        name: editForm.title.trim(),
+        description: editForm.description.trim()
+      })
+
+      await loadCriteria()
+
+      closeEditDrawer()
+
+      setToastMessage("Trust Service Criteria updated successfully.")
+      setToastVisible(true)
+
+    } catch (err) {
+      setToastMessage("Operation failed")
+      setToastVisible(true)
     }
-    setCriteriaList((prev) => prev.map((r) => (r.id === editingCriteria.id ? updated : r)))
-    setStatusByRow((prev) => ({ ...prev, [editingCriteria.id]: editForm.status }))
-    closeEditDrawer()
-    setToastMessage("Trust Service Criteria updated successfully.")
-    setToastVisible(true)
   }
 
   const mappedCount = editingCriteria?.mappedControlCount ?? 0
@@ -165,18 +219,24 @@ export function TrustServiceCriteriaContent() {
     return Object.keys(err).length === 0
   }
 
-  const handleConfirmDelete = () => {
-    if (!canConfirmDelete || !itemToDelete) return
-    if (!validateDeleteForm()) return
-    setCriteriaList((prev) => prev.filter((r) => r.id !== itemToDelete.id))
-    setStatusByRow((prev) => {
-      const next = { ...prev }
-      delete next[itemToDelete.id]
-      return next
-    })
-    closeDeleteDrawer()
-    setToastMessage("Trust Service Criteria deleted successfully.")
-    setToastVisible(true)
+  const handleConfirmDelete = async () => {
+    if (!validateDeleteForm() || !itemToDelete) return
+
+    try {
+
+      await deleteCriteria(itemToDelete.id)
+
+      await loadCriteria()
+
+      closeDeleteDrawer()
+
+      setToastMessage("Trust Service Criteria deleted successfully.")
+      setToastVisible(true)
+
+    } catch (err) {
+      setToastMessage("Operation failed")
+      setToastVisible(true)
+    }
   }
 
   return (
@@ -204,7 +264,7 @@ export function TrustServiceCriteriaContent() {
         getRowId={(r) => r.id}
         totalLabel="Trust Service Criteria"
         statusByRow={statusByRow}
-        onStatusChange={(id, active) => setRowStatus(id, active)}
+        onStatusChange={(id) => setRowStatus(id)}
         renderActions={(row) => (
           <>
             <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />

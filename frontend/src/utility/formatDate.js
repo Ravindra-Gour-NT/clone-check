@@ -4,5 +4,8 @@
  * @returns {string}
  */
 export function formatDate(date) {
-  return date.toISOString().slice(0, 10)
+  if (!date) return ""
+
+  const d = new Date(date)
+  return d.toISOString().slice(0, 10)
 }

@@ -36,6 +36,10 @@ public class ControlFamilies {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private Status status = Status.ACTIVE;
+
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
@@ -52,12 +56,16 @@ public class ControlFamilies {
     @OneToMany(mappedBy = "controlFamilies", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Control> controls = new ArrayList<>();
 
+    public enum Status {
+        ACTIVE,
+        INACTIVE
+    }
+
     @PrePersist
     public void onCreate() {
 
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
-
         // Safety fallback (if service forgets)
         if (updatedBy == null) {
             updatedBy = createdBy;
