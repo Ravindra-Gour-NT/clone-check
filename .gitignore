@@ -30,6 +30,8 @@ out/
 .vscode/
 
 application-env.properties
+backend/application-env.properties
+backend/application.properties
 
 # Dependencies
 node_modules

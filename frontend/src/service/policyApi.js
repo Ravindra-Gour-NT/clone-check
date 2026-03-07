@@ -1,17 +1,27 @@
 import api from "./service.js"
+import { getCached, invalidatePrefix } from "./apiCache.js"
+
+const CACHE_KEY_POLICIES = "policies"
+const CACHE_KEY_POLICY = "policy:"
 
 export const getAllPolicies = async () => {
-    const res = await api.get("/api/policies")
-    return res.data
+    return getCached(CACHE_KEY_POLICIES, async () => {
+        const res = await api.get("/api/policies")
+        return res.data
+    })
 }
 
 export const createPolicy = async (data) => {
     const res = await api.post("/api/policies", data)
+    invalidatePrefix(CACHE_KEY_POLICIES)
+    invalidatePrefix(CACHE_KEY_POLICY)
     return res.data
 }
 
 export const updatePolicy = async (id, data) => {
     const res = await api.put(`/api/policies/${id}`, data)
+    invalidatePrefix(CACHE_KEY_POLICIES)
+    invalidatePrefix(CACHE_KEY_POLICY)
     return res.data
 }
 
@@ -21,11 +31,15 @@ export const togglePolicyStatus = async (id, status) => {
         `"${status}"`,
         { headers: { "Content-Type": "application/json" } }
     )
+    invalidatePrefix(CACHE_KEY_POLICIES)
+    invalidatePrefix(CACHE_KEY_POLICY)
     return res.data
 }
 
 export const deletePolicy = async (id) => {
     const res = await api.delete(`/api/policies/${id}`)
+    invalidatePrefix(CACHE_KEY_POLICIES)
+    invalidatePrefix(CACHE_KEY_POLICY)
     return res.data
 }
 
@@ -60,5 +74,7 @@ export const uploadPolicyFile = async (id, file) => {
             }
         }
     )
+    invalidatePrefix(CACHE_KEY_POLICIES)
+    invalidatePrefix(CACHE_KEY_POLICY)
     return res.data
 }

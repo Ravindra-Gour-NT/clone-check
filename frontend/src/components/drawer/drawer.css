@@ -28,6 +28,10 @@
   transition: transform 0.25s ease;
 }
 
+.drawer-panel--wide {
+  max-width: 56rem;
+}
+
 .drawer-header {
   flex-shrink: 0;
   display: flex;

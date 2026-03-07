@@ -18,6 +18,9 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
 
     List<Control> findByPolicyPolicyId(Long policyId);
 
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId = :policyId")
+    List<Control> findByPolicyPolicyIdWithAssociations(@Param("policyId") Long policyId);
+
     List<Control> findByTrustServicesCriteria(
             TrustServicesCriteria trustServicesCriteria);
 
@@ -60,5 +63,23 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
     List<Control> searchControls(
             @Param("keyword") String keyword
     );
+
+    @Query("""
+        SELECT DISTINCT c FROM Control c
+        LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria
+        WHERE LOWER(c.controlCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        OR LOWER(c.controlStatement) LIKE LOWER(CONCAT('%', :keyword, '%'))
+    """)
+    List<Control> searchControlsWithAssociations(@Param("keyword") String keyword);
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.status = :status")
+    List<Control> findByStatusWithAssociations(@Param("status") Control.ControlStatus status);
+
+    /** Load all controls with policy, family and TSC fetched in one query to avoid N+1. */
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria")
+    List<Control> findAllWithAssociations();
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.controlId = :id")
+    Optional<Control> findByIdWithAssociations(@Param("id") Long id);
 
 }

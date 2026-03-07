@@ -5,9 +5,13 @@ import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.PolicyRepository;
+import com.nucleusteq.isms.config.CacheConfig;
 import com.nucleusteq.isms.utils.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -19,15 +23,20 @@ public class PolicyService {
 
     @Autowired
     private UserRepository userRepository;
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CACHE_POLICIES, key = "'all'")
     public List<Policy> getAll() {
-        return repo.findAll();
+        return repo.findAllWithAssociations();
     }
 
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CACHE_POLICY, key = "#id")
     public Policy getById(Long id) {
-        return repo.findById(id)
+        return repo.findByIdWithAssociations(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
     }
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
     public Policy create(Policy policy) {
         if(repo.findByNameAndVersion(policy.getName(), policy.getVersion()).isPresent())
             throw new ResourceNotFoundException("Policy already exists");
@@ -43,6 +52,7 @@ public class PolicyService {
         return repo.save(policy);
     }
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
     public Policy update(Long id, Policy req) {
 
         Policy policy = repo.findById(id)
@@ -72,6 +82,7 @@ public class PolicyService {
         return repo.save(policy);
     }
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
     public void delete(Long id) {
         repo.deleteById(id);
     }

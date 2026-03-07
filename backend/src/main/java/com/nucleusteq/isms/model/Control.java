@@ -64,6 +64,12 @@ public class Control {
     @Column(name = "pitfalls", columnDefinition = "TEXT")
     private String pitfalls;
 
+    @Column(name = "evidence_examples", columnDefinition = "TEXT")
+    private String evidenceExamples;
+
+    @Column(name = "relationship_to_other_controls", columnDefinition = "TEXT")
+    private String relationshipToOtherControls;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 

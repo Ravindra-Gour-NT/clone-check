@@ -9,9 +9,13 @@ import com.nucleusteq.isms.model.TrustServicesCriteria;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.PolicyRepository;
 import com.nucleusteq.isms.repository.TrustServicesCriteriaRepository;
+import com.nucleusteq.isms.config.CacheConfig;
 import com.nucleusteq.isms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -23,6 +27,7 @@ public class TrustServicesCriteriaService {
     private final UserRepository userRepository;
     private final TrustServicesCriteriaRepository repository;
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public TrustServicesCriteriaResponse create(
             TrustServicesCriteriaRequest request,
             Long userId
@@ -47,31 +52,26 @@ public class TrustServicesCriteriaService {
         return mapToResponse(entity);
     }
 
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CACHE_CRITERIA, key = "'policy-' + (#policyId != null ? #policyId : 'all')")
     public List<TrustServicesCriteriaResponse> getAll(Long policyId) {
-
-        List<TrustServicesCriteria> list;
-
-        if (policyId != null) {
-            list = repository.findByPolicy_PolicyId(policyId);
-        } else {
-            list = repository.findAll();
-        }
-
+        List<TrustServicesCriteria> list = policyId != null
+                ? repository.findByPolicyIdWithAssociations(policyId)
+                : repository.findAllWithAssociations();
         return list.stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CACHE_CRITERION, key = "#id")
     public TrustServicesCriteriaResponse getById(Long id) {
-
-        TrustServicesCriteria entity =
-                repository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException("TSC not found"));
-
+        TrustServicesCriteria entity = repository.findByIdWithAssociations(id)
+                .orElseThrow(() -> new ResourceNotFoundException("TSC not found"));
         return mapToResponse(entity);
     }
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public TrustServicesCriteriaResponse update(
             Long id,
             TrustServicesCriteriaRequest request,
@@ -99,6 +99,7 @@ public class TrustServicesCriteriaService {
         return mapToResponse(entity);
     }
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public void delete(Long id) {
         TrustServicesCriteria entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
@@ -109,6 +110,7 @@ public class TrustServicesCriteriaService {
         repository.deleteById(id);
     }
 
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public TrustServicesCriteriaResponse toggleStatus(
             Long id,
             Long userId

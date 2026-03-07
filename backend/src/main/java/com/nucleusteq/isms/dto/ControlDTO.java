@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.time.LocalDateTime;
 
 @Data
@@ -21,6 +22,8 @@ public class ControlDTO {
     private String faq;
     private String checklist;
     private String pitfalls;
+    private String evidenceExamples;
+    private String relationshipToOtherControls;
     private Boolean isActive;
     private String status;
     private String statusReason;
@@ -34,4 +37,5 @@ public class ControlDTO {
     private String assignedToUserName;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private List<ControlEvidenceDTO> evidencePoints;
 }

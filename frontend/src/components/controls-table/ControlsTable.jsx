@@ -48,6 +48,7 @@ export function ControlsTable({
         <tbody>
           {data.map((row) => {
             const rowId = row.id
+            const displayId = row.controlCode ?? row.id
             const active = statusByRow[rowId] !== false
             const familyLabel = (familyLookup[row.familyId] ?? row.familyId) || "—"
             const tscLabel = (tscLookup[row.tscId] ?? row.tscId) || "—"
@@ -58,7 +59,7 @@ export function ControlsTable({
               <tr key={rowId}>
                 <td className="controls-table-td-id">
                   <Link to={`/isms/controls/${rowId}`} className="controls-table-id-link" title="View control detail">
-                    {rowId}
+                    {displayId}
                   </Link>
                 </td>
                 <td className="controls-table-td-title">{row.title}</td>

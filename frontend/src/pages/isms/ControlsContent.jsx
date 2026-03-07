@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
+import { AddControlModal } from "../../components/add-control-modal/AddControlModal.jsx"
 import { ControlFormDrawer } from "../../components/control-form-drawer/ControlFormDrawer.jsx"
 import { ControlsTable } from "../../components/controls-table/ControlsTable.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
@@ -11,17 +12,35 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import familiesRef from "../../data/families_ref.json"
 import criteriaRef from "../../data/criteria_ref.json"
 import policiesRef from "../../data/policies_ref.json"
-import initialControls from "../../data/controls.json"
 import { formatDate } from "../../utility/formatDate.js"
+import { getControls, createControl, deleteControl } from "../../service/controlApi.js"
+import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
+import { getAllCriteria } from "../../service/trustCriteriaApi.js"
+import { getAllPolicies } from "../../service/policyApi.js"
 
 const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 const PAGE_SIZE = 10
 
+function normalizeControlFromApi(d) {
+  return {
+    id: d.id,
+    controlCode: d.controlCode,
+    title: d.controlStatement,
+    familyId: d.controlFamilyId,
+    tscId: d.trustServicesCriteriaId,
+    policyId: d.policyId ?? null,
+    createdDate: d.createdAt,
+    lastUpdated: d.updatedAt,
+    status: d.isActive !== false,
+  }
+}
+
+const EMPTY_CONTROLS = []
+
 export function ControlsContent() {
-  const [controlsList, setControlsList] = useState(initialControls)
-  const [statusByRow, setStatusByRow] = useState(() =>
-    Object.fromEntries(initialControls.map((c) => [c.id, c.status !== false]))
-  )
+  const [controlsList, setControlsList] = useState(EMPTY_CONTROLS)
+  const [statusByRow, setStatusByRow] = useState({})
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all") // "all" | "active" | "inactive"
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -34,9 +53,61 @@ export function ControlsContent() {
   const [deleteForm, setDeleteForm] = useState(DELETE_FORM_EMPTY)
   const [deleteFormErrors, setDeleteFormErrors] = useState({})
   const [page, setPage] = useState(1)
+  const [addModalOpen, setAddModalOpen] = useState(false)
+  const [apiFamilies, setApiFamilies] = useState([])
+  const [apiCriteria, setApiCriteria] = useState([])
+  const [apiPolicies, setApiPolicies] = useState([])
 
-  const familyLookup = useMemo(() => Object.fromEntries(familiesRef.map((f) => [f.id, f.title])), [])
-  const tscLookup = useMemo(() => Object.fromEntries(criteriaRef.map((c) => [c.id, c.title])), [])
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    async function load() {
+      try {
+        const [controlsRes, familiesRes, criteriaRes, policiesRes] = await Promise.all([
+          getControls().catch(() => null),
+          getAllControlFamilies().catch(() => null),
+          getAllCriteria().catch(() => null),
+          getAllPolicies().catch(() => null),
+        ])
+        if (cancelled) return
+        if (Array.isArray(controlsRes)) {
+          const list = controlsRes.map(normalizeControlFromApi)
+          setControlsList(list)
+          setStatusByRow(Object.fromEntries(list.map((c) => [c.id, c.status !== false])))
+        }
+        if (Array.isArray(familiesRes)) {
+          setApiFamilies(familiesRes.map((f) => ({ id: f.controlFamilyId ?? f.id, title: f.name })))
+        }
+        if (Array.isArray(criteriaRes)) {
+          setApiCriteria(criteriaRes.map((c) => ({ id: c.trustServicesCriteriaId ?? c.id, title: c.name })))
+        }
+        if (Array.isArray(policiesRes)) {
+          setApiPolicies(policiesRes.map((p) => ({ id: p.policyId ?? p.id, name: p.name })))
+        }
+      } catch (_) {
+        // keep initial state
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [])
+
+  const familiesForModal = apiFamilies.length > 0 ? apiFamilies : familiesRef.map((f) => ({ id: f.id, title: f.title }))
+  const criteriaForModal = apiCriteria.length > 0 ? apiCriteria : criteriaRef.map((c) => ({ id: c.id, title: c.title }))
+  const policiesForModal = apiPolicies.length > 0 ? apiPolicies : policiesRef.map((p) => ({ id: p.id, name: p.name }))
+
+  const familyLookup = useMemo(() => {
+    const fromApi = Object.fromEntries(apiFamilies.map((f) => [f.id, f.title]))
+    if (Object.keys(fromApi).length) return fromApi
+    return Object.fromEntries(familiesRef.map((f) => [f.id, f.title]))
+  }, [apiFamilies])
+  const tscLookup = useMemo(() => {
+    const fromApi = Object.fromEntries(apiCriteria.map((c) => [c.id, c.title]))
+    if (Object.keys(fromApi).length) return fromApi
+    return Object.fromEntries(criteriaRef.map((c) => [c.id, c.title]))
+  }, [apiCriteria])
 
   const filteredControls = useMemo(() => {
     let list = controlsList
@@ -66,6 +137,26 @@ export function ControlsContent() {
     setDrawerMode("add")
     setEditingControl(null)
     setDrawerOpen(true)
+  }
+
+  const openAddModal = () => {
+    setAddModalOpen(true)
+  }
+
+  const handleAddControlSubmit = async (payload) => {
+    try {
+      const created = await createControl(payload)
+      const normalized = normalizeControlFromApi(created)
+      setControlsList((prev) => [...prev, normalized])
+      setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.status !== false }))
+      setToastMessage("Control added successfully.")
+      setToastVisible(true)
+      setAddModalOpen(false)
+    } catch (err) {
+      const msg = err.response?.data?.message ?? err.message ?? "Failed to add control"
+      setToastMessage(String(msg))
+      setToastVisible(true)
+    }
   }
 
   const openEditDrawer = (control) => {
@@ -154,22 +245,28 @@ export function ControlsContent() {
   const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
   const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!itemToDelete) return
     const err = {}
     if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
-    if (deleteForm.confirmName.trim() !== (itemToDelete.id || "").trim())
+    const confirmId = String(itemToDelete.id ?? itemToDelete.controlCode ?? "").trim()
+    if (deleteForm.confirmName.trim() !== confirmId)
       err.confirmName = "Control ID must match exactly"
     setDeleteFormErrors(err)
     if (Object.keys(err).length > 0) return
-    setControlsList((prev) => prev.filter((c) => c.id !== itemToDelete.id))
-    setStatusByRow((prev) => {
-      const next = { ...prev }
-      delete next[itemToDelete.id]
-      return next
-    })
-    closeDeleteDrawer()
-    setToastMessage("Control deleted.")
+    try {
+      await deleteControl(itemToDelete.id)
+      setControlsList((prev) => prev.filter((c) => c.id !== itemToDelete.id))
+      setStatusByRow((prev) => {
+        const next = { ...prev }
+        delete next[itemToDelete.id]
+        return next
+      })
+      closeDeleteDrawer()
+      setToastMessage("Control deleted.")
+    } catch (e) {
+      setToastMessage(e.response?.data?.message ?? e.message ?? "Failed to delete control")
+    }
     setToastVisible(true)
   }
 
@@ -202,7 +299,7 @@ export function ControlsContent() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
-          <Button variant="primary" onClick={openAddDrawer}>
+          <Button variant="primary" onClick={openAddModal}>
             Add Control
           </Button>
         </div>
@@ -225,6 +322,16 @@ export function ControlsContent() {
         page={safePage}
         totalPages={totalPages}
         onPageChange={setPage}
+      />
+
+      <AddControlModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        families={familiesForModal}
+        criteria={criteriaForModal}
+        policies={policiesForModal}
+        onSubmit={handleAddControlSubmit}
+        useDrawer
       />
 
       <ControlFormDrawer
@@ -268,7 +375,7 @@ export function ControlsContent() {
                 className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
                 value={deleteForm.confirmName}
                 onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
-                placeholder="e.g. CC1.1.1"
+                placeholder={itemToDelete.controlCode ? `e.g. ${itemToDelete.controlCode}` : "e.g. Control ID"}
                 aria-invalid={!!deleteFormErrors.confirmName}
                 aria-describedby={deleteFormErrors.confirmName ? "control-delete-confirm-error" : undefined}
               />

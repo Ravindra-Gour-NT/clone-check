@@ -4,6 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -17,7 +19,10 @@ public class ControlUpdateRequest {
     private String faq;
     private String checklist;
     private String pitfalls;
+    private String evidenceExamples;
+    private String relationshipToOtherControls;
     private Boolean isActive;
     private Long trustServicesCriteriaId;
     private Long controlFamilyId;
+    private List<ControlEvidenceItemRequest> evidencePoints;
 }
