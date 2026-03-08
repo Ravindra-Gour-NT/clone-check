@@ -2,14 +2,20 @@ package com.nucleusteq.isms.controller;
 
 import com.nucleusteq.isms.dto.ControlCreateRequest;
 import com.nucleusteq.isms.dto.ControlDTO;
+import com.nucleusteq.isms.dto.ControlDeleteRequest;
 import com.nucleusteq.isms.dto.ControlStatusUpdateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
 import com.nucleusteq.isms.service.ControlService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 
 @RestController
@@ -87,7 +93,7 @@ public class ControlController {
     @PutMapping("/{id}")
     public ResponseEntity<ControlDTO> updateControl(
             @PathVariable Long id,
-            @RequestBody ControlUpdateRequest request) {
+            @RequestBody @Valid ControlUpdateRequest request) {
         ControlDTO dto =
                 controlService.updateControl(id, request);
 
@@ -105,8 +111,10 @@ public class ControlController {
 
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteControl(@PathVariable Long id) {
-        controlService.deleteControl(id);
+    public ResponseEntity<Void> deleteControl(
+            @PathVariable Long id,
+            @RequestBody(required = false) ControlDeleteRequest request) {
+        controlService.deleteControl(id, request != null ? request.getReason() : null);
         return ResponseEntity.noContent().build();
     }
 
@@ -115,5 +123,41 @@ public class ControlController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("policyId") Long policyId) {
         return ResponseEntity.ok(controlService.uploadControlsFromCSV(file, policyId));
+    }
+
+    @PostMapping("/{controlId}/evidence/{evidenceId}/attach")
+    public ResponseEntity<Void> attachEvidenceFile(
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId,
+            @RequestParam("file") MultipartFile file) throws java.io.IOException {
+        controlService.attachEvidenceFile(controlId, evidenceId, file);
+        return ResponseEntity.ok().build();
+    }
+
+    @DeleteMapping("/{controlId}/evidence/{evidenceId}/attachment")
+    public ResponseEntity<Void> clearEvidenceAttachment(
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId) {
+        controlService.clearEvidenceAttachment(controlId, evidenceId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{controlId}/evidence/{evidenceId}/file")
+    public ResponseEntity<Resource> getEvidenceFile(
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId) {
+        return controlService.getEvidenceAttachmentPath(controlId, evidenceId)
+                .map(key -> {
+                    try {
+                        Resource resource = controlService.getEvidenceFileResource(key);
+                        String filename = key.contains("/") ? key.substring(key.lastIndexOf('/') + 1) : "attachment";
+                        return ResponseEntity.ok()
+                                .header("Content-Disposition", "inline; filename=\"" + filename + "\"")
+                                .body(resource);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                })
+                .orElseThrow(() -> new com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException("Evidence file not found"));
     }
 }

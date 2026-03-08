@@ -65,8 +65,52 @@ export const updateControl = async (id, data) => {
 }
 
 /** Delete a control */
-export const deleteControl = async (id) => {
-  await api.delete(`/api/controls/${id}`)
+/**
+ * Delete a control. Optionally pass reason for audit (sent in request body).
+ * @param {number} id - Control ID
+ * @param {{ reason?: string }} [payload] - Optional; reason for deletion (required by UI drawer for audit)
+ */
+export const deleteControl = async (id, payload) => {
+  await api.delete(`/api/controls/${id}`, { data: payload || {} })
   invalidatePrefix(CACHE_KEY_CONTROLS)
   invalidatePrefix(CACHE_KEY_CONTROL)
+}
+
+/**
+ * Attach a file to an evidence point.
+ * @param {number} controlId
+ * @param {number} evidenceId
+ * @param {File} file
+ */
+export const attachEvidenceFile = async (controlId, evidenceId, file) => {
+  const formData = new FormData()
+  formData.append("file", file)
+  await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData)
+  invalidatePrefix(CACHE_KEY_CONTROLS)
+  invalidatePrefix(CACHE_KEY_CONTROL)
+}
+
+/**
+ * Clear the attachment from an evidence point.
+ * @param {number} controlId
+ * @param {number} evidenceId
+ */
+export const clearEvidenceAttachment = async (controlId, evidenceId) => {
+  await api.delete(`/api/controls/${controlId}/evidence/${evidenceId}/attachment`)
+  invalidatePrefix(CACHE_KEY_CONTROLS)
+  invalidatePrefix(CACHE_KEY_CONTROL)
+}
+
+/**
+ * Get URL to view the evidence file (fetches as blob and returns object URL so auth is sent).
+ * Caller should revoke the object URL when done (URL.revokeObjectURL).
+ * @param {number} controlId
+ * @param {number} evidenceId
+ * @returns {Promise<string>} Object URL for the blob
+ */
+export const getEvidenceFileBlobUrl = async (controlId, evidenceId) => {
+  const res = await api.get(`/api/controls/${controlId}/evidence/${evidenceId}/file`, {
+    responseType: "blob",
+  })
+  return URL.createObjectURL(res.data)
 }

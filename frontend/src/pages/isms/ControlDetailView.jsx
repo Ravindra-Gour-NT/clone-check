@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
-import { Toggle } from "../../components/toggle/Toggle.jsx"
 import { getControlById } from "../../service/controlApi.js"
 import controlOverviewsData from "../../data/control_overviews.json"
 import familiesRef from "../../data/families_ref.json"
@@ -227,11 +226,6 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
 
   const handleClose = () => navigate("/isms/controls")
   const handleBackToTop = () => window.scrollTo({ top: 0, behavior: "smooth" })
-  const handleStatusChange = () => {
-    if (!control) return
-    if (hasSharedStatus && onStatusChange) onStatusChange(control.id, !isActive)
-    else setLocalActive(!isActive)
-  }
 
   const renderParagraphs = (text) => {
     if (!text || typeof text !== "string") return null
@@ -364,11 +358,10 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           <div className="control-detail-view__status-row">
             <span
               className={`control-detail-view__status-badge ${isActive ? "control-detail-view__status-badge--active" : "control-detail-view__status-badge--inactive"}`}
-              aria-hidden
+              aria-label={`Status: ${isActive ? "Active" : "Inactive"}`}
             >
               {isActive ? "Active" : "Inactive"}
             </span>
-            <Toggle checked={isActive} onChange={handleStatusChange} variant="primary" />
           </div>
         </div>
         <Button
@@ -381,7 +374,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
       </div>
 
       <div className="control-detail-view__layout">
-        <aside className="control-detail-view__toc" aria-label="Table of contents">
+        <aside className="control-detail-view__toc" aria-label="Table of Contents">
           <nav className="control-detail-view__toc-nav">
             <div className="control-detail-view__toc-title">{ui.onThisPage}</div>
             <ul className="control-detail-view__toc-list">
@@ -622,7 +615,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           variant="primary"
           className="control-detail-view__back-to-top"
           onClick={handleBackToTop}
-          aria-label="Back to top"
+          aria-label="Back to Top"
         >
           Back to top
         </Button>

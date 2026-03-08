@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react"
 import { Pagination } from "../pagination/Pagination.jsx"
 import { Toggle } from "../toggle/Toggle.jsx"
+import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import "./table.css"
 
 const DEFAULT_ITEMS_PER_PAGE = 10
@@ -8,7 +9,7 @@ const DEFAULT_ITEMS_PER_PAGE = 10
 /**
  * Shared table with optional status column (toggle) and action column, plus pagination.
  *
- * @param {Array<{ id: string, label: string, type?: 'status' | 'action' | 'link', linkHref?: (row: object) => string }>} columns
+ * @param {Array<{ id: string, label: string, type?: 'status' | 'action' | 'link' | 'date', linkHref?: (row: object) => string }>} columns
  * @param {Array<object>} data - Full list (component paginates internally)
  * @param {(row: object) => string|number} getRowId
  * @param {string} totalLabel - e.g. "Trust Service Criteria" -> "Total Trust Service Criteria: N"
@@ -92,6 +93,13 @@ export function Table({
                           <a href={href} className="table-cell-link">
                             {value}
                           </a>
+                        </td>
+                      )
+                    }
+                    if (col.type === "date") {
+                      return (
+                        <td key={col.id}>
+                          <DateDisplay value={row[col.id]} />
                         </td>
                       )
                     }

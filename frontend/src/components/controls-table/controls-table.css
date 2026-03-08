@@ -3,14 +3,16 @@
    ==================================== */
 
 .controls-table-wrap {
-  overflow-x: auto;
+  overflow-x: hidden;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
   background: var(--color-white);
+  max-width: 100%;
 }
 
 .controls-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--font-family-primary);
   font-size: var(--font-size-2xl);
@@ -18,10 +20,11 @@
 
 .controls-table th,
 .controls-table td {
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-12);
   text-align: left;
   border-bottom: 1px solid var(--color-border-light);
   vertical-align: middle;
+  box-sizing: border-box;
 }
 
 .controls-table th {
@@ -32,28 +35,41 @@
 }
 
 .controls-table-th-id {
-  min-width: 7rem;
-  width: 7rem;
+  width: 7%;
+}
+
+.controls-table-th-title {
+  width: 26%;
 }
 
 .controls-table-th-family {
-  min-width: 11rem;
-  width: 1%;
+  width: 11%;
 }
 
 .controls-table-th-tsc {
-  min-width: 9rem;
-  width: 1%;
+  width: 11%;
+}
+
+.controls-table-th-policy {
+  width: 5%;
 }
 
 .controls-table-th-date {
-  min-width: 5.5rem;
-  width: 1%;
+  width: 10%;
   white-space: nowrap;
 }
 
+.controls-table-th-evidence {
+  width: 7%;
+  white-space: nowrap;
+}
+
+.controls-table-th-status {
+  width: 7%;
+}
+
 .controls-table-th-actions {
-  width: 6rem;
+  width: 7%;
   text-align: right;
 }
 
@@ -78,13 +94,13 @@
 }
 
 .controls-table-td-title {
-  min-width: 12rem;
-  max-width: 28rem;
   white-space: normal;
   word-wrap: break-word;
   overflow-wrap: break-word;
+  word-break: break-word;
   vertical-align: top;
   line-height: var(--line-height-normal);
+  box-sizing: border-box;
 }
 
 .controls-table-badge {
@@ -101,9 +117,12 @@
   white-space: nowrap;
 }
 
-.controls-table-td-family {
-  min-width: 11rem;
-  width: 1%;
+.controls-table-td-family,
+.controls-table-td-tsc,
+.controls-table-td-evidence,
+.controls-table-td-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .controls-table-badge--family {
@@ -118,17 +137,53 @@
   line-height: var(--line-height-tight);
 }
 
-.controls-table-td-tsc {
-  min-width: 9rem;
-  width: 1%;
-}
-
 .controls-table-td-date {
-  min-width: 5.5rem;
-  width: 1%;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
+}
+
+.controls-table-td-evidence {
+  vertical-align: middle;
+}
+
+.controls-table-evidence-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 5rem;
+}
+
+.controls-table-evidence-bar-track {
+  flex: 1;
+  min-width: 2.5rem;
+  height: 0.5rem;
+  background: var(--color-border-light, #e5e7eb);
+  border-radius: var(--radius-full, 999px);
+  overflow: hidden;
+}
+
+.controls-table-evidence-bar-fill {
+  height: 100%;
+  background: var(--color-primary-110, #2563eb);
+  border-radius: var(--radius-full, 999px);
+  transition: width 0.2s ease;
+}
+
+.controls-table-evidence-bar-fill--complete {
+  background: var(--color-success-110, #059669);
+}
+
+.controls-table-evidence-bar-label {
+  font-size: var(--font-size-2xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  min-width: 2.25rem;
+}
+
+.controls-table-evidence-bar-label--complete {
+  color: var(--color-success-110, #059669);
+  font-weight: var(--font-weight-semibold, 600);
 }
 
 .controls-table-badge--tsc {
@@ -171,15 +226,35 @@
   gap: var(--space-8);
 }
 
+.controls-table-td-status {
+  vertical-align: middle;
+}
+
 .controls-table-status-label {
   font-size: var(--font-size-2xl);
   color: var(--color-text-secondary);
 }
 
-.controls-table-td-actions {
-  text-align: right;
+.controls-table-status-label--active {
+  color: var(--color-success, #16a34a);
 }
 
-.controls-table-td-actions .btn {
-  margin-left: var(--space-4);
+.controls-table-status-label--inactive {
+  color: var(--color-text-muted, #6b7280);
+}
+
+.controls-table-td-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.controls-table-actions-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: nowrap;
+}
+
+.controls-table-actions-row .btn {
+  flex-shrink: 0;
 }

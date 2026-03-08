@@ -38,4 +38,8 @@ public class ControlDTO {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<ControlEvidenceDTO> evidencePoints;
+    /** Number of evidence points (for list views; avoids loading full evidence list). */
+    private Integer evidencePointCount;
+    /** Number of evidence points that have a file attached (attachmentFileKey non-null and non-empty). */
+    private Integer evidencePointsWithFileCount;
 }

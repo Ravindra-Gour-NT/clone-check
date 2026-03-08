@@ -1,0 +1,7 @@
+.date-display {
+  white-space: nowrap;
+}
+
+.date-display--empty {
+  color: var(--color-text-muted, #666);
+}

@@ -3,17 +3,16 @@ import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
 import { AddControlModal } from "../../components/add-control-modal/AddControlModal.jsx"
-import { ControlFormDrawer } from "../../components/control-form-drawer/ControlFormDrawer.jsx"
 import { ControlsTable } from "../../components/controls-table/ControlsTable.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import familiesRef from "../../data/families_ref.json"
 import criteriaRef from "../../data/criteria_ref.json"
 import policiesRef from "../../data/policies_ref.json"
-import { formatDate } from "../../utility/formatDate.js"
-import { getControls, createControl, deleteControl } from "../../service/controlApi.js"
+import { getControls, createControl, updateControl, deleteControl } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js"
 import { getAllPolicies } from "../../service/policyApi.js"
@@ -24,7 +23,7 @@ const PAGE_SIZE = 10
 function normalizeControlFromApi(d) {
   return {
     id: d.id,
-    controlCode: d.controlCode,
+    controlCode: d.controlCode ?? null,
     title: d.controlStatement,
     familyId: d.controlFamilyId,
     tscId: d.trustServicesCriteriaId,
@@ -32,6 +31,8 @@ function normalizeControlFromApi(d) {
     createdDate: d.createdAt,
     lastUpdated: d.updatedAt,
     status: d.isActive !== false,
+    evidencePointCount: d.evidencePointCount ?? 0,
+    evidencePointsWithFileCount: d.evidencePointsWithFileCount ?? 0,
   }
 }
 
@@ -43,9 +44,8 @@ export function ControlsContent() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all") // "all" | "active" | "inactive"
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [drawerMode, setDrawerMode] = useState("add")
   const [editingControl, setEditingControl] = useState(null)
+  const [controlForEvidence, setControlForEvidence] = useState(null)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
   const [deleteDrawerOpen, setDeleteDrawerOpen] = useState(false)
@@ -133,12 +133,6 @@ export function ControlsContent() {
     [filteredControls, safePage]
   )
 
-  const openAddDrawer = () => {
-    setDrawerMode("add")
-    setEditingControl(null)
-    setDrawerOpen(true)
-  }
-
   const openAddModal = () => {
     setAddModalOpen(true)
   }
@@ -160,65 +154,47 @@ export function ControlsContent() {
   }
 
   const openEditDrawer = (control) => {
-    setDrawerMode("edit")
     setEditingControl(control)
-    setDrawerOpen(true)
   }
 
-  const closeDrawer = () => {
-    setDrawerOpen(false)
-    setEditingControl(null)
+  const openManageEvidenceDrawer = (row) => {
+    setControlForEvidence(row)
   }
 
-  const handleStatusChange = (id, active) => {
-    setStatusByRow((prev) => ({ ...prev, [id]: active }))
-    setControlsList((prev) => prev.map((c) => (c.id === id ? { ...c, status: active } : c)))
-  }
-
-  const handleSubmit = (data) => {
-    if (drawerMode === "add") {
-      const nums = controlsList.map((c) => {
-        const m = String(c.id).match(/^C(\d+)$/i)
-        return m ? parseInt(m[1], 10) : 0
-      }).filter((n) => n > 0)
-      const nextNum = nums.length ? Math.max(...nums) + 1 : 1
-      const now = formatDate(new Date())
-      const newControl = {
-        id: `C${nextNum}`,
-        title: data.title,
-        description: data.description,
-        familyId: data.familyId,
-        tscId: data.tscId,
-        policyId: data.policyId ?? null,
-        status: data.status,
-        createdDate: now,
-        lastUpdated: now,
+  const refreshControlsAfterEvidence = async () => {
+    try {
+      const list = await getControls()
+      if (Array.isArray(list)) {
+        setControlsList(list.map(normalizeControlFromApi))
+        setStatusByRow((prev) => {
+          const next = { ...prev }
+          list.forEach((c) => {
+            next[c.id] = c.isActive !== false
+          })
+          return next
+        })
       }
-      setControlsList((prev) => [...prev, newControl])
-      setStatusByRow((prev) => ({ ...prev, [newControl.id]: data.status }))
-      setToastMessage("Control added successfully.")
-    } else if (editingControl) {
+    } catch (_) {
+      // keep current list
+    }
+  }
+
+  const handleEditControlSubmit = async (payload) => {
+    if (!editingControl?.id) return
+    try {
+      const updated = await updateControl(editingControl.id, payload)
+      const normalized = normalizeControlFromApi(updated)
       setControlsList((prev) =>
-        prev.map((c) =>
-          c.id === editingControl.id
-            ? {
-                ...c,
-                title: data.title,
-                description: data.description,
-                familyId: data.familyId,
-                tscId: data.tscId,
-                policyId: data.policyId ?? null,
-                status: data.status,
-                lastUpdated: formatDate(new Date()),
-              }
-            : c
-        )
+        prev.map((c) => (c.id === editingControl.id ? normalized : c))
       )
-      setStatusByRow((prev) => ({ ...prev, [editingControl.id]: data.status }))
+      setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.status !== false }))
       setToastMessage("Control updated successfully.")
+      setEditingControl(null)
+    } catch (err) {
+      const msg = err.response?.data?.message ?? err.message ?? "Failed to update control"
+      setToastMessage(String(msg))
     }
     setToastVisible(true)
-    closeDrawer()
   }
 
   const openDeleteDrawer = (row) => {
@@ -240,8 +216,9 @@ export function ControlsContent() {
     if (deleteFormErrors[field]) setDeleteFormErrors((prev) => ({ ...prev, [field]: null }))
   }
 
+  const confirmValue = itemToDelete ? (itemToDelete.controlCode ?? String(itemToDelete.id ?? "")) : ""
   const deleteVerificationMatch =
-    itemToDelete && (deleteForm.confirmName.trim() === (itemToDelete.id || "").trim())
+    itemToDelete && (deleteForm.confirmName.trim() === confirmValue.trim())
   const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
   const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
 
@@ -249,13 +226,12 @@ export function ControlsContent() {
     if (!itemToDelete) return
     const err = {}
     if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
-    const confirmId = String(itemToDelete.id ?? itemToDelete.controlCode ?? "").trim()
-    if (deleteForm.confirmName.trim() !== confirmId)
+    if (deleteForm.confirmName.trim() !== confirmValue.trim())
       err.confirmName = "Control ID must match exactly"
     setDeleteFormErrors(err)
     if (Object.keys(err).length > 0) return
     try {
-      await deleteControl(itemToDelete.id)
+      await deleteControl(itemToDelete.id, { reason: (deleteForm.reasonForDeletion || "").trim() })
       setControlsList((prev) => prev.filter((c) => c.id !== itemToDelete.id))
       setStatusByRow((prev) => {
         const next = { ...prev }
@@ -270,11 +246,8 @@ export function ControlsContent() {
     setToastVisible(true)
   }
 
-  const isDeleteDisabled = (row) => {
-    const active = statusByRow[row.id] !== false
-    const hasPolicy = row.policyId != null && row.policyId !== ""
-    return active && hasPolicy
-  }
+  /** Delete is allowed for all controls; drawer requires confirmation and reason. */
+  const isDeleteDisabled = () => false
 
   return (
     <div className="tsc-content controls-content">
@@ -284,16 +257,16 @@ export function ControlsContent() {
         </div>
         <div className="tsc-header-actions">
           <Searchbar
-            placeholder="Search by title"
+            placeholder="Search by Title"
             value={searchQuery}
             onChange={setSearchQuery}
-            aria-label="Search controls"
+            aria-label="Search Controls"
           />
           <select
             className="controls-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by status"
+            aria-label="Filter by Status"
           >
             <option value="all">All statuses</option>
             <option value="active">Active</option>
@@ -307,11 +280,10 @@ export function ControlsContent() {
 
       <ControlsTable
         data={paginatedControls}
-        statusByRow={statusByRow}
-        onStatusChange={handleStatusChange}
         familyLookup={familyLookup}
         tscLookup={tscLookup}
         onEdit={openEditDrawer}
+        onManageEvidence={openManageEvidenceDrawer}
         onDelete={openDeleteDrawer}
         isDeleteDisabled={isDeleteDisabled}
       />
@@ -327,22 +299,32 @@ export function ControlsContent() {
       <AddControlModal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
+        mode="add"
         families={familiesForModal}
         criteria={criteriaForModal}
         policies={policiesForModal}
         onSubmit={handleAddControlSubmit}
-        useDrawer
+        useDrawer={false}
       />
 
-      <ControlFormDrawer
-        open={drawerOpen}
-        onClose={closeDrawer}
-        mode={drawerMode}
-        control={editingControl}
-        families={familiesRef}
-        criteria={criteriaRef}
-        policies={policiesRef}
-        onSubmit={handleSubmit}
+      <AddControlModal
+        open={!!editingControl}
+        onClose={() => setEditingControl(null)}
+        mode="edit"
+        controlId={editingControl?.id}
+        families={familiesForModal}
+        criteria={criteriaForModal}
+        policies={policiesForModal}
+        onSubmit={handleEditControlSubmit}
+        useDrawer={true}
+      />
+
+      <ManageEvidenceDrawer
+        open={!!controlForEvidence}
+        onClose={() => setControlForEvidence(null)}
+        controlId={controlForEvidence?.id}
+        controlCode={controlForEvidence?.controlCode}
+        onEvidenceUpdated={refreshControlsAfterEvidence}
       />
 
       <Drawer
@@ -375,7 +357,7 @@ export function ControlsContent() {
                 className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
                 value={deleteForm.confirmName}
                 onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
-                placeholder={itemToDelete.controlCode ? `e.g. ${itemToDelete.controlCode}` : "e.g. Control ID"}
+                placeholder={itemToDelete.controlCode ? `e.g. ${itemToDelete.controlCode}` : "Type the Control ID exactly"}
                 aria-invalid={!!deleteFormErrors.confirmName}
                 aria-describedby={deleteFormErrors.confirmName ? "control-delete-confirm-error" : undefined}
               />

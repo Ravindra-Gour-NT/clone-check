@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react"
 import { Button } from "../button/Button.jsx"
 import { Drawer } from "../drawer/Drawer.jsx"
+import { getControlById } from "../../service/controlApi.js"
 import "./add-control-modal.css"
 
 const SECTIONS = [
@@ -45,30 +46,66 @@ const EMPTY_FORM = {
   checklist: "",
   pitfalls: "",
   isActive: true,
+  reasonForEdit: "",
 }
 
 /**
- * Add New Control: left nav (sections 1–9), right content with all fields.
- * useDrawer=true: opens as slide-over drawer (old add drawer format). useDrawer=false: opens as centered modal.
+ * Add or Edit Control: left nav (sections 1–9), right content with all fields.
+ * useDrawer=true: opens as slide-over drawer. useDrawer=false: opens as centered modal.
+ * mode='edit' with controlId: prefills from API and requires "Reason for edit". Control ID is read-only.
  */
 export function AddControlModal({
   open,
   onClose,
+  mode = "add",
+  controlId = null,
   families = [],
   criteria = [],
   policies = [],
   onSubmit,
   useDrawer = false,
 }) {
+  const isEdit = mode === "edit"
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
+  const [loadingEdit, setLoadingEdit] = useState(false)
 
   useEffect(() => {
-    if (open) {
-      setForm(EMPTY_FORM)
+    if (!open) return
+    if (isEdit && controlId) {
+      setLoadingEdit(true)
+      setErrors({})
+      getControlById(controlId)
+        .then((c) => {
+          const primary = (c.evidencePoints || []).filter((p) => (p.type || "").toUpperCase() === "PRIMARY").map((p) => (p.description || "").trim())
+          const supplementary = (c.evidencePoints || []).filter((p) => (p.type || "").toUpperCase() === "SUPPLEMENTARY").map((p) => (p.description || "").trim())
+          setForm({
+            controlCode: c.controlCode ?? "",
+            controlStatement: c.controlStatement ?? "",
+            controlFamilyId: c.controlFamilyId ?? "",
+            trustServicesCriteriaId: c.trustServicesCriteriaId ?? "",
+            policyId: c.policyId ?? "",
+            controlDefinition: c.controlDefinition ?? "",
+            controlPurpose: c.controlPurpose ?? "",
+            keyComponents: c.keyComponents ?? "",
+            implementation: c.implementation ?? "",
+            primaryEvidence: primary.length ? primary : [""],
+            supplementaryEvidence: supplementary.length ? supplementary : [""],
+            faq: c.faq ?? "",
+            relationshipToOtherControls: c.relationshipToOtherControls ?? "",
+            checklist: c.checklist ?? "",
+            pitfalls: c.pitfalls ?? "",
+            isActive: c.isActive !== false,
+            reasonForEdit: "",
+          })
+        })
+        .catch(() => setErrors({ fetch: "Failed to load control" }))
+        .finally(() => setLoadingEdit(false))
+    } else {
+      setForm({ ...EMPTY_FORM, reasonForEdit: "" })
       setErrors({})
     }
-  }, [open])
+  }, [open, isEdit, controlId])
 
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -123,9 +160,11 @@ export function AddControlModal({
 
   const validate = () => {
     const err = {}
-    const code = (form.controlCode || "").trim()
-    if (!code) err.controlCode = "Control ID is required"
-    else if (code.length > 50) err.controlCode = "Control ID must be 50 characters or less"
+    if (!isEdit) {
+      const code = (form.controlCode || "").trim()
+      if (!code) err.controlCode = "Control ID is required"
+      else if (code.length > 50) err.controlCode = "Control ID must be 50 characters or less"
+    }
 
     const title = (form.controlStatement || "").trim()
     if (!title) err.controlStatement = "Control Title is required"
@@ -146,6 +185,11 @@ export function AddControlModal({
       if (!val) err[field] = "This field is required"
     }
 
+    if (isEdit) {
+      const reason = (form.reasonForEdit || "").trim()
+      if (!reason) err.reasonForEdit = "Reason for edit is required"
+    }
+
     setErrors(err)
     return { valid: Object.keys(err).length === 0, err }
   }
@@ -159,12 +203,13 @@ export function AddControlModal({
     return (form[field] || "").trim().length > 0
   })
   const basicRequiredFilled =
-    (form.controlCode || "").trim().length > 0 &&
+    (isEdit || (form.controlCode || "").trim().length > 0) &&
     (form.controlStatement || "").trim().length > 0 &&
     !!form.controlFamilyId &&
     !!form.trustServicesCriteriaId &&
     !!form.policyId
-  const canSubmit = basicRequiredFilled && allNineSectionsFilled
+  const reasonForEditFilled = !isEdit || (form.reasonForEdit || "").trim().length > 0
+  const canSubmit = basicRequiredFilled && allNineSectionsFilled && reasonForEditFilled
 
   const handleSubmit = () => {
     const { valid, err } = validate()
@@ -172,67 +217,111 @@ export function AddControlModal({
       const firstErrorField = Object.keys(err)[0]
       if (firstErrorField) {
         const el =
-          ["controlCode", "controlStatement", "controlFamilyId", "trustServicesCriteriaId", "policyId"].includes(firstErrorField)
-            ? document.getElementById("section-basics")
-            : document.getElementById(`section-${firstErrorField}`)
+          firstErrorField === "reasonForEdit"
+            ? document.getElementById("section-reason-for-edit")
+            : ["controlCode", "controlStatement", "controlFamilyId", "trustServicesCriteriaId", "policyId"].includes(firstErrorField)
+              ? document.getElementById("section-basics")
+              : document.getElementById(`section-${firstErrorField}`)
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" })
       }
       return
     }
-    const payload = {
-      controlCode: (form.controlCode || "").trim(),
-      controlStatement: (form.controlStatement || "").trim(),
-      controlFamilyId: Number(form.controlFamilyId),
-      trustServicesCriteriaId: form.trustServicesCriteriaId ? Number(form.trustServicesCriteriaId) : null,
-      policyId: form.policyId ? Number(form.policyId) : null,
-      controlDefinition: (form.controlDefinition || "").trim() || undefined,
-      controlPurpose: (form.controlPurpose || "").trim() || undefined,
-      keyComponents: (form.keyComponents || "").trim() || undefined,
-      implementation: (form.implementation || "").trim() || undefined,
-      evidenceExamples: (() => {
-        const primary = (form.primaryEvidence || []).map((p) => (p || "").trim()).filter(Boolean)
-        const supplementary = (form.supplementaryEvidence || []).map((s) => (s || "").trim()).filter(Boolean)
-        if (primary.length === 0 && supplementary.length === 0) return undefined
-        const parts = []
-        if (primary.length) parts.push("Primary Evidence:\n" + primary.join("\n\n"))
-        if (supplementary.length) parts.push("Supplementary Evidence:\n" + supplementary.join("\n\n"))
-        return parts.join("\n\n")
-      })(),
-      // Always send evidencePoints so backend stores one row per point in control_evidence table
-      evidencePoints: (() => {
-        const primary = (form.primaryEvidence || []).map((p) => (p || "").trim()).filter(Boolean)
-        const supplementary = (form.supplementaryEvidence || []).map((s) => (s || "").trim()).filter(Boolean)
-        const points = []
-        primary.forEach((desc, i) => points.push({ type: "PRIMARY", description: desc, sortOrder: i }))
-        supplementary.forEach((desc, i) => points.push({ type: "SUPPLEMENTARY", description: desc, sortOrder: primary.length + i }))
-        return points
-      })(),
-      faq: (form.faq || "").trim() || undefined,
-      relationshipToOtherControls: (form.relationshipToOtherControls || "").trim() || undefined,
-      checklist: (form.checklist || "").trim() || undefined,
-      pitfalls: (form.pitfalls || "").trim() || undefined,
-      isActive: form.isActive,
+    const evidencePoints = (() => {
+      const primary = (form.primaryEvidence || []).map((p) => (p || "").trim()).filter(Boolean)
+      const supplementary = (form.supplementaryEvidence || []).map((s) => (s || "").trim()).filter(Boolean)
+      const points = []
+      primary.forEach((desc, i) => points.push({ type: "PRIMARY", description: desc, sortOrder: i }))
+      supplementary.forEach((desc, i) => points.push({ type: "SUPPLEMENTARY", description: desc, sortOrder: primary.length + i }))
+      return points
+    })()
+    const evidenceExamplesBlob =
+      evidencePoints.length === 0
+        ? undefined
+        : (() => {
+            const primary = (form.primaryEvidence || []).map((p) => (p || "").trim()).filter(Boolean)
+            const supplementary = (form.supplementaryEvidence || []).map((s) => (s || "").trim()).filter(Boolean)
+            const parts = []
+            if (primary.length) parts.push("Primary Evidence:\n" + primary.join("\n\n"))
+            if (supplementary.length) parts.push("Supplementary Evidence:\n" + supplementary.join("\n\n"))
+            return parts.join("\n\n")
+          })()
+
+    if (isEdit) {
+      const payload = {
+        controlStatement: (form.controlStatement || "").trim(),
+        controlFamilyId: Number(form.controlFamilyId),
+        trustServicesCriteriaId: form.trustServicesCriteriaId ? Number(form.trustServicesCriteriaId) : null,
+        policyId: form.policyId ? Number(form.policyId) : null,
+        controlDefinition: (form.controlDefinition || "").trim() || undefined,
+        controlPurpose: (form.controlPurpose || "").trim() || undefined,
+        keyComponents: (form.keyComponents || "").trim() || undefined,
+        implementation: (form.implementation || "").trim() || undefined,
+        evidenceExamples: evidenceExamplesBlob,
+        evidencePoints,
+        faq: (form.faq || "").trim() || undefined,
+        relationshipToOtherControls: (form.relationshipToOtherControls || "").trim() || undefined,
+        checklist: (form.checklist || "").trim() || undefined,
+        pitfalls: (form.pitfalls || "").trim() || undefined,
+        isActive: form.isActive,
+        reasonForChange: (form.reasonForEdit || "").trim(),
+      }
+      onSubmit(payload)
+    } else {
+      const payload = {
+        controlCode: (form.controlCode || "").trim(),
+        controlStatement: (form.controlStatement || "").trim(),
+        controlFamilyId: Number(form.controlFamilyId),
+        trustServicesCriteriaId: form.trustServicesCriteriaId ? Number(form.trustServicesCriteriaId) : null,
+        policyId: form.policyId ? Number(form.policyId) : null,
+        controlDefinition: (form.controlDefinition || "").trim() || undefined,
+        controlPurpose: (form.controlPurpose || "").trim() || undefined,
+        keyComponents: (form.keyComponents || "").trim() || undefined,
+        implementation: (form.implementation || "").trim() || undefined,
+        evidenceExamples: evidenceExamplesBlob,
+        evidencePoints,
+        faq: (form.faq || "").trim() || undefined,
+        relationshipToOtherControls: (form.relationshipToOtherControls || "").trim() || undefined,
+        checklist: (form.checklist || "").trim() || undefined,
+        pitfalls: (form.pitfalls || "").trim() || undefined,
+        isActive: form.isActive,
+      }
+      onSubmit(payload)
     }
-    onSubmit(payload)
     onClose()
   }
 
   if (!open) return null
+
+  if (isEdit && loadingEdit && useDrawer) {
+    return (
+      <Drawer open={open} onClose={onClose} title="Edit Control" panelClassName="drawer-panel--wide" footer={null}>
+        <div className="add-control-modal-body" style={{ padding: "2rem", textAlign: "center" }}>Loading control...</div>
+      </Drawer>
+    )
+  }
+
+  if (isEdit && errors.fetch && useDrawer) {
+    return (
+      <Drawer open={open} onClose={onClose} title="Edit Control" panelClassName="drawer-panel--wide" footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
+        <div className="add-control-modal-body" style={{ padding: "2rem", color: "var(--color-danger, #c00)" }}>{errors.fetch}</div>
+      </Drawer>
+    )
+  }
 
   const footerContent = (
     <>
       <Button variant="ghost" onClick={onClose}>
         Cancel
       </Button>
-      <Button variant="primary" onClick={handleSubmit}>
-        Add Control
+      <Button variant="primary" onClick={handleSubmit} disabled={!canSubmit || loadingEdit}>
+        {isEdit ? "Save Changes" : "Add Control"}
       </Button>
     </>
   )
 
   const bodyContent = (
     <div className="add-control-modal-body">
-          <nav className="add-control-modal-nav" aria-label="Control sections">
+          <nav className="add-control-modal-nav" aria-label="Control Sections">
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
@@ -248,6 +337,15 @@ export function AddControlModal({
                 {s.label}
               </button>
             ))}
+            {isEdit && (
+              <button
+                type="button"
+                className="add-control-nav-item"
+                onClick={() => document.getElementById("section-reason-for-edit")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                10. Reason for edit
+              </button>
+            )}
           </nav>
 
           <div className="add-control-modal-content add-control-contents-scroll">
@@ -256,7 +354,7 @@ export function AddControlModal({
               <div className="add-control-general-fields">
                 <div className="add-control-field">
                   <label htmlFor="control-code">
-                    Control ID <span className="required">*</span>
+                    Control ID {!isEdit && <span className="required">*</span>}
                   </label>
                   <input
                     id="control-code"
@@ -265,7 +363,8 @@ export function AddControlModal({
                     value={form.controlCode}
                     onChange={(e) => handleChange("controlCode", e.target.value)}
                     placeholder="e.g. PI1.5.2"
-                    aria-required="true"
+                    readOnly={isEdit}
+                    aria-required={!isEdit}
                     aria-invalid={!!errors.controlCode}
                     aria-describedby={errors.controlCode ? "control-code-error" : undefined}
                   />
@@ -476,6 +575,30 @@ export function AddControlModal({
                 </div>
               )
             )}
+
+            {isEdit && (
+              <div className="add-control-content-block" id="section-reason-for-edit">
+                <label htmlFor="control-reason-for-edit">
+                  10. Reason for edit <span className="required">*</span>
+                </label>
+                <textarea
+                  id="control-reason-for-edit"
+                  className={`add-control-textarea ${errors.reasonForEdit ? "add-control-input--error" : ""}`}
+                  value={form.reasonForEdit ?? ""}
+                  onChange={(e) => handleChange("reasonForEdit", e.target.value)}
+                  placeholder="Explain why this control is being updated (required for audit)."
+                  rows={3}
+                  aria-required="true"
+                  aria-invalid={!!errors.reasonForEdit}
+                  aria-describedby={errors.reasonForEdit ? "reason-for-edit-error" : undefined}
+                />
+                {errors.reasonForEdit && (
+                  <span id="reason-for-edit-error" className="add-control-field-error" role="alert">
+                    {errors.reasonForEdit}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
   )
@@ -485,7 +608,7 @@ export function AddControlModal({
       <Drawer
         open={open}
         onClose={onClose}
-        title="ADD NEW CONTROL"
+        title={isEdit ? "Edit Control" : "ADD NEW CONTROL"}
         panelClassName="drawer-panel--wide"
         footer={footerContent}
       >
@@ -505,7 +628,7 @@ export function AddControlModal({
       <div className="add-control-modal" onClick={(e) => e.stopPropagation()}>
         <div className="add-control-modal-header">
           <h2 id="add-control-modal-title" className="add-control-modal-title">
-            ADD NEW CONTROL
+            {isEdit ? "Edit Control" : "ADD NEW CONTROL"}
           </h2>
           <button
             type="button"
