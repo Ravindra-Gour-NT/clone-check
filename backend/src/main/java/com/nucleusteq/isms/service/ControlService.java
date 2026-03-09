@@ -684,7 +684,7 @@ public class ControlService {
         }
     }
 
-    /** Clear the attachment from an evidence point. Removes rows from evidence_files and clears control_evidence.attachment_file_key. */
+    /** Clear the attachment from an evidence point. Deletes files from Supabase Storage or local disk, then removes evidence_files rows and clears control_evidence.attachment_file_key. */
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
     public void clearEvidenceAttachment(Long controlId, Long evidenceId) {
@@ -692,10 +692,15 @@ public class ControlService {
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
             throw new ResourceNotFoundException("Evidence does not belong to this control");
+        List<EvidenceFile> files = evidenceFileRepository.findByControlEvidenceIdOrderByCreatedAtDesc(evidenceId);
+        for (EvidenceFile f : files) {
+            if (f.getStorageKey() != null && !f.getStorageKey().trim().isEmpty())
+                fileStorageService.deleteEvidenceFile(f.getStorageKey());
+        }
         evidenceFileRepository.deleteByControlEvidenceId(evidenceId);
         evidence.setAttachmentFileKey(null);
         controlEvidenceRepository.save(evidence);
-        log.info("Cleared attachment for evidence id={} control id={}", evidenceId, controlId);
+        log.info("Cleared attachment for evidence id={} control id={} (deleted {} file(s) from storage)", evidenceId, controlId, files.size());
     }
 
     /** Return the attachment file path/key for an evidence point, if any (for serving the file). Prefers evidence_files, then control_evidence.attachment_file_key. */
@@ -736,6 +741,9 @@ public class ControlService {
         dto.setDescription(e.getDescription());
         dto.setSortOrder(e.getSortOrder());
         dto.setAttachmentFileKey(e.getAttachmentFileKey());
+        evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(e.getId())
+                .map(EvidenceFile::getCreatedAt)
+                .ifPresent(dto::setAttachmentCreatedAt);
         return dto;
     }
 }

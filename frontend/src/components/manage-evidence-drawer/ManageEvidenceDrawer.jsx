@@ -4,6 +4,7 @@ import { Button } from "../button/Button.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, clearEvidenceAttachment, getEvidenceFileBlobUrl } from "../../service/controlApi.js"
 import iconDocument from "../../assets/icons/document.svg"
+import iconEye from "../../assets/icons/eye.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import "./manage-evidence-drawer.css"
 
@@ -194,7 +195,7 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                           )}
                         </td>
                         <td className="manage-evidence-cell-date">
-                          <DateDisplay value={null} emptyLabel="—" />
+                          <DateDisplay value={hasFile ? e.attachmentCreatedAt : null} emptyLabel="—" />
                         </td>
                         <td className="manage-evidence-cell-status">
                           <span className={`manage-evidence-status-badge ${hasFile ? "manage-evidence-status-badge--uploaded" : "manage-evidence-status-badge--pending"}`}>
@@ -205,13 +206,14 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                           {hasFile ? (
                             <>
                               <Button
-                                variant="secondary"
-                                className="manage-evidence-btn-view"
+                                variant="icon"
+                                icon={iconEye}
+                                aria-label="View attachment"
+                                title="View attachment"
                                 onClick={() => handleView(e.id)}
                                 disabled={isBusy}
-                              >
-                                View
-                              </Button>
+                                className="manage-evidence-btn-view"
+                              />
                               <Button
                                 variant="icon"
                                 icon={iconTrash}

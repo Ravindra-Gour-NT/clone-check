@@ -127,4 +127,30 @@ public class SupabaseStorageService {
             throw new ResourceNotFoundException("Evidence file not found: HTTP " + ex.getStatusCode());
         }
     }
+
+    /**
+     * Delete an object from Supabase Storage by object path.
+     * No-op if not configured. Logs and returns without throwing if object is already gone (404).
+     */
+    public void delete(String objectPath) {
+        if (!isConfigured() || objectPath == null || objectPath.trim().isEmpty())
+            return;
+        String path = objectPath.trim();
+        String baseUrl = supabaseUrl.replaceAll("/$", "");
+        String url = baseUrl + "/storage/v1/object/" + bucket + "/" + path;
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Authorization", "Bearer " + supabaseServiceRoleKey.trim());
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+            log.info("SupabaseStorageService.delete: objectPath={} responseStatus={}", path, response.getStatusCode());
+        } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                log.debug("SupabaseStorageService.delete: object already gone objectPath={}", path);
+            } else {
+                log.warn("SupabaseStorageService.delete: HTTP {} for objectPath={} body={}",
+                        ex.getStatusCode(), path, ex.getResponseBodyAsString());
+            }
+        }
+    }
 }

@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
+import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { getControlById, attachEvidenceFile, clearEvidenceAttachment, getEvidenceFileBlobUrl } from "../../service/controlApi.js"
+import iconEye from "../../assets/icons/eye.svg"
 import controlOverviewsData from "../../data/control_overviews.json"
 import familiesRef from "../../data/families_ref.json"
 import criteriaRef from "../../data/criteria_ref.json"
@@ -674,20 +676,30 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                     </span>
                     <span className="control-detail-view__attached-meta">
                       {ev.type || "PRIMARY"}
-                      {hasAttachment ? " • File attached" : " • No file"}
+                      {hasAttachment ? (
+                        <>
+                          {" • File attached"}
+                          {ev.attachmentCreatedAt && (
+                            <> • Uploaded <DateDisplay value={ev.attachmentCreatedAt} /></>
+                          )}
+                        </>
+                      ) : (
+                        " • No file"
+                      )}
                     </span>
                   </div>
                   <div className="control-detail-view__attached-actions">
                     {hasAttachment ? (
                       <>
-                        <button
-                          type="button"
+                        <Button
+                          variant="icon"
+                          icon={iconEye}
+                          aria-label={isDownloading ? "Opening…" : "View attachment"}
+                          title={isDownloading ? "Opening…" : "View attachment"}
                           className="control-detail-view__attached-action-btn"
                           onClick={() => handleViewEvidenceFile(ev.id)}
                           disabled={isDownloading}
-                        >
-                          {isDownloading ? "Opening…" : "View"}
-                        </button>
+                        />
                         <button
                           type="button"
                           className="control-detail-view__attached-remove"

@@ -128,4 +128,30 @@ public class FileStorageService {
             return supabaseStorageService.download(key);
         throw new ResourceNotFoundException("Evidence file not found");
     }
+
+    /**
+     * Delete an evidence file from storage (Supabase or local disk) by key.
+     * Key is either "uploads/evidence/..." (local) or a Supabase object path. No-op if key is blank.
+     */
+    public void deleteEvidenceFile(String key) {
+        if (key == null || key.trim().isEmpty()) return;
+        String k = key.trim();
+        if (k.startsWith("uploads/")) {
+            Path path = Paths.get(System.getProperty("user.dir")).resolve(k);
+            File file = path.toFile();
+            if (file.exists() && file.isFile()) {
+                if (file.delete()) {
+                    log.info("FileStorageService.deleteEvidenceFile: deleted local file key={}", k);
+                } else {
+                    log.warn("FileStorageService.deleteEvidenceFile: failed to delete local file key={}", k);
+                }
+            } else {
+                log.debug("FileStorageService.deleteEvidenceFile: local file not found key={}", k);
+            }
+            return;
+        }
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured()) {
+            supabaseStorageService.delete(k);
+        }
+    }
 }
