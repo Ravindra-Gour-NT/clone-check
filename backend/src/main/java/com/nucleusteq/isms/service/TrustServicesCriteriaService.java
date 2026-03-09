@@ -12,6 +12,8 @@ import com.nucleusteq.isms.repository.TrustServicesCriteriaRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import com.nucleusteq.isms.utils.AuditConstants;
+import com.nucleusteq.isms.service.AuditService;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -22,6 +24,7 @@ public class TrustServicesCriteriaService {
     private final PolicyRepository policyRepository;
     private final UserRepository userRepository;
     private final TrustServicesCriteriaRepository repository;
+    private final AuditService auditService;
 
     public TrustServicesCriteriaResponse create(
             TrustServicesCriteriaRequest request,
@@ -77,7 +80,6 @@ public class TrustServicesCriteriaService {
             TrustServicesCriteriaRequest request,
             Long userId
     ) {
-
         TrustServicesCriteria entity =
                 repository.findById(id)
                         .orElseThrow(() ->
@@ -89,6 +91,11 @@ public class TrustServicesCriteriaService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        // Capture all old values
+        String oldName = entity.getName();
+        String oldDescription = entity.getDescription();
+        String oldStatus = entity.getStatus().name();
+
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
         entity.setPolicy(policy);
@@ -96,28 +103,67 @@ public class TrustServicesCriteriaService {
 
         repository.save(entity);
 
+        auditService.log(
+                AuditConstants.ENTITY_TSC,
+                entity.getTrustServicesCriteriaId(),
+                AuditConstants.ACTION_UPDATE,
+                request.getReason(),
+                userId,
+
+                oldName,
+                entity.getName(),
+
+                oldDescription,
+                entity.getDescription(),
+
+                oldStatus,
+                entity.getStatus().name()
+        );
+
         return mapToResponse(entity);
     }
 
-    public void delete(Long id) {
+    public void delete(Long id, String reason, Long userId) {
         TrustServicesCriteria entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
 
         if (!entity.getControls().isEmpty()) {
             throw new IllegalStateException("Cannot delete mapped TSC");
         }
+        // Capture oldd values
+        String oldName = entity.getName();
+        String oldDescription = entity.getDescription();
+        String oldStatus = entity.getStatus().name();
+
         repository.deleteById(id);
+        auditService.log(
+                AuditConstants.ENTITY_TSC,
+                id,
+                AuditConstants.ACTION_DELETE,
+                reason,
+                userId,
+
+                oldName,
+                null,
+
+                oldDescription,
+                null,
+
+                oldStatus,
+                null
+        );
     }
 
     public TrustServicesCriteriaResponse toggleStatus(
             Long id,
             Long userId
     ) {
-
         TrustServicesCriteria entity =
                 repository.findById(id)
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("TSC not found"));
+
+        String oldStatus = entity.getStatus().name();
 
         if (entity.getStatus() == StatusEnum.ACTIVE)
             entity.setStatus(StatusEnum.INACTIVE);
@@ -131,6 +177,22 @@ public class TrustServicesCriteriaService {
 
         repository.save(entity);
 
+        auditService.log(
+                AuditConstants.ENTITY_TSC,
+                id,
+                AuditConstants.ACTION_STATUS_CHANGE,
+                "Status toggled",
+                userId,
+
+                entity.getName(),
+                entity.getName(),
+
+                entity.getDescription(),
+                entity.getDescription(),
+
+                oldStatus,
+                entity.getStatus().name()
+        );
         return mapToResponse(entity);
     }
 

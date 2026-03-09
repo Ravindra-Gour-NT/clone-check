@@ -15,4 +15,6 @@ public class ControlFamilyRequest {
     private String name;
 
     private String description;
+
+    private String reason;
 }

@@ -12,6 +12,8 @@ import com.nucleusteq.isms.model.ControlFamilies;
 import com.nucleusteq.isms.dto.*;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import org.springframework.transaction.annotation.Transactional;
+import com.nucleusteq.isms.service.AuditService;
+import com.nucleusteq.isms.utils.AuditConstants;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,6 +25,7 @@ public class ControlFamilyService {
     private final UserRepository userRepository;
     private final PolicyRepository policyRepository;
     private final ControlFamiliesRepository repository;
+    private final AuditService auditService;
 
     public ControlFamilyResponse create(ControlFamilyRequest request){
         if(repository.existsByPolicyPolicyIdAndName(request.getPolicyId(), request.getName())) {
@@ -47,8 +50,6 @@ public class ControlFamilyService {
         ControlFamilies saved = repository.save(entity);
 
         return mapToResponse(saved);
-
-
     }
 
     public ControlFamilyResponse getById(Long id) {
@@ -62,6 +63,11 @@ public class ControlFamilyService {
         ControlFamilies entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family now found"));
 
+        // Capture old values
+        String oldName = entity.getName();
+        String oldDescription = entity.getDescription();
+        String oldStatus = entity.getStatus().name();
+
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
         String email = SecurityUtils.getCurrentUserEmail();
@@ -73,7 +79,22 @@ public class ControlFamilyService {
         entity.setUpdatedAt(LocalDateTime.now());
 
         ControlFamilies updated = repository.save(entity);
+        auditService.log(
+                AuditConstants.ENTITY_CONTROL_FAMILY,
+                entity.getControlFamilyId(),
+                AuditConstants.ACTION_UPDATE,
+                request.getReason(),
+                user.getUserId(),
 
+                oldName,
+                entity.getName(),
+
+                oldDescription,
+                entity.getDescription(),
+
+                oldStatus,
+                entity.getStatus().name()
+        );
         return mapToResponse(updated);
     }
 
@@ -83,25 +104,78 @@ public class ControlFamilyService {
         ControlFamilies entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
 
+        String oldStatus = entity.getStatus().name();
+
         if(entity.getStatus() == ControlFamilies.Status.ACTIVE)
             entity.setStatus(ControlFamilies.Status.INACTIVE);
         else
             entity.setStatus(ControlFamilies.Status.ACTIVE);
 
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        entity.setUpdatedBy(user);
         repository.save(entity);
+
+        auditService.log(
+                AuditConstants.ENTITY_CONTROL_FAMILY,
+                id,
+                AuditConstants.ACTION_STATUS_CHANGE,
+                "Status toggled",
+                user.getUserId(),
+
+                entity.getName(),
+                entity.getName(),
+
+                entity.getDescription(),
+                entity.getDescription(),
+
+                oldStatus,
+                entity.getStatus().name()
+        );
 
         return mapToResponse(entity);
     }
 
     @Transactional
-    public void delete(Long id) {
+    public void delete(Long id, String reason) {
+
         ControlFamilies entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
 
         if (!entity.getControls().isEmpty()) {
             throw new ResourceNotFoundException("Cannot delete family with assigned controls");
         }
+
+        String oldName = entity.getName();
+        String oldDescription = entity.getDescription();
+        String oldStatus = entity.getStatus().name();
+
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
         repository.delete(entity);
+
+        auditService.log(
+                AuditConstants.ENTITY_CONTROL_FAMILY,
+                id,
+                AuditConstants.ACTION_DELETE,
+                reason,
+                user.getUserId(),
+
+                oldName,
+                null,
+
+                oldDescription,
+                null,
+
+                oldStatus,
+                null
+        );
     }
 
     public List<ControlFamilyResponse> listAll() {
