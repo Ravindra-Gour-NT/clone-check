@@ -304,7 +304,7 @@ export function ControlsContent() {
         criteria={criteriaForModal}
         policies={policiesForModal}
         onSubmit={handleAddControlSubmit}
-        useDrawer={false}
+        useDrawer={true}
       />
 
       <AddControlModal
