@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
-import { getControlById, attachEvidenceFile, clearEvidenceAttachment, getEvidenceFileBlobUrl } from "../../service/controlApi.js"
+import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconEye from "../../assets/icons/eye.svg"
 import iconTrash from "../../assets/icons/trash.svg"
@@ -20,23 +20,22 @@ function getRequirementPointName(description) {
   return description.slice(0, idx).trim() || description.trim()
 }
 
-/**
- * Extract display filename from attachment key (e.g. "uploads/evidence/uuid_name.pdf" -> "name.pdf" or full name).
- */
-function getFileName(key) {
-  if (!key || typeof key !== "string") return null
-  const parts = key.replace(/\\/g, "/").split("/")
+/** Display name for an attachment (fileName from API or derived from storageKey). */
+function getFileDisplayName(att) {
+  if (att?.fileName && String(att.fileName).trim()) return att.fileName.trim()
+  if (!att?.storageKey || typeof att.storageKey !== "string") return "File"
+  const parts = att.storageKey.replace(/\\/g, "/").split("/")
   const full = parts[parts.length - 1] || ""
   const underscoreIndex = full.indexOf("_")
   if (underscoreIndex > 0) return full.slice(underscoreIndex + 1)
-  return full || null
+  return full || "File"
 }
 
 export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, onEvidenceUpdated }) {
   const [control, setControl] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [actionLoading, setActionLoading] = useState(null) // evidenceId or "upload-{evidenceId}"
+  const [actionLoading, setActionLoading] = useState(null) // "upload-{evidenceId}" | "view-{fileId}" | "delete-{fileId}"
   const fileInputRefs = useRef({})
 
   useEffect(() => {
@@ -79,10 +78,11 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     }
   }
 
-  const handleView = async (evidenceId) => {
-    setActionLoading(evidenceId)
+  const handleView = async (evidenceId, fileId) => {
+    const key = fileId != null ? `view-${fileId}` : evidenceId
+    setActionLoading(key)
     try {
-      const url = await getEvidenceFileBlobUrl(controlId, evidenceId)
+      const url = await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
       window.open(url, "_blank", "noopener,noreferrer")
       setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
@@ -92,15 +92,15 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     }
   }
 
-  const handleRemoveAttachment = async (evidenceId) => {
-    setActionLoading(evidenceId)
+  const handleDeleteFile = async (evidenceId, fileId) => {
+    setActionLoading(`delete-${fileId}`)
     try {
-      await clearEvidenceAttachment(controlId, evidenceId)
+      await deleteEvidenceFile(controlId, evidenceId, fileId)
       const updated = await getControlById(controlId)
       setControl(updated)
       onEvidenceUpdated?.()
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Failed to remove attachment")
+      setError(err.response?.data?.message || err.message || "Failed to remove file")
     } finally {
       setActionLoading(null)
     }
@@ -167,64 +167,61 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                 <thead>
                   <tr>
                     <th>Requirement Point</th>
-                    <th>Attached File(s)</th>
-                    <th>Upload Date</th>
                     <th>Status</th>
-                    <th>Actions</th>
+                    <th>Attached File(s)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {evidencePoints.map((e, i) => {
-                    const hasFile = e.attachmentFileKey != null && String(e.attachmentFileKey).trim() !== ""
-                    const fileName = getFileName(e.attachmentFileKey)
-                    const isBusy = actionLoading === e.id || actionLoading === `upload-${e.id}`
+                    const attachments = Array.isArray(e.attachments) ? e.attachments : []
+                    const hasFiles = attachments.length > 0
+                    const isUploading = actionLoading === `upload-${e.id}`
                     const pointName = getRequirementPointName(e.description)
+                    const latestDate = attachments.length > 0 ? attachments[0].createdAt : null
                     return (
                       <tr key={e.id ?? i}>
                         <td className="manage-evidence-cell-point" title={e.description}>
                           {pointName}
                         </td>
-                        <td className="manage-evidence-cell-file">
-                          {hasFile ? (
-                            <span className="manage-evidence-file-name">
-                              <img src={iconDocument} alt="" className="manage-evidence-file-icon" aria-hidden="true" />
-                              {fileName || "File attached"}
-                            </span>
-                          ) : (
-                            <span className="manage-evidence-no-file">No file attached</span>
-                          )}
-                        </td>
-                        <td className="manage-evidence-cell-date">
-                          <DateDisplay value={hasFile ? e.attachmentCreatedAt : null} emptyLabel="—" />
-                        </td>
                         <td className="manage-evidence-cell-status">
-                          <span className={`manage-evidence-status-badge ${hasFile ? "manage-evidence-status-badge--uploaded" : "manage-evidence-status-badge--pending"}`}>
-                            {hasFile ? "Uploaded" : "Pending"}
+                          <span className={`manage-evidence-status-badge ${hasFiles ? "manage-evidence-status-badge--uploaded" : "manage-evidence-status-badge--pending"}`}>
+                            {hasFiles ? "Uploaded" : "Pending"}
                           </span>
                         </td>
-                        <td className="manage-evidence-cell-actions">
-                          {hasFile ? (
-                            <>
-                              <Button
-                                variant="icon"
-                                icon={iconEye}
-                                aria-label="View attachment"
-                                title="View attachment"
-                                onClick={() => handleView(e.id)}
-                                disabled={isBusy}
-                                className="manage-evidence-btn-view"
-                              />
-                              <Button
-                                variant="icon"
-                                icon={iconTrash}
-                                aria-label="Delete attachment"
-                                onClick={() => handleRemoveAttachment(e.id)}
-                                disabled={isBusy}
-                                title="Remove attachment"
-                              />
-                            </>
-                          ) : (
-                            <>
+                        <td className="manage-evidence-cell-file">
+                          <div className="manage-evidence-files-list">
+                            {attachments.map((att) => {
+                              const isViewing = actionLoading === `view-${att.id}`
+                              const isDeleting = actionLoading === `delete-${att.id}`
+                              const isBusy = isViewing || isDeleting
+                              return (
+                                <div key={att.id} className="manage-evidence-file-row">
+                                  <img src={iconDocument} alt="" className="manage-evidence-file-icon" aria-hidden="true" />
+                                  <span className="manage-evidence-file-name-text">{getFileDisplayName(att)}</span>
+                                  <DateDisplay value={att.createdAt} emptyLabel="—" className="manage-evidence-file-date" />
+                                  <div className="manage-evidence-file-actions">
+                                    <Button
+                                      variant="icon"
+                                      icon={iconEye}
+                                      aria-label="View"
+                                      title="View"
+                                      onClick={() => handleView(e.id, att.id)}
+                                      disabled={isBusy}
+                                      className="manage-evidence-btn-view"
+                                    />
+                                    <Button
+                                      variant="icon"
+                                      icon={iconTrash}
+                                      aria-label="Delete"
+                                      title="Remove"
+                                      onClick={() => handleDeleteFile(e.id, att.id)}
+                                      disabled={isBusy}
+                                    />
+                                  </div>
+                                </div>
+                              )
+                            })}
+                            <div className="manage-evidence-attach-row">
                               <input
                                 type="file"
                                 ref={(el) => (fileInputRefs.current[e.id] = el)}
@@ -234,14 +231,14 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                 onChange={(ev) => handleFileChange(e.id, ev)}
                               />
                               <Button
-                                variant="danger"
+                                variant="secondary"
                                 onClick={() => handleAttachClick(e.id)}
-                                disabled={isBusy}
+                                disabled={isUploading}
                               >
-                                {actionLoading === `upload-${e.id}` ? "Uploading…" : "Attach File"}
+                                {isUploading ? "Uploading…" : "Attach File"}
                               </Button>
-                            </>
-                          )}
+                            </div>
+                          </div>
                         </td>
                       </tr>
                     )

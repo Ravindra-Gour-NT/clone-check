@@ -5,6 +5,7 @@ import com.nucleusteq.isms.dto.ControlDTO;
 import com.nucleusteq.isms.dto.ControlDeleteRequest;
 import com.nucleusteq.isms.dto.ControlStatusUpdateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
+import com.nucleusteq.isms.model.EvidenceFile;
 import com.nucleusteq.isms.service.ControlService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
@@ -162,5 +163,38 @@ public class ControlController {
                     }
                 })
                 .orElseThrow(() -> new com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException("Evidence file not found"));
+    }
+
+    @GetMapping("/{controlId}/evidence/{evidenceId}/files/{fileId}")
+    public ResponseEntity<Resource> getEvidenceFileById(
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId,
+            @PathVariable Long fileId) {
+        return controlService.getEvidenceFileById(controlId, evidenceId, fileId)
+                .map(file -> {
+                    try {
+                        Resource resource = controlService.getEvidenceFileResource(file.getStorageKey());
+                        String filename = file.getFileName() != null && !file.getFileName().isBlank()
+                                ? file.getFileName() : (file.getStorageKey().contains("/") ? file.getStorageKey().substring(file.getStorageKey().lastIndexOf('/') + 1) : "attachment");
+                        String contentType = file.getContentType() != null && !file.getContentType().isBlank()
+                                ? file.getContentType() : "application/pdf";
+                        return ResponseEntity.ok()
+                                .header("Content-Type", contentType)
+                                .header("Content-Disposition", "inline; filename=\"" + filename + "\"")
+                                .body(resource);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                })
+                .orElseThrow(() -> new com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException("Evidence file not found"));
+    }
+
+    @DeleteMapping("/{controlId}/evidence/{evidenceId}/files/{fileId}")
+    public ResponseEntity<Void> deleteEvidenceFile(
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId,
+            @PathVariable Long fileId) {
+        controlService.deleteEvidenceFile(controlId, evidenceId, fileId);
+        return ResponseEntity.noContent().build();
     }
 }

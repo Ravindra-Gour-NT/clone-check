@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
-import { getControlById, attachEvidenceFile, clearEvidenceAttachment, getEvidenceFileBlobUrl } from "../../service/controlApi.js"
+import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import iconEye from "../../assets/icons/eye.svg"
 import controlOverviewsData from "../../data/control_overviews.json"
 import familiesRef from "../../data/families_ref.json"
@@ -127,8 +127,8 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const [actionableChecked, setActionableChecked] = useState({})
   const [pendingEvidenceId, setPendingEvidenceId] = useState(null)
   const [uploadingEvidenceId, setUploadingEvidenceId] = useState(null)
-  const [removingEvidenceId, setRemovingEvidenceId] = useState(null)
-  const [downloadingEvidenceId, setDownloadingEvidenceId] = useState(null)
+  const [removingFileId, setRemovingFileId] = useState(null)
+  const [downloadingFileId, setDownloadingFileId] = useState(null)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [viewerUrl, setViewerUrl] = useState(null)
   const [viewerEvidence, setViewerEvidence] = useState(null)
@@ -358,24 +358,24 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     }
   }
 
-  const handleClearEvidenceAttachment = async (evidenceId) => {
+  const handleDeleteEvidenceFile = async (evidenceId, fileId) => {
     if (!control?.id) return
     try {
-      setRemovingEvidenceId(evidenceId)
-      await clearEvidenceAttachment(control.id, evidenceId)
+      setRemovingFileId(fileId)
+      await deleteEvidenceFile(control.id, evidenceId, fileId)
       await reloadControl(control.id)
     } catch (err) {
-      console.error("Failed to clear evidence attachment", err)
+      console.error("Failed to delete evidence file", err)
     } finally {
-      setRemovingEvidenceId(null)
+      setRemovingFileId(null)
     }
   }
 
-  const handleViewEvidenceFile = async (evidenceId) => {
+  const handleViewEvidenceFile = async (evidenceId, fileId) => {
     if (!control?.id) return
     try {
-      setDownloadingEvidenceId(evidenceId)
-      const url = await getEvidenceFileBlobUrl(control.id, evidenceId)
+      setDownloadingFileId(fileId ?? evidenceId)
+      const url = await getEvidenceFileBlobUrl(control.id, evidenceId, fileId)
       if (viewerUrl) {
         URL.revokeObjectURL(viewerUrl)
       }
@@ -386,8 +386,17 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     } catch (err) {
       console.error("Failed to open evidence file", err)
     } finally {
-      setDownloadingEvidenceId(null)
+      setDownloadingFileId(null)
     }
+  }
+
+  const getFileDisplayName = (att) => {
+    if (att?.fileName && String(att.fileName).trim()) return att.fileName.trim()
+    if (!att?.storageKey || typeof att.storageKey !== "string") return "File"
+    const parts = String(att.storageKey).replace(/\\/g, "/").split("/")
+    const full = parts[parts.length - 1] || ""
+    const idx = full.indexOf("_")
+    return idx > 0 ? full.slice(idx + 1) : full || "File"
   }
 
   if (loading) {
@@ -664,10 +673,8 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
         {control?.evidencePoints && control.evidencePoints.length > 0 ? (
           <ul className="control-detail-view__attached-list">
             {control.evidencePoints.map((ev) => {
-              const hasAttachment = !!(ev.attachmentFileKey && String(ev.attachmentFileKey).trim())
+              const attachments = Array.isArray(ev.attachments) ? ev.attachments : []
               const isUploading = uploadingEvidenceId === ev.id
-              const isRemoving = removingEvidenceId === ev.id
-              const isDownloading = downloadingEvidenceId === ev.id
               return (
                 <li key={ev.id} className="control-detail-view__attached-item">
                   <div className="control-detail-view__attached-info">
@@ -676,40 +683,41 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                     </span>
                     <span className="control-detail-view__attached-meta">
                       {ev.type || "PRIMARY"}
-                      {hasAttachment ? (
-                        <>
-                          {" • File attached"}
-                          {ev.attachmentCreatedAt && (
-                            <> • Uploaded <DateDisplay value={ev.attachmentCreatedAt} /></>
-                          )}
-                        </>
-                      ) : (
-                        " • No file"
-                      )}
+                      {attachments.length > 0 ? ` • ${attachments.length} file(s)` : " • No file"}
                     </span>
                   </div>
-                  <div className="control-detail-view__attached-actions">
-                    {hasAttachment ? (
-                      <>
-                        <Button
-                          variant="icon"
-                          icon={iconEye}
-                          aria-label={isDownloading ? "Opening…" : "View attachment"}
-                          title={isDownloading ? "Opening…" : "View attachment"}
-                          className="control-detail-view__attached-action-btn"
-                          onClick={() => handleViewEvidenceFile(ev.id)}
-                          disabled={isDownloading}
-                        />
-                        <button
-                          type="button"
-                          className="control-detail-view__attached-remove"
-                          onClick={() => handleClearEvidenceAttachment(ev.id)}
-                          disabled={isRemoving}
-                        >
-                          {isRemoving ? "Removing…" : "Remove"}
-                        </button>
-                      </>
-                    ) : (
+                  <div className="control-detail-view__attached-nested">
+                    {attachments.map((att) => {
+                      const isDownloading = downloadingFileId === att.id
+                      const isRemoving = removingFileId === att.id
+                      const isBusy = isDownloading || isRemoving
+                      return (
+                        <div key={att.id} className="control-detail-view__attached-file-row">
+                          <span className="control-detail-view__attached-file-name">{getFileDisplayName(att)}</span>
+                          <DateDisplay value={att.createdAt} emptyLabel="—" className="control-detail-view__attached-file-date" />
+                          <div className="control-detail-view__attached-file-actions">
+                            <Button
+                              variant="icon"
+                              icon={iconEye}
+                              aria-label={isDownloading ? "Opening…" : "View"}
+                              title="View"
+                              className="control-detail-view__attached-action-btn"
+                              onClick={() => handleViewEvidenceFile(ev.id, att.id)}
+                              disabled={isBusy}
+                            />
+                            <button
+                              type="button"
+                              className="control-detail-view__attached-remove"
+                              onClick={() => handleDeleteEvidenceFile(ev.id, att.id)}
+                              disabled={isBusy}
+                            >
+                              {isRemoving ? "Removing…" : "Remove"}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                    <div className="control-detail-view__attached-attach-row">
                       <button
                         type="button"
                         className="control-detail-view__attach-evidence"
@@ -721,7 +729,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                       >
                         {isUploading ? "Uploading…" : "Attach file"}
                       </button>
-                    )}
+                    </div>
                   </div>
                 </li>
               )
