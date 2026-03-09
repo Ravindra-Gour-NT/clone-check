@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react"
 import { Button } from "../button/Button.jsx"
 import { Drawer } from "../drawer/Drawer.jsx"
+import { Toggle } from "../toggle/Toggle.jsx"
 import { getControlById } from "../../service/controlApi.js"
 import "./add-control-modal.css"
 
@@ -466,6 +467,18 @@ export function AddControlModal({
                       {errors.policyId}
                     </span>
                   )}
+                </div>
+                <div className="add-control-field add-control-field--status">
+                  <span className="add-control-field-label">Status</span>
+                  <div className="add-control-status-row">
+                    <Toggle
+                      checked={form.isActive}
+                      onChange={(active) => handleChange("isActive", active)}
+                      variant="primary"
+                      aria-label={form.isActive ? "Active" : "Inactive"}
+                    />
+                    <span className="add-control-status-label">{form.isActive ? "Active" : "Inactive"}</span>
+                  </div>
                 </div>
               </div>
             </div>
