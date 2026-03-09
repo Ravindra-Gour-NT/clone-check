@@ -172,7 +172,12 @@ export function PolicyRepositoryContent() {
             setToastMessage("Policy deleted successfully.")
             setToastVisible(true)
         } catch (err) {
-            setToastMessage("Operation failed")
+            console.error(err)
+            const message =
+                err?.response?.data?.message ||
+                err?.response?.data ||
+                "Delete failed"
+            setToastMessage(message)
             setToastVisible(true)
         }
     }

@@ -20,7 +20,7 @@ export const toggleControlFamilyStatus = async (id) => {
     return res.data
 }
 
-export const deleteControlFamily = async (id) => {
-    const res = await api.delete(`/api/control-families/${id}`)
+export const deleteControlFamily = async (id,reason) => {
+    const res = await api.delete(`/api/control-families/${id}?reason=${encodeURIComponent(reason)}`)
     return res.data
 }

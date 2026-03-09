@@ -150,6 +150,7 @@ export function ControlFamiliesContent() {
       policyId: editingFamily.policyId,
       name: editForm.title,
       description: editForm.description,
+      reason: editForm.reasonForEdit
     })
 
     await loadFamilies()
@@ -194,7 +195,7 @@ export function ControlFamiliesContent() {
   const handleConfirmDelete = async () => {
     if (!canConfirmDelete || !itemToDelete) return
     if (!validateDeleteForm()) return
-    await deleteControlFamily(itemToDelete.id)
+    await deleteControlFamily(itemToDelete.id, deleteForm.reasonForDeletion)
     await loadFamilies()
     closeDeleteDrawer()
     setToastMessage("Control family deleted successfully.")

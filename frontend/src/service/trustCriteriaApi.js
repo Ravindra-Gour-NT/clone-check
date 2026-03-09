@@ -15,8 +15,8 @@ export const updateCriteria = async (id, data) => {
     return res.data.data
 }
 
-export const deleteCriteria = async (id) => {
-    const res = await api.delete(`/api/trust-services-criteria/${id}`)
+export const deleteCriteria = async (id,reason) => {
+    const res = await api.delete(`/api/trust-services-criteria/${id}?reason=${encodeURIComponent(reason)}`)
     return res.data
 }
 

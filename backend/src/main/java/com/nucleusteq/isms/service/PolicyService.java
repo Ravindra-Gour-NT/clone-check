@@ -8,6 +8,8 @@ import com.nucleusteq.isms.repository.PolicyRepository;
 import com.nucleusteq.isms.utils.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
 
@@ -37,7 +39,6 @@ public class PolicyService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        // TEMP: set valid user id
         policy.setCreatedBy(user);
         policy.setUpdatedBy(user);
         return repo.save(policy);
@@ -72,7 +73,14 @@ public class PolicyService {
         return repo.save(policy);
     }
 
+    @Transactional
     public void delete(Long id) {
-        repo.deleteById(id);
+        Policy policy = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        try {
+            repo.delete(policy);
+        } catch (DataIntegrityViolationException ex) {
+            throw new RuntimeException("Policy cannot be deleted because it is mapped to control families.");
+        }
     }
 }
