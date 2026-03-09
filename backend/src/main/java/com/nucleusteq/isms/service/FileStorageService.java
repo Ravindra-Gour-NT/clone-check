@@ -1,6 +1,8 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -15,6 +17,8 @@ import java.util.UUID;
 
 @Service
 public class FileStorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 
     @Autowired(required = false)
     private SupabaseStorageService supabaseStorageService;
@@ -65,8 +69,13 @@ public class FileStorageService {
             throw new ResourceNotFoundException("File is empty");
         if (file.getSize() > 10_000_000)
             throw new ResourceNotFoundException("File too large (max 10MB)");
-        if (supabaseStorageService != null && supabaseStorageService.isConfigured())
+        log.info("FileStorageService.saveEvidenceFile: controlId={} evidenceId={} originalFilename={} contentType={} size={}",
+                controlId, evidenceId, file.getOriginalFilename(), file.getContentType(), file.getSize());
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured()) {
+            log.info("FileStorageService.saveEvidenceFile: using SupabaseStorageService");
             return supabaseStorageService.upload(file, controlId, evidenceId);
+        }
+        log.info("FileStorageService.saveEvidenceFile: Supabase not configured, saving to local disk");
         String baseDir = System.getProperty("user.dir") + File.separator + "uploads" + File.separator + "evidence" + File.separator;
         File dir = new File(baseDir);
         if (!dir.exists())

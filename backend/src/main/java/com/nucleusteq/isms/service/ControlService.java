@@ -651,21 +651,37 @@ public class ControlService {
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
     public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file) throws IOException {
+        log.info("attachEvidenceFile: request received controlId={} evidenceId={} originalFilename={} contentType={} size={}",
+                controlId, evidenceId,
+                file != null ? file.getOriginalFilename() : null,
+                file != null ? file.getContentType() : null,
+                file != null ? file.getSize() : null);
         ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
             throw new ResourceNotFoundException("Evidence does not belong to this control");
-        String path = fileStorageService.saveEvidenceFile(file, controlId, evidenceId);
-        EvidenceFile evidenceFile = new EvidenceFile();
-        evidenceFile.setControlEvidence(evidence);
-        evidenceFile.setStorageKey(path);
-        evidenceFile.setFileName(file.getOriginalFilename());
-        evidenceFile.setContentType(file.getContentType());
-        evidenceFile.setCreatedAt(Instant.now());
-        evidenceFileRepository.save(evidenceFile);
-        evidence.setAttachmentFileKey(path);
-        controlEvidenceRepository.save(evidence);
-        log.info("Attached file to evidence id={} for control id={}", evidenceId, controlId);
+        try {
+            String path = fileStorageService.saveEvidenceFile(file, controlId, evidenceId);
+            EvidenceFile evidenceFile = new EvidenceFile();
+            evidenceFile.setControlEvidence(evidence);
+            evidenceFile.setStorageKey(path);
+            evidenceFile.setFileName(file.getOriginalFilename());
+            evidenceFile.setContentType(file.getContentType());
+            evidenceFile.setCreatedAt(Instant.now());
+            evidenceFileRepository.save(evidenceFile);
+            evidence.setAttachmentFileKey(path);
+            controlEvidenceRepository.save(evidence);
+            log.info("attachEvidenceFile: success controlId={} evidenceId={} storageKey={}", controlId, evidenceId, path);
+        } catch (Exception ex) {
+            log.error("attachEvidenceFile: failed for controlId={} evidenceId={} - {}", controlId, evidenceId, ex.getMessage(), ex);
+            if (ex instanceof IOException) {
+                throw (IOException) ex;
+            }
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            throw new IOException("Failed to attach evidence file", ex);
+        }
     }
 
     /** Clear the attachment from an evidence point. Removes rows from evidence_files and clears control_evidence.attachment_file_key. */
@@ -694,6 +710,17 @@ public class ControlService {
         ControlEvidence e = evidenceOpt.get();
         String legacy = e.getAttachmentFileKey();
         return (legacy != null && !legacy.trim().isEmpty()) ? Optional.of(legacy) : Optional.empty();
+    }
+
+    /** Return the content type for the evidence attachment, if known (for Content-Type header when serving the file). */
+    @Transactional(readOnly = true)
+    public Optional<String> getEvidenceFileContentType(Long controlId, Long evidenceId) {
+        Optional<ControlEvidence> evidenceOpt = controlEvidenceRepository.findById(evidenceId)
+                .filter(e -> e.getControl() != null && e.getControl().getControlId().equals(controlId));
+        if (evidenceOpt.isEmpty()) return Optional.empty();
+        return evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(evidenceId)
+                .map(EvidenceFile::getContentType)
+                .filter(ct -> ct != null && !ct.trim().isEmpty());
     }
 
     /** Load evidence file as Resource by key (local path or Supabase object path). */

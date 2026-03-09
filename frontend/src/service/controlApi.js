@@ -85,9 +85,25 @@ export const deleteControl = async (id, payload) => {
 export const attachEvidenceFile = async (controlId, evidenceId, file) => {
   const formData = new FormData()
   formData.append("file", file)
-  await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData)
-  invalidatePrefix(CACHE_KEY_CONTROLS)
-  invalidatePrefix(CACHE_KEY_CONTROL)
+  console.log("[attachEvidenceFile] controlId", controlId, "evidenceId", evidenceId, "file", {
+    name: file?.name,
+    type: file?.type,
+    size: file?.size,
+  })
+  try {
+    const res = await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData)
+    console.log("[attachEvidenceFile] success", res.status, res.statusText)
+    invalidatePrefix(CACHE_KEY_CONTROLS)
+    invalidatePrefix(CACHE_KEY_CONTROL)
+  } catch (err) {
+    console.error("[attachEvidenceFile] error", {
+      message: err?.message,
+      status: err?.response?.status,
+      statusText: err?.response?.statusText,
+      data: err?.response?.data,
+    })
+    throw err
+  }
 }
 
 /**
@@ -112,5 +128,11 @@ export const getEvidenceFileBlobUrl = async (controlId, evidenceId) => {
   const res = await api.get(`/api/controls/${controlId}/evidence/${evidenceId}/file`, {
     responseType: "blob",
   })
-  return URL.createObjectURL(res.data)
+  const contentType =
+    (res.headers && (res.headers["content-type"] || res.headers["Content-Type"])) ||
+    (res.data && res.data.type) ||
+    "application/pdf"
+  const type = contentType.split(";")[0].trim() || "application/pdf"
+  const blob = new Blob([res.data], { type })
+  return URL.createObjectURL(blob)
 }

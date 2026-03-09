@@ -151,7 +151,10 @@ public class ControlController {
                     try {
                         Resource resource = controlService.getEvidenceFileResource(key);
                         String filename = key.contains("/") ? key.substring(key.lastIndexOf('/') + 1) : "attachment";
+                        String contentType = controlService.getEvidenceFileContentType(controlId, evidenceId)
+                                .orElse("application/pdf");
                         return ResponseEntity.ok()
+                                .header("Content-Type", contentType)
                                 .header("Content-Disposition", "inline; filename=\"" + filename + "\"")
                                 .body(resource);
                     } catch (IOException e) {
