@@ -12,6 +12,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
 
@@ -46,7 +47,6 @@ public class PolicyService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        // TEMP: set valid user id
         policy.setCreatedBy(user);
         policy.setUpdatedBy(user);
         return repo.save(policy);
@@ -83,7 +83,14 @@ public class PolicyService {
     }
 
     @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
+    @Transactional
     public void delete(Long id) {
-        repo.deleteById(id);
+        Policy policy = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        try {
+            repo.delete(policy);
+        } catch (DataIntegrityViolationException ex) {
+            throw new RuntimeException("Policy cannot be deleted because it is mapped to control families.");
+        }
     }
 }

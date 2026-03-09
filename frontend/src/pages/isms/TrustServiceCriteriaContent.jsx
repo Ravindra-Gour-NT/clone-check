@@ -169,7 +169,8 @@ export function TrustServiceCriteriaContent() {
       await updateCriteria(editingCriteria.id, {
         policyId: policyId,
         name: editForm.title.trim(),
-        description: editForm.description.trim()
+        description: editForm.description.trim(),
+        reason: editForm.reasonForEdit.trim()
       })
 
       await loadCriteria()
@@ -223,7 +224,7 @@ export function TrustServiceCriteriaContent() {
 
     try {
 
-      await deleteCriteria(itemToDelete.id)
+      await deleteCriteria(itemToDelete.id, deleteForm.reasonForDeletion)
 
       await loadCriteria()
 

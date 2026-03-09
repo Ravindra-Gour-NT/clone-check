@@ -25,8 +25,8 @@ export const updateCriteria = async (id, data) => {
     return res.data.data
 }
 
-export const deleteCriteria = async (id) => {
-    const res = await api.delete(`/api/trust-services-criteria/${id}`)
+export const deleteCriteria = async (id,reason) => {
+    const res = await api.delete(`/api/trust-services-criteria/${id}?reason=${encodeURIComponent(reason)}`)
     invalidatePrefix(CACHE_KEY_CRITERIA)
     invalidatePrefix(CACHE_KEY_CRITERION)
     return res.data

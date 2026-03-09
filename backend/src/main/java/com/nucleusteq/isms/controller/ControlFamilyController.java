@@ -41,15 +41,14 @@ public class ControlFamilyController{
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id, HttpServletRequest httpRequest) {
-        service.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable Long id,@RequestParam String reason) {
+        service.delete(id,reason);
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{id}/status")
     public ResponseEntity<ControlFamilyResponse> toggleStatus(
             @PathVariable Long id) {
-
         return ResponseEntity.ok(service.toggleStatus(id));
     }
 }

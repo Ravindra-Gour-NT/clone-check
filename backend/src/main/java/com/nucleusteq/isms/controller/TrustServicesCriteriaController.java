@@ -18,7 +18,6 @@ import java.util.List;
 public class TrustServicesCriteriaController {
 
     private final TrustServicesCriteriaService service;
-
     private final JwtTokenProvider tokenProvider;
 
     @PostMapping
@@ -26,7 +25,6 @@ public class TrustServicesCriteriaController {
             @Valid @RequestBody TrustServicesCriteriaRequest request,
             HttpServletRequest httpRequest
     ) {
-
         Long userId =
                 tokenProvider.getUserIdFromToken(
                         tokenProvider.getTokenFromRequest(httpRequest)
@@ -42,7 +40,6 @@ public class TrustServicesCriteriaController {
     public ApiResponse<List<TrustServicesCriteriaResponse>> getAll(
             @RequestParam(required = false) Long policyId
     ) {
-
         return ApiResponse.success(
                 "Fetched successfully",
                 service.getAll(policyId)
@@ -53,7 +50,6 @@ public class TrustServicesCriteriaController {
     public ApiResponse<TrustServicesCriteriaResponse> getById(
             @PathVariable Long id
     ) {
-
         return ApiResponse.success(
                 "Fetched successfully",
                 service.getById(id)
@@ -66,7 +62,6 @@ public class TrustServicesCriteriaController {
             @Valid @RequestBody TrustServicesCriteriaRequest request,
             HttpServletRequest httpRequest
     ) {
-
         Long userId =
                 tokenProvider.getUserIdFromToken(
                         tokenProvider.getTokenFromRequest(httpRequest)
@@ -80,11 +75,15 @@ public class TrustServicesCriteriaController {
 
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(
-            @PathVariable Long id
+            @PathVariable Long id,
+            @RequestParam String reason,
+            HttpServletRequest httpRequest
     ) {
-
-        service.delete(id);
-
+        Long userId =
+                tokenProvider.getUserIdFromToken(
+                        tokenProvider.getTokenFromRequest(httpRequest)
+                );
+        service.delete(id,reason,userId);
         return ApiResponse.success("Deleted successfully", null);
     }
 
@@ -93,7 +92,6 @@ public class TrustServicesCriteriaController {
             @PathVariable Long id,
             HttpServletRequest httpRequest
     ) {
-
         Long userId =
                 tokenProvider.getUserIdFromToken(
                         tokenProvider.getTokenFromRequest(httpRequest)
