@@ -23,8 +23,8 @@ const COLUMNS = [
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?family=${row.id}` },
   { id: "_status", label: "Status", type: "status" },
-  { id: "createdDate", label: "Created date" },
-  { id: "lastUpdated", label: "Last updated date" },
+  { id: "createdDate", label: "Created Date", type: "date" },
+  { id: "lastUpdated", label: "Last Updated Date", type: "date" },
   { id: "_action", label: "Action", type: "action" },
 ]
 
@@ -213,7 +213,7 @@ export function ControlFamiliesContent() {
             placeholder="Search Control Families"
             value={searchQuery}
             onChange={setSearchQuery}
-            aria-label="Search control families"
+            aria-label="Search Control Families"
           />
           <Button variant="primary" onClick={openCreateDrawer}>
             Add New Control Family

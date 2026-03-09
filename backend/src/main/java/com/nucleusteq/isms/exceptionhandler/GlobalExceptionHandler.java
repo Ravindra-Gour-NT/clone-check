@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.exceptionhandler;
 
 import com.nucleusteq.isms.dto.ApiResponse;
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -73,6 +74,18 @@ public class GlobalExceptionHandler {
                         "Operation failed because this record is referenced by other data"
                 ));
     }
+    /**
+     * Handles resource not found (e.g. entity not found, invalid file type).
+     * Returns 404 with the exception message so the client can display it.
+     */
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiResponse<Object>> handleResourceNotFound(ResourceNotFoundException ex) {
+        log.warn("Resource not found: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error("NOT_FOUND", ex.getMessage()));
+    }
+
     /**
      * Fallback for any unhandled exception. Returns 500 with a generic message;
      * full stack trace is logged but not exposed in the response.

@@ -1,22 +1,22 @@
 {
   "ui": {
-    "controlNotFound": "Control not found.",
+    "controlNotFound": "Control Not Found.",
     "backToControls": "Back to Controls",
-    "onThisPage": "On this page",
-    "primaryEvidence": "Primary evidence",
-    "supplementaryEvidence": "Supplementary evidence"
+    "onThisPage": "On This Page",
+    "primaryEvidence": "Primary Evidence",
+    "supplementaryEvidence": "Supplementary Evidence"
   },
   "default": {
     "sectionLabels": {
-      "simpleDefinition": "Simple definition",
-      "purpose": "Purpose / why it matters",
-      "keyComponents": "Key components / elements",
-      "implementationExamples": "Common implementation examples",
-      "evidence": "Evidence examples",
+      "simpleDefinition": "Simple Definition",
+      "purpose": "Purpose / Why It Matters",
+      "keyComponents": "Key Components / Elements",
+      "implementationExamples": "Common Implementation Examples",
+      "evidence": "Evidence Examples",
       "faq": "FAQ",
-      "relationshipToOther": "Relationship to other controls / criteria",
-      "actionableSteps": "Actionable steps / checklist",
-      "pitfalls": "Potential pitfalls / common mistakes"
+      "relationshipToOther": "Relationship To Other Controls / Criteria",
+      "actionableSteps": "Actionable Steps / Checklist",
+      "pitfalls": "Potential Pitfalls / Common Mistakes"
     },
     "sections": {
       "simpleDefinition": "No detailed overview available for this control. Use the control title and description above as reference.",
@@ -29,63 +29,6 @@
       "relationshipToOther": "",
       "actionableSteps": [],
       "pitfalls": []
-    }
-  },
-  "PI1.4.2": {
-    "sectionLabels": {
-      "simpleDefinition": "Simple definition",
-      "purpose": "Purpose / why it matters",
-      "keyComponents": "Key components / elements",
-      "implementationExamples": "Common implementation examples",
-      "evidence": "Evidence examples",
-      "faq": "FAQ",
-      "relationshipToOther": "Relationship to other controls / criteria",
-      "actionableSteps": "Actionable steps / checklist",
-      "pitfalls": "Potential pitfalls / common mistakes"
-    },
-    "appliesTo": "This document covers PI1.4.2, PI1.1.3, PI1.2.2, and PI1.5.2.",
-    "sections": {
-      "simpleDefinition": "This control requires that your SaaS platform is designed to automatically show helpful error messages to users when they try to enter information that is either incomplete (missing required fields) or inaccurate (doesn't meet specific formatting or validation rules). The goal is to immediately alert the user to the problem so they can correct their input and ensure only valid data is entered into the system.",
-      "purpose": "The purpose of this control is to maintain the integrity and accuracy of the data within your SaaS solution. By providing immediate and clear error messages, you:\n\nPrevent Malformed Data: Stop incorrect, incomplete, or malicious data from entering your system, which can corrupt databases, lead to faulty analytics, or cause operational issues.\nImprove User Experience: Guide users to correctly input data, reducing frustration and increasing efficiency.\nSupport Business Processes: Ensure that downstream processes relying on this data function correctly.\nReduce Security Risks: Help prevent common vulnerabilities like injection attacks by ensuring data conforms to expected formats. This control is fundamental to ensuring the reliability and trustworthiness of the information processed by your SaaS platform.",
-      "keyComponents": "SaaS Solutions: The control applies specifically to your software-as-a-service application.\nError Message Generation: The system must be configured to automatically produce these messages.\nTriggers:\nIncomplete Data Input: When required fields are left blank.\nInaccurate Data Input: When data doesn't conform to defined validation rules (e.g., incorrect format, out-of-range values, invalid characters).\nPurpose of Messages: To guide the user in correcting their input.",
-      "implementationExamples": "Front-end (Client-Side) Validation: Implementing JavaScript or similar code that checks user input before it's sent to the server. Examples:\nHighlighting required fields that are empty.\nReal-time feedback for password complexity (e.g., \"Must contain 8 characters, 1 uppercase, 1 number\").\nValidating email address format (e.g., user@domain.com).\nChecking character limits or numeric-only input.\n\nBack-end (Server-Side) Validation: Implementing validation logic on the server that checks input after it's received but before it's processed or stored. This is crucial for security as client-side validation can be bypassed. Examples:\nVerifying data types (e.g., ensuring a numeric field only contains numbers).\nChecking against a whitelist of acceptable values.\nValidating relationships with other data (e.g., ensuring a selected ID exists in another table).\nEnforcing unique constraints (e.g., a username must be unique).\n\nClear and Specific Error Messages: Designing error messages that are:\nUser-friendly: Avoid technical jargon.\nSpecific: Tell the user exactly what is wrong (e.g., \"Email format is invalid,\" not just \"Error\").\nActionable: Guide the user on how to fix the problem (e.g., \"Password must be at least 8 characters long\").\nContextual: Appearing near the relevant input field.\n\nInput Masking: Using visual cues or pre-formatting for input fields (e.g., a phone number field displaying (XXX) XXX-XXXX) to guide users towards correct input.",
-      "evidencePrimary": [
-        "Application Design Documentation: Design specifications, wireframes, or user stories that describe input validation rules or rule-based data checks and corresponding error messages.",
-        "User Interface (UI) Screenshots: Screenshots showing error prompts during invalid data entry (e.g., missing required fields, incorrect formats).",
-        "Test Cases/Results: Quality Assurance (QA) test plans and results showing that various incomplete or inaccurate data inputs were tested, and the expected error messages were correctly generated. This could include: Screenshots of error messages. Test reports confirming negative test cases passed."
-      ],
-      "evidenceSupplementary": [
-        "Code Review Records: Evidence of code reviews focused on input validation logic (both client-side and server-side).",
-        "Web Application Firewall (WAF) Logs (Indirect): While not direct evidence of your app's error messages, WAFs can be configured to block invalid input, indicating that a layer of protection is in place to prevent bad data from reaching the application.",
-        "User Guides/Training Materials: Documentation provided to users that explains how to correctly input data and interpret error messages.",
-        "Change Management Records: Evidence that changes to input validation logic or error message content follow your established change management process."
-      ],
-      "faq": [
-        { "question": "Is client-side validation enough?", "answer": "No, never. Client-side validation (e.g., JavaScript in a browser) is primarily for user convenience and responsiveness. It can be easily bypassed by a malicious user. Server-side validation is mandatory to ensure data integrity and security, as it is the final gate before data is processed or stored." },
-        { "question": "Should error messages be generic or specific?", "answer": "They should be as specific and user-friendly as possible. \"Invalid Input\" is unhelpful. \"Please enter a valid email address, e.g., user@example.com\" is much better. However, be cautious not to reveal too much technical detail (e.g., database errors) that could aid an attacker." },
-        { "question": "What about logging input errors?", "answer": "While not explicitly part of this control, logging input errors (especially server-side validation failures) is a good security practice. It can help detect attempted attacks or common user mistakes." },
-        { "question": "Does this apply to API inputs as well?", "answer": "Absolutely. Any API endpoint that accepts data should have robust input validation and return clear error codes/messages for invalid or incomplete data, just like a user interface." },
-        { "question": "How often should we review our validation rules?", "answer": "Validation rules should be reviewed whenever there are changes to the data requirements, new features are introduced, or security assessments (like penetration tests) identify potential bypasses or weaknesses." }
-      ],
-      "relationshipToOther": "Common Criteria (CC) 3.1 - Risk Mitigation: Mitigates risks associated with data integrity and security vulnerabilities (e.g., injection attacks).\nIntegrity Criteria (Common Criteria overall): This control is fundamental to ensuring the integrity of data within your SaaS solution.\nProcessing Integrity Criteria: Directly supports processing integrity by ensuring that the system processes accurate and complete data.\nAvailability Criteria: Indirectly supports availability by preventing system crashes or malfunctions caused by malformed data.\nSecurity by Design: This control is an example of implementing security principles early in the software development lifecycle.\nSecure Software Development Lifecycle (SSDLC): Integrates directly into the validation and testing phases of an SSDLC.",
-      "actionableSteps": [
-        "Define Validation Requirements: For every input field in your SaaS solution, clearly define what constitutes valid, complete data (e.g., data type, length, format, allowed characters, range).",
-        "Implement Server-Side Validation: Ensure robust server-side validation is implemented for all data inputs to prevent incomplete or inaccurate data from being processed or stored.",
-        "Implement Client-Side Validation (for UX): Add client-side validation as a user convenience layer, but do not rely on it for security or data integrity.",
-        "Design Clear Error Messages: Craft specific, user-friendly, and actionable error messages that guide users to correct their input without revealing sensitive system information.",
-        "Test Validation Thoroughly: Include comprehensive test cases for input validation (positive and negative tests) in your QA process.",
-        "Document Validation Logic: Maintain documentation of your input validation rules and corresponding error handling.",
-        "Review Regularly: Periodically review and update validation rules and error messages as your application evolves or new threats emerge."
-      ],
-      "pitfalls": [
-        "Relying Only on Client-Side Validation: This is a critical security vulnerability as it's easily bypassed.",
-        "Generic Error Messages: Providing unhelpful messages like \"Error\" or \"Invalid Input\" frustrates users and makes troubleshooting difficult.",
-        "Revealing Too Much Information in Error Messages: Exposing internal system details (e.g., database error codes, stack traces) in error messages can aid attackers.",
-        "Incomplete Validation: Missing validation for certain edge cases, uncommon data types, or hidden fields.",
-        "Lack of Consistency: Different parts of the application having inconsistent validation rules or error message styles.",
-        "Not Validating API Endpoints: Forgetting to apply the same rigorous validation to API inputs as to user interface inputs.",
-        "Bugs in Validation Logic: Flaws in the validation code itself that allow invalid data to pass through."
-      ]
     }
   }
 }

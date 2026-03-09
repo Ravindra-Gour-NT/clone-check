@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
-import controlsData from "../../data/controls.json"
-import {getAllControlFamilies} from "../../service/ControlFamilyApi.js";
+import { getControls } from "../../service/controlApi.js"
+import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
 import { getAllPolicies } from "../../service/policyApi.js";
 import activityData from "../../data/dashboard_activity.json"
@@ -52,11 +52,21 @@ function WarningIcon() {
 }
 
 export function ISMSDashboardContent() {
+  const [controlsData, setControlsData] = useState([])
   const [criteriaRef, setCriteriaRef] = useState([])
   const [policiesRef, setPoliciesRef] = useState([])
   const [familiesRef, setFamiliesRef] = useState([])
 
   useEffect(() => {
+    const loadControls = async () => {
+      try {
+        const res = await getControls()
+        setControlsData(Array.isArray(res) ? res : [])
+      } catch (e) {
+        console.error("Controls API error:", e)
+        setControlsData([])
+      }
+    }
     const loadCriteria = async () => {
       try {
         const res = await getAllCriteria()
@@ -85,13 +95,14 @@ export function ISMSDashboardContent() {
       }
     }
 
+    loadControls()
     loadCriteria()
     loadPolicies()
     loadFamilies()
   }, [])
 
   const tscLookupFromRef = useMemo(() => {
-    return Object.fromEntries((criteriaRef || []).map((c) => [c.id, c.title]))
+    return Object.fromEntries((criteriaRef || []).map((c) => [c.trustServicesCriteriaId ?? c.id, c.name ?? c.title]))
   }, [criteriaRef])
 
   const navigate = useNavigate()
@@ -100,9 +111,9 @@ export function ISMSDashboardContent() {
   const metrics = useMemo(() => {
     const controls = controlsData || []
     const families = familiesRef || []
-    const criteria = criteriaRef  || []
+    const criteria = criteriaRef || []
     const policies = policiesRef || []
-    const active = controls.filter((c) => c.status !== false).length
+    const active = controls.filter((c) => c.isActive !== false).length
     const inactive = controls.length - active
     return {
       totalControls: controls.length,
@@ -112,13 +123,18 @@ export function ISMSDashboardContent() {
       totalTSCs: criteria.length,
       totalPolicies: policies.length,
     }
-  }, [criteriaRef,familiesRef,policiesRef])
+  }, [controlsData, criteriaRef, familiesRef, policiesRef])
+
+  const familyLookup = useMemo(() => {
+    const list = familiesRef || []
+    return Object.fromEntries(list.map((f) => [f.controlFamilyId ?? f.id, f.name ?? f.title]))
+  }, [familiesRef])
 
   const distributionByFamily = useMemo(() => {
     const controls = controlsData || []
     const byFamily = {}
     controls.forEach((c) => {
-      const fid = c.familyId || "_none"
+      const fid = c.controlFamilyId ?? c.familyId ?? "_none"
       if (!byFamily[fid]) byFamily[fid] = 0
       byFamily[fid] += 1
     })
@@ -127,7 +143,7 @@ export function ISMSDashboardContent() {
       .filter(([id]) => id !== "_none")
       .map(([id, count]) => ({
         id,
-        title: familiesRef[id] || id,
+        title: familyLookup[id] ?? id,
         count,
         pct: Math.round((count / total) * 100),
       }))
@@ -135,11 +151,11 @@ export function ISMSDashboardContent() {
       .slice(0, 6)
     const maxCount = Math.max(...entries.map((e) => e.count), 1)
     return entries.map((e) => ({ ...e, barPct: (e.count / maxCount) * 100 }))
-  }, [])
+  }, [controlsData, familyLookup])
 
   const controlStatusDonut = useMemo(() => {
     const controls = controlsData || []
-    const active = controls.filter((c) => c.status !== false).length
+    const active = controls.filter((c) => c.isActive !== false).length
     const inactive = controls.length - active
     const total = controls.length || 1
     return {
@@ -148,28 +164,28 @@ export function ISMSDashboardContent() {
       activePct: (active / total) * 100,
       inactivePct: (inactive / total) * 100,
     }
-  }, [])
+  }, [controlsData])
 
   const warnings = useMemo(() => {
     const controls = controlsData || []
     const list = []
-    const activeNoPolicy = controls.filter((c) => c.status !== false && (c.policyId == null || c.policyId === "")).length
+    const activeNoPolicy = controls.filter((c) => c.isActive !== false && (c.policyId == null || c.policyId === "")).length
     if (activeNoPolicy > 0) {
       list.push(`${activeNoPolicy} Active Control${activeNoPolicy !== 1 ? "s" : ""} have no mapped Policy`)
     }
     const tscWithControls = {}
     controls.forEach((c) => {
-      if (c.status !== false && c.tscId) tscWithControls[c.tscId] = true
+      if (c.isActive !== false && (c.trustServicesCriteriaId ?? c.tscId)) tscWithControls[c.trustServicesCriteriaId ?? c.tscId] = true
     })
-    const allTscIds = (criteriaRef || []).map((c) => c.id)
+    const allTscIds = (criteriaRef || []).map((c) => c.trustServicesCriteriaId ?? c.id)
     allTscIds.forEach((tscId) => {
       if (!tscWithControls[tscId]) {
-        const title = tscLookupFromRef[tscId] || tscId
+        const title = tscLookupFromRef[tscId] ?? (criteriaRef || []).find((c) => (c.trustServicesCriteriaId ?? c.id) === tscId)?.name ?? tscId
         list.push(`TSC "${title}" has no Active Controls`)
       }
     })
     return list
-  }, [])
+  }, [controlsData, criteriaRef, tscLookupFromRef])
 
   const activityList = useMemo(() => activityData || [], [])
 
@@ -178,13 +194,21 @@ export function ISMSDashboardContent() {
     const q = (searchQuery || "").trim().toLowerCase()
     if (!q) return
     const controls = controlsData || []
-    const match = controls.find((c) => c.id.toLowerCase().includes(q))
+    const match = controls.find(
+      (c) =>
+        String(c.id ?? "").toLowerCase().includes(q) ||
+        (c.controlCode || "").toLowerCase().includes(q)
+    )
     if (match) {
       navigate(`/isms/controls/${match.id}`)
       return
     }
     const policies = policiesRef || []
-    const policyMatch = policies.find((p) => (p.name || "").toLowerCase().includes(q) || (p.policyId || "").toLowerCase().includes(q))
+    const policyMatch = policies.find(
+      (p) =>
+        (p.name || "").toLowerCase().includes(q) ||
+        String(p.policyId ?? p.id ?? "").toLowerCase().includes(q)
+    )
     if (policyMatch) {
       navigate("/isms/policy-repository")
       return

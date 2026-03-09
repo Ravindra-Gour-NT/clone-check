@@ -2,8 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
-import { Toggle } from "../../components/toggle/Toggle.jsx"
-import initialControls from "../../data/controls.json"
+import { getControlById } from "../../service/controlApi.js"
 import controlOverviewsData from "../../data/control_overviews.json"
 import familiesRef from "../../data/families_ref.json"
 import criteriaRef from "../../data/criteria_ref.json"
@@ -25,6 +24,85 @@ function keyToSectionId(key) {
   return key.replace(/([A-Z])/g, "-$1").toLowerCase().replace(/^-/, "")
 }
 
+/**
+ * Parse FAQ string from control doc format: "Q: question text\nA: answer text" or "Q. ... A. ...".
+ * Returns array of { question, answer } for display with Q/A labels.
+ */
+function parseFaqFromString(str) {
+  if (!str || typeof str !== "string") return []
+  const trimmed = str.trim()
+  if (!trimmed) return []
+  const pairs = []
+  const qBlockRegex = /(?:^|\n)\s*Q\s*[.:]?\s*/im
+  const aBlockRegex = /(?:^|\n)\s*A\s*[.:]?\s*/im
+  const blocks = trimmed.split(qBlockRegex).map((b) => b.trim()).filter(Boolean)
+  for (const block of blocks) {
+    const aIndex = block.search(aBlockRegex)
+    if (aIndex === -1) continue
+    const question = block.slice(0, aIndex).trim()
+    const afterA = block.slice(aIndex).replace(/^\s*A\s*[.:]?\s*/im, "").trim()
+    const answer = afterA.split(/\n\s*Q\s*[.:]?\s*/im)[0].trim()
+    if (question || answer) pairs.push({ question: question || "—", answer: answer || "—" })
+  }
+  return pairs
+}
+
+/**
+ * Split evidenceExamples string into primary and supplementary by "Supplementary Evidence" heading.
+ * Returns { primary: string, supplementary: string }. Strips markdown-style ** headings for display.
+ */
+function parseEvidenceExamples(evidenceExamples) {
+  if (!evidenceExamples || typeof evidenceExamples !== "string") return { primary: "", supplementary: "" }
+  const trimmed = evidenceExamples.trim()
+  if (!trimmed) return { primary: "", supplementary: "" }
+  // Match "Supplementary Evidence" or "**Supplementary Evidence**" (case-insensitive), with optional colon
+  const supplementaryRegex = /(\n|\r\n)\s*\*?\*?Supplementary Evidence\*?\*?\s*:?\s*/i
+  const idx = trimmed.search(supplementaryRegex)
+  if (idx === -1) return { primary: trimmed, supplementary: "" }
+  const primary = trimmed.slice(0, idx).replace(/^\s*\*?\*?Primary Evidence\*?\*?\s*:?\s*/i, "").trim()
+  const after = trimmed.slice(idx).replace(supplementaryRegex, "").trim()
+  return { primary, supplementary: after }
+}
+
+function buildSectionsFromApi(apiControl) {
+  if (!apiControl) return {}
+  const points = apiControl.evidencePoints || []
+  const typeUpper = (e) => String(e?.type ?? "").trim().toUpperCase()
+  const primary = points
+    .filter((e) => e?.description != null)
+    .filter((e) => typeUpper(e) !== "SUPPLEMENTARY")
+    .map((e) => (e.description || "").trim())
+    .filter(Boolean)
+  const supplementary = points
+    .filter((e) => e?.description != null)
+    .filter((e) => typeUpper(e) === "SUPPLEMENTARY")
+    .map((e) => (e.description || "").trim())
+    .filter(Boolean)
+  const evidenceExamplesRaw = apiControl.evidenceExamples || ""
+  const parsedEvidence = parseEvidenceExamples(evidenceExamplesRaw)
+  const checklistStr = apiControl.checklist || ""
+  const actionableSteps = checklistStr ? checklistStr.split(/\n+/).map((s) => s.trim()).filter(Boolean) : []
+  const pitfallsStr = apiControl.pitfalls || ""
+  const pitfallsList = pitfallsStr && pitfallsStr.includes("\n") ? pitfallsStr.split(/\n+/).map((s) => s.trim()).filter(Boolean) : (pitfallsStr ? [pitfallsStr] : [])
+  const faqRaw = apiControl.faq
+  const faq = !faqRaw ? [] : typeof faqRaw === "string" ? parseFaqFromString(faqRaw) : (Array.isArray(faqRaw) ? faqRaw : [])
+  return {
+    simpleDefinition: apiControl.controlStatement || "",
+    purpose: apiControl.controlPurpose || "",
+    keyComponents: apiControl.keyComponents || "",
+    implementationExamples: apiControl.implementation || "",
+    evidence: evidenceExamplesRaw,
+    evidencePrimary: primary.length > 0 ? primary : null,
+    evidenceSupplementary: supplementary.length > 0 ? supplementary : [],
+    evidencePrimaryParsed: parsedEvidence.primary || null,
+    evidenceSupplementaryParsed: parsedEvidence.supplementary || null,
+    relationshipToOther: apiControl.relationshipToOtherControls || "",
+    actionableSteps,
+    pitfalls: pitfallsList.length > 0 ? pitfallsList : pitfallsStr,
+    faq,
+  }
+}
+
 export function ControlDetailView({ controlId: controlIdProp, onStatusChange, statusByRow = {} }) {
   const { controlId: controlIdParam } = useParams()
   const controlId = controlIdProp ?? controlIdParam
@@ -32,17 +110,14 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const overviews = controlOverviewsData || {}
   const ui = overviews.ui || {}
   const defaultOverview = overviews.default || {}
-  const overview = useMemo(
-    () => overviews[controlId] || defaultOverview,
-    [overviews, controlId, defaultOverview]
-  )
-  const sectionLabels = overview.sectionLabels || defaultOverview.sectionLabels || {}
-  const sections = overview.sections || defaultOverview.sections || {}
+  const sectionLabels = defaultOverview.sectionLabels || {}
 
   const sectionIds = useMemo(
     () => SECTION_KEYS.map((k) => keyToSectionId(k)),
     []
   )
+  const [control, setControl] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [expandedSections, setExpandedSections] = useState(() =>
     Object.fromEntries(sectionIds.map((id) => [id, true]))
   )
@@ -53,10 +128,25 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const [localActive, setLocalActive] = useState(true)
   const evidenceFileInputRef = useRef(null)
 
-  const control = useMemo(
-    () => (initialControls || []).find((c) => c.id === controlId) || null,
-    [controlId]
-  )
+  const sectionsFromApi = useMemo(() => buildSectionsFromApi(control), [control])
+  const sections = useMemo(() => {
+    const def = defaultOverview.sections || {}
+    return {
+      simpleDefinition: sectionsFromApi.simpleDefinition || def.simpleDefinition,
+      purpose: sectionsFromApi.purpose || def.purpose,
+      keyComponents: sectionsFromApi.keyComponents || def.keyComponents,
+      implementationExamples: sectionsFromApi.implementationExamples || def.implementationExamples,
+      evidence: sectionsFromApi.evidence || def.evidence,
+      evidencePrimary: sectionsFromApi.evidencePrimary ?? def.evidencePrimary ?? [],
+      evidenceSupplementary: sectionsFromApi.evidenceSupplementary ?? def.evidenceSupplementary ?? [],
+      evidencePrimaryParsed: sectionsFromApi.evidencePrimaryParsed ?? null,
+      evidenceSupplementaryParsed: sectionsFromApi.evidenceSupplementaryParsed ?? null,
+      relationshipToOther: sectionsFromApi.relationshipToOther || def.relationshipToOther,
+      actionableSteps: sectionsFromApi.actionableSteps?.length ? sectionsFromApi.actionableSteps : (def.actionableSteps || []),
+      pitfalls: sectionsFromApi.pitfalls ?? def.pitfalls ?? [],
+      faq: sectionsFromApi.faq?.length ? sectionsFromApi.faq : (def.faq || []),
+    }
+  }, [sectionsFromApi, defaultOverview.sections])
 
   const familyLookup = useMemo(
     () => Object.fromEntries((familiesRef || []).map((f) => [f.id, f.title])),
@@ -67,8 +157,40 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     []
   )
 
-  const familyLabel = control ? (familyLookup[control.familyId] ?? control.familyId) || "—" : "—"
-  const tscLabel = control ? (tscLookup[control.tscId] ?? control.tscId) || "—" : "—"
+  useEffect(() => {
+    if (!controlId) {
+      setControl(null)
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    getControlById(controlId)
+      .then((data) => {
+        if (cancelled) return
+        setControl({
+          id: data.id,
+          controlCode: data.controlCode,
+          title: data.controlStatement,
+          familyId: data.controlFamilyId,
+          tscId: data.trustServicesCriteriaId,
+          policyId: data.policyId,
+          status: data.isActive !== false,
+          ...data,
+        })
+        setLocalActive(data.isActive !== false)
+      })
+      .catch(() => {
+        if (!cancelled) setControl(null)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [controlId])
+
+  const familyLabel = control ? (control.controlFamilyName ?? familyLookup[control.familyId] ?? control.familyId) || "—" : "—"
+  const tscLabel = control ? (control.trustServicesCriteriaName ?? tscLookup[control.tscId] ?? control.tscId) || "—" : "—"
   const hasSharedStatus = control && control.id in statusByRow
   const isActive = control
     ? hasSharedStatus
@@ -104,17 +226,90 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
 
   const handleClose = () => navigate("/isms/controls")
   const handleBackToTop = () => window.scrollTo({ top: 0, behavior: "smooth" })
-  const handleStatusChange = () => {
-    if (!control) return
-    if (hasSharedStatus && onStatusChange) onStatusChange(control.id, !isActive)
-    else setLocalActive(!isActive)
-  }
 
   const renderParagraphs = (text) => {
     if (!text || typeof text !== "string") return null
     return text.split(/\n\n+/).map((para, i) => (
       <p key={i}>{para.trim()}</p>
     ))
+  }
+
+  /** Build flat list of { text, nested } from lines; nested = line had leading whitespace. */
+  const parsePointerLines = (str) => {
+    return str
+      .split(/\n/)
+      .map((line) => ({ text: line.trim(), nested: /^\s+/.test(line) && line.trim().length > 0 }))
+      .filter((x) => x.text.length > 0)
+  }
+
+  /** Build tree: [{ text, children: [] }]. Nested = line had leading whitespace, OR line follows a parent line (ends with : and no period). */
+  const buildPointerTree = (lines) => {
+    const items = []
+    for (let i = 0; i < lines.length; i++) {
+      const { text, nested } = lines[i]
+      const prev = items[items.length - 1]
+      const prevIsParent = prev && !prev.text.includes(".") && prev.text.trim().endsWith(":")
+      const treatAsNested = nested || (prevIsParent && items.length > 0)
+      if (treatAsNested && items.length > 0) {
+        const last = items[items.length - 1]
+        if (!last.children) last.children = []
+        last.children.push(text)
+      } else {
+        items.push({ text, children: null })
+      }
+    }
+    return items
+  }
+
+  /** Evidence as plain list: one bullet per line, no formatting. */
+  const evidenceLinesToList = (text) => {
+    if (!text || typeof text !== "string") return []
+    return text.split(/\n/).map((l) => l.trim()).filter(Boolean)
+  }
+
+  /** Render as intro paragraph(s) + bullet list (with optional nested inner bullets). Lines with leading spaces become inner bullets. */
+  const renderWithPointers = (text) => {
+    if (!text || typeof text !== "string") return null
+    const blocks = text.split(/\n\n+/).map((b) => b.trim()).filter(Boolean)
+    if (blocks.length === 0) return null
+    let intro = ""
+    let lines = []
+    if (blocks.length === 1) {
+      lines = parsePointerLines(blocks[0])
+    } else {
+      intro = blocks[0]
+      const rest = blocks.slice(1).join("\n\n")
+      lines = parsePointerLines(rest || "")
+    }
+    const items = buildPointerTree(lines)
+    if (items.length === 0) return intro ? renderParagraphs(intro) : null
+    return (
+      <>
+        {intro ? renderParagraphs(intro) : null}
+        <ul className="control-detail-view__pointers">
+          {items.map((item, i) => (
+            <li key={i}>
+              {item.text}
+              {item.children && item.children.length > 0 && (
+                <ul className="control-detail-view__pointers control-detail-view__pointers--nested">
+                  {item.children.map((child, j) => (
+                    <li key={j}>{child}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="control-detail-view control-detail-view--loading">
+        <p>Loading control…</p>
+      </div>
+    )
   }
 
   if (!control) {
@@ -151,7 +346,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
       </div>
       <div className="control-detail-view__header">
         <div className="control-detail-view__header-left">
-          <h1 className="control-detail-view__control-id">{control.id}</h1>
+          <h1 className="control-detail-view__control-id">{control.controlCode ?? control.id}</h1>
           <div className="control-detail-view__badges">
             <span className="control-detail-view__badge control-detail-view__badge--family" title={familyLabel}>
               {familyLabel}
@@ -163,11 +358,10 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           <div className="control-detail-view__status-row">
             <span
               className={`control-detail-view__status-badge ${isActive ? "control-detail-view__status-badge--active" : "control-detail-view__status-badge--inactive"}`}
-              aria-hidden
+              aria-label={`Status: ${isActive ? "Active" : "Inactive"}`}
             >
               {isActive ? "Active" : "Inactive"}
             </span>
-            <Toggle checked={isActive} onChange={handleStatusChange} variant="primary" />
           </div>
         </div>
         <Button
@@ -180,7 +374,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
       </div>
 
       <div className="control-detail-view__layout">
-        <aside className="control-detail-view__toc" aria-label="Table of contents">
+        <aside className="control-detail-view__toc" aria-label="Table of Contents">
           <nav className="control-detail-view__toc-nav">
             <div className="control-detail-view__toc-title">{ui.onThisPage}</div>
             <ul className="control-detail-view__toc-list">
@@ -234,20 +428,31 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                   role="region"
                   aria-labelledby={`${id}-trigger`}
                 >
-                  {key === "simpleDefinition" && (
+                  {key === "simpleDefinition" && sections.simpleDefinition && (
                     <div className="control-detail-view__prose">
-                      <h2 className="control-detail-view__prose-heading">{control.title}</h2>
-                      {overview.appliesTo && <p className="control-detail-view__applies-to">{overview.appliesTo}</p>}
-                      {sections.simpleDefinition && (
-                        <div className="control-detail-view__prose-body">
-                          {renderParagraphs(sections.simpleDefinition)}
-                        </div>
-                      )}
+                      <div className="control-detail-view__prose-body">
+                        {renderParagraphs(sections.simpleDefinition)}
+                      </div>
                     </div>
                   )}
-                  {(key === "purpose" || key === "keyComponents" || key === "implementationExamples" || key === "relationshipToOther") && sections[key] && (
+                  {key === "purpose" && sections.purpose && (
                     <div className="control-detail-view__prose">
-                      <div className="control-detail-view__prose-body">{renderParagraphs(sections[key])}</div>
+                      <div className="control-detail-view__prose-body">{renderWithPointers(sections.purpose)}</div>
+                    </div>
+                  )}
+                  {key === "keyComponents" && sections.keyComponents && (
+                    <div className="control-detail-view__prose">
+                      <div className="control-detail-view__prose-body">{renderWithPointers(sections.keyComponents)}</div>
+                    </div>
+                  )}
+                  {key === "implementationExamples" && sections.implementationExamples && (
+                    <div className="control-detail-view__prose">
+                      <div className="control-detail-view__prose-body">{renderWithPointers(sections.implementationExamples)}</div>
+                    </div>
+                  )}
+                  {key === "relationshipToOther" && sections.relationshipToOther && (
+                    <div className="control-detail-view__prose">
+                      <div className="control-detail-view__prose-body">{renderWithPointers(sections.relationshipToOther)}</div>
                     </div>
                   )}
                   {key === "evidence" && (
@@ -257,26 +462,42 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                           {ui.primaryEvidence}
                         </h3>
                         {evidencePrimary.length > 0 ? (
-                          <ul>
+                          <ul className="control-detail-view__pointers">
                             {evidencePrimary.map((item, idx) => (
                               <li key={idx}>{item}</li>
                             ))}
                           </ul>
-                        ) : (
-                          <p className="control-detail-view__prose-body">{sections.evidence || ""}</p>
-                        )}
+                        ) : (() => {
+                          const lines = evidenceLinesToList(sections.evidencePrimaryParsed || sections.evidence)
+                          return lines.length > 0 ? (
+                            <ul className="control-detail-view__pointers">
+                              {lines.map((line, idx) => (
+                                <li key={idx}>{line}</li>
+                              ))}
+                            </ul>
+                          ) : null
+                        })()}
                       </div>
                       <div className="control-detail-view__evidence-card control-detail-view__evidence-card--supplementary">
                         <h3 className="control-detail-view__evidence-card-title">
                           {ui.supplementaryEvidence}
                         </h3>
                         {evidenceSupplementary.length > 0 ? (
-                          <ul>
+                          <ul className="control-detail-view__pointers">
                             {evidenceSupplementary.map((item, idx) => (
                               <li key={idx}>{item}</li>
                             ))}
                           </ul>
-                        ) : null}
+                        ) : (() => {
+                          const lines = evidenceLinesToList(sections.evidenceSupplementaryParsed)
+                          return lines.length > 0 ? (
+                            <ul className="control-detail-view__pointers">
+                              {lines.map((line, idx) => (
+                                <li key={idx}>{line}</li>
+                              ))}
+                            </ul>
+                          ) : null
+                        })()}
                       </div>
                     </div>
                   )}
@@ -284,7 +505,10 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                     <dl className="control-detail-view__faq">
                       {faq.map((item, idx) => (
                         <React.Fragment key={idx}>
-                          <dt className="control-detail-view__faq-q">{item.question}</dt>
+                          <dt className="control-detail-view__faq-q">
+                            <span className="control-detail-view__faq-label" aria-hidden>Q</span>
+                            {item.question}
+                          </dt>
                           <dd className="control-detail-view__faq-a">{item.answer}</dd>
                         </React.Fragment>
                       ))}
@@ -321,7 +545,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                           ))}
                         </ul>
                       ) : (
-                        <div className="control-detail-view__prose-body">{renderParagraphs(pitfalls)}</div>
+                        <div className="control-detail-view__prose-body">{renderWithPointers(typeof pitfalls === "string" ? pitfalls : "")}</div>
                       )}
                     </div>
                   )}
@@ -391,7 +615,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           variant="primary"
           className="control-detail-view__back-to-top"
           onClick={handleBackToTop}
-          aria-label="Back to top"
+          aria-label="Back to Top"
         >
           Back to top
         </Button>

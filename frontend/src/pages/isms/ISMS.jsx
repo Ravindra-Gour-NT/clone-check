@@ -18,11 +18,11 @@ import iconBook from "../../assets/icons/book.svg"
 import iconReports from "../../assets/icons/reports.svg"
 
 const SIDEBAR_ITEMS = [
-  { key: "isms-dashboard", label: "ISMS dashboard", path: "/isms", icon: "dashboard" },
+  { key: "isms-dashboard", label: "ISMS Dashboard", path: "/isms", icon: "dashboard" },
   { key: "controls", label: "Controls", path: "/isms/controls", icon: "document" },
   { key: "trust-service-criteria", label: "Trust Service Criteria", path: "/isms/trust-service-criteria", icon: "trust" },
-  { key: "control-families", label: "Control families", path: "/isms/control-families", icon: "families" },
-  { key: "policy-repository", label: "Policy repository", path: "/isms/policy-repository", icon: "book" },
+  { key: "control-families", label: "Control Families", path: "/isms/control-families", icon: "families" },
+  { key: "policy-repository", label: "Policy Repository", path: "/isms/policy-repository", icon: "book" },
   { key: "reports", label: "Reports", path: "/isms/reports", icon: "reports" },
 ]
 

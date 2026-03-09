@@ -390,6 +390,39 @@
   margin-bottom: 0;
 }
 
+.control-detail-view__pointers {
+  margin: var(--space-16) 0 0;
+  padding-left: var(--space-20);
+  list-style-type: disc;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.6;
+  color: inherit;
+}
+
+.control-detail-view__pointers li {
+  margin-bottom: var(--space-12);
+}
+
+.control-detail-view__pointers li:last-child {
+  margin-bottom: 0;
+}
+
+.control-detail-view__pointers--nested {
+  margin-top: var(--space-8);
+  margin-bottom: 0;
+  padding-left: var(--space-20);
+  list-style-type: circle;
+}
+
+.control-detail-view__pointers--nested li {
+  margin-bottom: var(--space-8);
+}
+
+.control-detail-view__pointers--nested li:last-child {
+  margin-bottom: 0;
+}
+
 /* ----- FAQ ----- */
 .control-detail-view__faq {
   margin: 0;
@@ -408,9 +441,18 @@
   margin-top: 0;
 }
 
+.control-detail-view__faq-label {
+  display: inline-block;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary-110);
+  min-width: 1.5em;
+  margin-right: var(--space-4);
+}
+
 .control-detail-view__faq-a {
   margin: 0 0 0 var(--space-16);
   color: var(--color-text-secondary);
+  line-height: 1.6;
 }
 
 /* ----- Pitfalls list ----- */

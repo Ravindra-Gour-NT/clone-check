@@ -8,7 +8,7 @@ import { EditPolicyDrawer } from "../../components/edit-policy-drawer/EditPolicy
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
-import { formatDate } from "../../utility/formatDate.js"
+import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import iconDocument from "../../assets/icons/document.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
@@ -65,8 +65,8 @@ export function PolicyRepositoryContent() {
               description: p.description,
               version:p.version ?? "v1.0",
               status: p.status,
-              uploadedDate: formatDate(p.createdAt),
-              lastUpdated: formatDate(p.updatedAt),
+              createdAt: p.createdAt,
+              updatedAt: p.updatedAt,
               mappedControlCount: p.mappedControlCount ?? 0,
               filePath: p.filePath
           }))
@@ -95,12 +95,6 @@ export function PolicyRepositoryContent() {
           setToastMessage("Operation failed")
           setToastVisible(true)
       }
-  }
-
-  const getDateLabel = (policy) => {
-    if (policy.uploadedDate) return `Uploaded: ${policy.uploadedDate}`
-    if (policy.lastUpdated) return `Last Updated: ${policy.lastUpdated}`
-    return ""
   }
 
     const isPolicyActive = (policy) => policy.status === "ACTIVE"
@@ -190,10 +184,10 @@ export function PolicyRepositoryContent() {
         </div>
         <div className="tsc-header-actions">
           <Searchbar
-            placeholder="Search policies"
+            placeholder="Search Policies"
             value={searchQuery}
             onChange={setSearchQuery}
-            aria-label="Search policies"
+            aria-label="Search Policies"
           />
           <Button variant="primary" onClick={openCreateDrawer}>
             Add New Policy
@@ -238,7 +232,15 @@ export function PolicyRepositoryContent() {
                 <h3 className="policy-card-title">{policy.name}</h3>
             </div>
             <p className="policy-card-description">{policy.description}</p>
-            <p className="policy-card-date">{getDateLabel(policy)}</p>
+            <p className="policy-card-date">
+              {policy.createdAt ? (
+                <DateDisplay value={policy.createdAt} prefix="Uploaded: " />
+              ) : policy.updatedAt ? (
+                <DateDisplay value={policy.updatedAt} prefix="Last updated: " />
+              ) : (
+                "—"
+              )}
+            </p>
             <div className="policy-card-mapped">
               <Link
                 to={`/isms/controls?policy=${policy.id}`}
@@ -265,13 +267,13 @@ export function PolicyRepositoryContent() {
                 <Button
                   variant="icon"
                   icon={iconPencil}
-                  aria-label="Edit policy"
+                  aria-label="Edit Policy"
                   onClick={() => openEditDrawer(policy)}
                 />
                 <Button
                   variant="icon"
                   icon={iconTrash}
-                  aria-label="Delete policy"
+                  aria-label="Delete Policy"
                   onClick={() => deletePolicyHandler(policy.id)}
                   disabled={isDeleteDisabled(policy)}
                   title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : undefined}

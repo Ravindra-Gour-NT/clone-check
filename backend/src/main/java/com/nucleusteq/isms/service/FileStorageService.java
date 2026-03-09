@@ -1,15 +1,23 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.UUID;
 
 @Service
 public class FileStorageService {
+
+    @Autowired(required = false)
+    private SupabaseStorageService supabaseStorageService;
 
     private final String uploadDir =
             System.getProperty("user.dir") + File.separator +
@@ -46,5 +54,69 @@ public class FileStorageService {
 
         return "uploads/policies/" + filename;
 
+    }
+
+    /**
+     * Save evidence attachment. If Supabase Storage is configured, uploads there and returns object path.
+     * Otherwise saves to local disk and returns "uploads/evidence/...". Path is stored in control_evidence.attachment_file_key.
+     */
+    public String saveEvidenceFile(MultipartFile file, Long controlId, Long evidenceId) throws IOException {
+        if (file == null || file.isEmpty())
+            throw new ResourceNotFoundException("File is empty");
+        if (file.getSize() > 10_000_000)
+            throw new ResourceNotFoundException("File too large (max 10MB)");
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured())
+            return supabaseStorageService.upload(file, controlId, evidenceId);
+        String baseDir = System.getProperty("user.dir") + File.separator + "uploads" + File.separator + "evidence" + File.separator;
+        File dir = new File(baseDir);
+        if (!dir.exists())
+            dir.mkdirs();
+        String originalName = file.getOriginalFilename();
+        if (originalName != null) {
+            int lastSlash = Math.max(originalName.lastIndexOf('/'), originalName.lastIndexOf('\\'));
+            if (lastSlash >= 0)
+                originalName = originalName.substring(lastSlash + 1);
+            originalName = originalName.trim();
+        }
+        if (originalName == null || originalName.isEmpty())
+            originalName = "attachment";
+        String ext = "";
+        int dot = originalName.lastIndexOf('.');
+        if (dot > 0 && dot < originalName.length() - 1) {
+            ext = originalName.substring(dot).toLowerCase();
+        }
+        if (!ext.equals(".pdf") && !ext.equals(".docx") && !ext.equals(".png") && !ext.equals(".jpg") && !ext.equals(".jpeg")) {
+            String contentType = file.getContentType();
+            if (contentType != null && contentType.toLowerCase().contains("pdf"))
+                ext = ".pdf";
+            else
+                throw new ResourceNotFoundException("Only PDF, DOCX, PNG, JPG allowed");
+        }
+        String safeName = originalName;
+        if (!ext.isEmpty() && !originalName.toLowerCase().endsWith(ext))
+            safeName = originalName + ext;
+        String filename = UUID.randomUUID() + "_" + safeName;
+        File dest = new File(baseDir + filename);
+        file.transferTo(dest);
+        return "uploads/evidence/" + filename;
+    }
+
+    /**
+     * Load evidence file as a Resource by key (value from attachment_file_key).
+     * Key is either "uploads/evidence/..." (local) or "evidence/controlId/evidenceId/..." (Supabase).
+     */
+    public Resource getEvidenceFileResource(String key) throws IOException {
+        if (key == null || key.trim().isEmpty())
+            throw new ResourceNotFoundException("Evidence file not found");
+        if (key.startsWith("uploads/")) {
+            Path path = Paths.get(System.getProperty("user.dir")).resolve(key);
+            UrlResource resource = new UrlResource(path.toUri());
+            if (!resource.exists())
+                throw new ResourceNotFoundException("Evidence file not found");
+            return resource;
+        }
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured())
+            return supabaseStorageService.download(key);
+        throw new ResourceNotFoundException("Evidence file not found");
     }
 }

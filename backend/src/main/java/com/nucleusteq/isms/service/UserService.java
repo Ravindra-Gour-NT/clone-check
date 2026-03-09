@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional
 @RequiredArgsConstructor
 @Slf4j
 public class UserService {
@@ -28,7 +27,7 @@ public class UserService {
 
     private final JwtTokenProvider jwtTokenProvider;
 
-    // LOGIN METHOD
+    @Transactional(readOnly = true)
     public AuthResponse authenticateUser(UserLoginRequest request) {
 
         User user = userRepository.findByEmail(request.getEmail())
@@ -67,6 +66,7 @@ public class UserService {
                 .build();
     }
 
+    @Transactional(readOnly = true)
     public UserDto getUserById(Long userId) {
 
         User user = userRepository.findById(userId)
@@ -77,6 +77,7 @@ public class UserService {
         return mapToUserDto(user);
     }
 
+    @Transactional(readOnly = true)
     public UserDto getUserByEmail(String email) {
 
         User user = userRepository.findByEmail(email)

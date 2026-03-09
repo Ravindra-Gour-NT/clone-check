@@ -28,6 +28,15 @@
   transition: transform 0.25s ease;
 }
 
+.drawer-panel--wide {
+  max-width: 56rem;
+}
+
+/* Extra-wide for evidence drawer so the UPLOADS table is fully visible */
+.drawer-panel--evidence {
+  max-width: min(92vw, 80rem);
+}
+
 .drawer-header {
   flex-shrink: 0;
   display: flex;

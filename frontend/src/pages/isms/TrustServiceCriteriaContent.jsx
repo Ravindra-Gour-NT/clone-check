@@ -7,7 +7,6 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
-import { formatDate } from "../../utility/formatDate.js"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import { getAllPolicies } from "../../service/policyApi.js"
@@ -19,8 +18,8 @@ const COLUMNS = [
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?criteria=${row.id}` },
   { id: "_status", label: "Status", type: "status" },
-  { id: "createdDate", label: "Created date" },
-  { id: "lastUpdated", label: "Last updated date" },
+  { id: "createdDate", label: "Created Date", type: "date" },
+  { id: "lastUpdated", label: "Last Updated Date", type: "date" },
   { id: "_action", label: "Action", type: "action" },
 ]
 
@@ -60,8 +59,8 @@ export function TrustServiceCriteriaContent() {
       title: item.name,
       description: item.description,
       mappedControlCount: item.mappedControlCount ?? 0,
-      createdDate: formatDate(item.createdAt),
-      lastUpdated: formatDate(item.updatedAt),
+      createdDate: item.createdAt,
+      lastUpdated: item.updatedAt,
     }))
 
     setCriteriaList(formatted)
@@ -251,7 +250,7 @@ export function TrustServiceCriteriaContent() {
             placeholder="Search Trust Service Criteria"
             value={searchQuery}
             onChange={setSearchQuery}
-            aria-label="Search trust service criteria"
+            aria-label="Search Trust Service Criteria"
           />
           <Button variant="primary" onClick={openCreateDrawer}>
             Add New Criteria

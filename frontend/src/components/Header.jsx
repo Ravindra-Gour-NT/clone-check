@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 import { useDispatch } from "react-redux"
 import { logout } from "../store/slice/userSlice.js"
 import { showSuccessMessage } from "../service/messageService.js"
+import { clearAll as clearApiCache } from "../service/apiCache.js"
 import "../assets/css/custom-css/header.css"
 
 const NAV_TABS = [
@@ -31,6 +32,7 @@ function Header() {
   }
 
   const handleLogout = () => {
+    clearApiCache()
     dispatch(logout())
     localStorage.clear()
     showSuccessMessage("Successfully Logged Out.")
