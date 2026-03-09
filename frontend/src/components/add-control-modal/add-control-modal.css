@@ -226,6 +226,25 @@
   font-weight: 500;
 }
 
+.add-control-field--status .add-control-field-label {
+  display: block;
+  font-size: var(--font-size-2xl, 0.875rem);
+  font-weight: 500;
+  color: var(--color-text-primary, #374151);
+  margin-bottom: var(--space-8, 0.5rem);
+}
+
+.add-control-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8, 0.5rem);
+}
+
+.add-control-status-label {
+  font-size: var(--font-size-2xl, 0.875rem);
+  color: var(--color-text-secondary, #6b7280);
+}
+
 .add-control-textarea {
   min-height: 8rem;
   resize: vertical;
