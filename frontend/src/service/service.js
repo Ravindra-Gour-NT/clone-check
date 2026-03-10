@@ -6,10 +6,10 @@ const STORAGE_ACCESS = "accessToken"
 /**
  * Default axios instance for backend API requests.
  * Automatically attaches JWT from localStorage to requests.
+ * Content-Type is inferred per request so multipart uploads work correctly.
  */
 export const api = axios.create({
   baseURL: API_BASE_URL,
-  headers: { "Content-Type": "application/json" },
 })
 
 api.interceptors.request.use((config) => {

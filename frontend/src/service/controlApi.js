@@ -107,15 +107,35 @@ export const clearEvidenceAttachment = async (controlId, evidenceId) => {
 }
 
 /**
- * Get URL to view the evidence file (fetches as blob and returns object URL so auth is sent).
+ * Get URL to view an evidence file (fetches as blob and returns object URL so auth is sent).
  * Caller should revoke the object URL when done (URL.revokeObjectURL).
  * @param {number} controlId
  * @param {number} evidenceId
+ * @param {number} [fileId] - If provided, fetches this specific file; otherwise the latest file for the evidence point
  * @returns {Promise<string>} Object URL for the blob
  */
-export const getEvidenceFileBlobUrl = async (controlId, evidenceId) => {
-  const res = await api.get(`/api/controls/${controlId}/evidence/${evidenceId}/file`, {
-    responseType: "blob",
-  })
-  return URL.createObjectURL(res.data)
+export const getEvidenceFileBlobUrl = async (controlId, evidenceId, fileId) => {
+  const url = fileId != null
+    ? `/api/controls/${controlId}/evidence/${evidenceId}/files/${fileId}`
+    : `/api/controls/${controlId}/evidence/${evidenceId}/file`
+  const res = await api.get(url, { responseType: "blob" })
+  const contentType =
+    (res.headers && (res.headers["content-type"] || res.headers["Content-Type"])) ||
+    (res.data && res.data.type) ||
+    "application/pdf"
+  const type = contentType.split(";")[0].trim() || "application/pdf"
+  const blob = new Blob([res.data], { type })
+  return URL.createObjectURL(blob)
+}
+
+/**
+ * Delete a single evidence file by id.
+ * @param {number} controlId
+ * @param {number} evidenceId
+ * @param {number} fileId
+ */
+export const deleteEvidenceFile = async (controlId, evidenceId, fileId) => {
+  await api.delete(`/api/controls/${controlId}/evidence/${evidenceId}/files/${fileId}`)
+  invalidatePrefix(CACHE_KEY_CONTROLS)
+  invalidatePrefix(CACHE_KEY_CONTROL)
 }

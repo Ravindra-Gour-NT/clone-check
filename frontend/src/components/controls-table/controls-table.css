@@ -251,7 +251,7 @@
 .controls-table-actions-row {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-8);
   flex-wrap: nowrap;
 }
 

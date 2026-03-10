@@ -128,7 +128,7 @@
 
 .manage-evidence-table th,
 .manage-evidence-table td {
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-12) var(--space-8);
   text-align: left;
   border-bottom: 1px solid var(--color-border-light);
 }
@@ -140,11 +140,21 @@
 }
 
 .manage-evidence-cell-point {
-  max-width: 16rem;
+  width: 30%;
+  padding-right: var(--space-8);
+}
+
+.manage-evidence-cell-status {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: var(--space-8);
+  padding-right: 0;
 }
 
 .manage-evidence-cell-file {
   white-space: nowrap;
+  min-width: 0;
+  padding-left: var(--space-8);
 }
 
 .manage-evidence-file-name {
@@ -162,6 +172,51 @@
 .manage-evidence-no-file {
   color: var(--color-text-secondary);
   font-style: italic;
+}
+
+.manage-evidence-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.manage-evidence-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-border-light, #e5e7eb);
+}
+
+.manage-evidence-file-row:last-of-type {
+  border-bottom: none;
+}
+
+.manage-evidence-file-name-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manage-evidence-file-date {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.manage-evidence-file-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.manage-evidence-attach-row {
+  padding: var(--space-8) 0;
+  margin: -4px 0;
 }
 
 .manage-evidence-status-badge {
