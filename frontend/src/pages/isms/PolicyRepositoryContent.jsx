@@ -7,7 +7,6 @@ import { CreatePolicyDrawer } from "../../components/create-policy-drawer/Create
 import { EditPolicyDrawer } from "../../components/edit-policy-drawer/EditPolicyDrawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
-import { Toggle } from "../../components/toggle/Toggle.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import iconDocument from "../../assets/icons/document.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
@@ -97,16 +96,7 @@ export function PolicyRepositoryContent() {
       }
   }
 
-    const isPolicyActive = (policy) => policy.status === "ACTIVE"
-    const setPolicyStatus = async (id, active) => {
-        try {
-            await togglePolicyStatus(id, active ? "ACTIVE" : "INACTIVE")
-            await loadPolicies()
-        } catch (err) {
-            setToastMessage("Operation failed")
-            setToastVisible(true)
-        }
-    }
+  const isPolicyActive = (policy) => policy.status === "ACTIVE"
 
   const isDeleteDisabled = (policy) =>
     isPolicyActive(policy) && (policy.mappedControlCount ?? 0) > 0
@@ -134,7 +124,6 @@ export function PolicyRepositoryContent() {
             parts[2] = parseInt(parts[2]) + 1
             return `v${parts.join(".")}`
         }
-
         return "v1.0"
     }
 
@@ -256,12 +245,6 @@ export function PolicyRepositoryContent() {
                 >
                   {isPolicyActive(policy) ? "Active" : "Inactive"}
                 </span>
-                <Toggle
-                  checked={isPolicyActive(policy)}
-                  onChange={(active) => setPolicyStatus(policy.id, active)}
-                  variant="primary"
-                  aria-label={isPolicyActive(policy) ? "Set policy INACTIVE" : "Set policy ACTIVE"}
-                />
               </div>
               <div className="policy-card-actions">
                 <Button

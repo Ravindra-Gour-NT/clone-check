@@ -100,7 +100,9 @@ public class TrustServicesCriteriaService {
         entity.setDescription(request.getDescription());
         entity.setPolicy(policy);
         entity.setUpdatedBy(user);
-
+        if (request.getStatus() != null) {
+            entity.setStatus(StatusEnum.valueOf(request.getStatus()));
+        }
         repository.save(entity);
 
         auditService.log(

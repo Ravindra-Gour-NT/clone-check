@@ -22,6 +22,8 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.nucleusteq.isms.service.AuditService;
+import com.nucleusteq.isms.utils.AuditConstants;
 
 import org.springframework.core.io.Resource;
 
@@ -64,6 +66,9 @@ public class ControlService {
 
     @Autowired
     private FileStorageService fileStorageService;
+
+    @Autowired
+    private AuditService auditService;
 
     // GET ALL CONTROLS (single query with associations; no evidence for list)
     @Transactional(readOnly = true)
@@ -167,7 +172,6 @@ public class ControlService {
         control.setUpdatedBy(user);
 
         control.setControlCode(request.getControlCode());
-        control.setControlObjective(request.getControlObjective());
         control.setControlStatement(request.getControlStatement());
         control.setControlDefinition(request.getControlDefinition());
         control.setControlPurpose(request.getControlPurpose());
@@ -215,6 +219,10 @@ public class ControlService {
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
 
+        String oldName = control.getControlStatement();
+        String oldDescription = control.getControlDefinition();
+        String oldStatus = String.valueOf(control.getIsActive());
+
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
@@ -249,9 +257,6 @@ public class ControlService {
             control.setControlFamilies(family);
 
         }
-
-        if (request.getControlObjective() != null)
-            control.setControlObjective(request.getControlObjective());
 
         if (request.getControlStatement() != null)
             control.setControlStatement(request.getControlStatement());
@@ -295,6 +300,24 @@ public class ControlService {
         }
 
         control = controlRepository.save(control);
+        Long userId = user.getUserId();
+
+        auditService.log(
+                AuditConstants.ENTITY_CONTROL,
+                control.getControlId(),
+                AuditConstants.ACTION_UPDATE,
+                request.getReasonForChange(),
+                userId,
+
+                oldName,
+                control.getControlStatement(),
+
+                oldDescription,
+                control.getControlDefinition(),
+
+                oldStatus,
+                String.valueOf(control.getIsActive())
+        );
         return convertToDTO(control);
     }
     // Control Filters
@@ -368,11 +391,37 @@ public class ControlService {
     public void deleteControl(Long id, String reason) {
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
+
+        String oldName = control.getControlStatement();
+        String oldDescription = control.getControlDefinition();
+        String oldStatus = String.valueOf(control.getIsActive());
+
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
         if (reason != null && !reason.trim().isEmpty()) {
             control.setStatusReason(reason.trim());
             controlRepository.saveAndFlush(control);
             log.info("Deleting control id={} code={}; reason: {}", id, control.getControlCode(), reason.trim());
         }
+        auditService.log(
+                AuditConstants.ENTITY_CONTROL,
+                control.getControlId(),
+                AuditConstants.ACTION_DELETE,
+                reason,
+                user.getUserId(),
+
+                oldName,
+                null,
+
+                oldDescription,
+                null,
+
+                oldStatus,
+                null
+        );
         controlRepository.delete(control);
     }
 
@@ -384,6 +433,8 @@ public class ControlService {
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Control not found"));
 
+        String oldStatus = control.getStatus().name();
+
         if (request.getReason() == null || request.getReason().trim().isEmpty()) {
             throw new RuntimeException("Reason is required for status change");
         }
@@ -391,7 +442,31 @@ public class ControlService {
         control.setStatus(request.getStatus());
         control.setStatusReason(request.getReason());
 
-        return convertToDTO(controlRepository.save(control));
+        control = controlRepository.save(control);
+
+        String email = SecurityUtils.getCurrentUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        auditService.log(
+                AuditConstants.ENTITY_CONTROL,
+                control.getControlId(),
+                AuditConstants.ACTION_STATUS_CHANGE,
+                request.getReason(),
+                user.getUserId(),
+
+                null,
+                null,
+
+                null,
+                null,
+
+                oldStatus,
+                control.getStatus().name()
+        );
+
+        return convertToDTO(control);
     }
 
 
@@ -515,7 +590,6 @@ public class ControlService {
         dto.setId(control.getControlId());
         dto.setControlCode(control.getControlCode());
         dto.setControlStatement(control.getControlStatement());
-        dto.setControlObjective(control.getControlObjective());
         dto.setControlDefinition(control.getControlDefinition());
         dto.setControlPurpose(control.getControlPurpose());
         dto.setKeyComponents(control.getKeyComponents());

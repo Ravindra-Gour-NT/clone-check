@@ -14,7 +14,6 @@ import {
   createControlFamily,
   updateControlFamily,
   deleteControlFamily,
-  toggleControlFamilyStatus
 } from "../../service/ControlFamilyApi.js"
 
 const COLUMNS = [
@@ -22,7 +21,19 @@ const COLUMNS = [
   { id: "title", label: "Family" },
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?family=${row.id}` },
-  { id: "_status", label: "Status", type: "status" },
+  {
+    id: "status",
+    label: "Status",
+    renderCell: (_, row) => (
+        <span
+            className={`controls-table-status-label controls-table-status-label--${
+                row.status ? "active" : "inactive"
+            }`}
+        >
+      {row.status ? "Active" : "Inactive"}
+    </span>
+    )
+  },
   { id: "createdDate", label: "Created Date", type: "date" },
   { id: "lastUpdated", label: "Last Updated Date", type: "date" },
   { id: "_action", label: "Action", type: "action" },
@@ -55,11 +66,6 @@ export function ControlFamiliesContent() {
       )
     : familiesList
 
-  const setRowStatus = async (id) => {
-    await toggleControlFamilyStatus(id)
-    await loadFamilies()
-  }
-
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
@@ -84,7 +90,8 @@ export function ControlFamiliesContent() {
       id: f.controlFamilyId,
       title: f.name,
       description: f.description,
-      status: f.status,
+      mappedControlCount: f.mappedControlCount ?? 0,
+      status: f.status === "ACTIVE",
       createdDate: f.createdAt,
       lastUpdated: f.updatedAt,
       policyId: f.policyId
@@ -110,7 +117,7 @@ export function ControlFamiliesContent() {
     setEditForm({
       title: row.title,
       description: row.description ?? "",
-      status: row.status === "ACTIVE",
+      status: row.status,
       reasonForEdit: "",
     })
     setEditFormErrors({})
@@ -146,17 +153,30 @@ export function ControlFamiliesContent() {
 
   const handleSaveEdit = async () => {
     if (!validateEditForm() || !editingFamily) return
-    await updateControlFamily(editingFamily.id, {
-      policyId: editingFamily.policyId,
-      name: editForm.title,
-      description: editForm.description,
-      reason: editForm.reasonForEdit
-    })
-
-    await loadFamilies()
-    closeEditDrawer()
-    setToastMessage("Control family updated successfully.")
-    setToastVisible(true)
+    try{
+      const newStatus = editForm.status
+      await updateControlFamily(editingFamily.id, {
+        policyId: editingFamily.policyId,
+        name: editForm.title.trim(),
+        description: editForm.description.trim(),
+        status: newStatus ? "ACTIVE" : "INACTIVE",
+        reason: editForm.reasonForEdit
+      })
+      setFamiliesList(prev =>
+          prev.map(f =>
+              f.id === editingFamily.id
+                  ? { ...f, title: editForm.title.trim(), description: editForm.description.trim(), status: newStatus }
+                  : f
+          )
+      )
+      closeEditDrawer()
+      setToastMessage("Control family updated successfully.")
+      setToastVisible(true)
+      }
+    catch {
+      setToastMessage("Operation failed")
+      setToastVisible(true)
+    }
   }
 
   const mappedCount = editingFamily?.mappedControlCount ?? 0
@@ -226,10 +246,6 @@ export function ControlFamiliesContent() {
         data={filteredFamilies}
         getRowId={(r) => r.id}
         totalLabel="Control Families"
-        statusByRow={Object.fromEntries(
-            familiesList.map(f => [f.id, f.status === "ACTIVE"])
-        )}
-        onStatusChange={(id, active) => setRowStatus(id, active)}
         renderActions={(row) => (
           <>
             <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
-import { getControlById } from "../../service/controlApi.js"
+import { getControlById,attachEvidenceFile } from "../../service/controlApi.js"
 import controlOverviewsData from "../../data/control_overviews.json"
 import familiesRef from "../../data/families_ref.json"
 import criteriaRef from "../../data/criteria_ref.json"
@@ -175,7 +175,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           familyId: data.controlFamilyId,
           tscId: data.trustServicesCriteriaId,
           policyId: data.policyId,
-          status: data.isActive !== false,
+          isActive: data.isActive !== false,
           ...data,
         })
         setLocalActive(data.isActive !== false)
@@ -199,7 +199,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     : true
 
   useEffect(() => {
-    if (control && !hasSharedStatus) setLocalActive(control.status !== false)
+    if (control && !hasSharedStatus) setLocalActive(control.isActive !== false)
   }, [control?.id, hasSharedStatus])
 
   useEffect(() => {
@@ -568,9 +568,22 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
           multiple
           aria-label="Attach evidence files"
-          onChange={(e) => {
+          onChange={async (e) => {
             const files = e.target.files
-            if (files?.length) {
+            if (!files?.length) return
+            try {
+              const evidencePoints = control?.evidencePoints || []
+
+              if (!evidencePoints.length) {
+                alert("No evidence points available for this control.")
+                return
+              }
+
+              const evidenceId = evidencePoints[0].id
+              for (const file of files) {
+                await attachEvidenceFile(control.id, evidenceId, file)
+              }
+
               setAttachedEvidence((prev) => [
                 ...prev,
                 ...Array.from(files).map((file, i) => ({
@@ -578,6 +591,8 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                   name: file.name,
                 })),
               ])
+            } catch(e) {
+              console.error("Evidence upload failed", e)
             }
             e.target.value = ""
           }}

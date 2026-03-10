@@ -12,7 +12,6 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ControlUpdateRequest {
-    private String controlObjective;
     private String controlStatement;
     private String controlDefinition;
     private String controlPurpose;

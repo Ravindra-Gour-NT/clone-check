@@ -37,9 +37,6 @@ public class Control {
     @Column(name = "control_code", nullable = false, length = 50, unique = true)
     private String controlCode; // e.g., "CC1.1.1"
 
-    @Column(name = "control_objective", columnDefinition = "TEXT")
-    private String controlObjective;
-
     @Column(name = "control_statement", columnDefinition = "TEXT", nullable = false)
     private String controlStatement;
 

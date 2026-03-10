@@ -182,11 +182,11 @@
 }
 
 .policy-card-status-label--active {
-  color: var(--color-primary-110);
+  color: var(--color-success, #16a34a);
 }
 
 .policy-card-status-label--inactive {
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted, #6b7280);
 }
 
 .policy-card-actions {

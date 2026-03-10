@@ -85,7 +85,12 @@ export const deleteControl = async (id, payload) => {
 export const attachEvidenceFile = async (controlId, evidenceId, file) => {
   const formData = new FormData()
   formData.append("file", file)
-  await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData)
+  await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData,
+      {
+        headers:{
+          "Content-Type": "multipart/form-data"
+        }
+      })
   invalidatePrefix(CACHE_KEY_CONTROLS)
   invalidatePrefix(CACHE_KEY_CONTROL)
 }
