@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
+import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
-import { getControlById } from "../../service/controlApi.js"
+import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
+import iconEye from "../../assets/icons/eye.svg"
 import controlOverviewsData from "../../data/control_overviews.json"
 import familiesRef from "../../data/families_ref.json"
 import criteriaRef from "../../data/criteria_ref.json"
@@ -123,7 +125,13 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   )
   const [evidencesDrawerOpen, setEvidencesDrawerOpen] = useState(false)
   const [actionableChecked, setActionableChecked] = useState({})
-  const [attachedEvidence, setAttachedEvidence] = useState([])
+  const [pendingEvidenceId, setPendingEvidenceId] = useState(null)
+  const [uploadingEvidenceId, setUploadingEvidenceId] = useState(null)
+  const [removingFileId, setRemovingFileId] = useState(null)
+  const [downloadingFileId, setDownloadingFileId] = useState(null)
+  const [viewerOpen, setViewerOpen] = useState(false)
+  const [viewerUrl, setViewerUrl] = useState(null)
+  const [viewerEvidence, setViewerEvidence] = useState(null)
   const [showBackToTop, setShowBackToTop] = useState(false)
   const [localActive, setLocalActive] = useState(true)
   const evidenceFileInputRef = useRef(null)
@@ -227,6 +235,15 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const handleClose = () => navigate("/isms/controls")
   const handleBackToTop = () => window.scrollTo({ top: 0, behavior: "smooth" })
 
+  const closeViewer = () => {
+    if (viewerUrl) {
+      URL.revokeObjectURL(viewerUrl)
+    }
+    setViewerUrl(null)
+    setViewerEvidence(null)
+    setViewerOpen(false)
+  }
+
   const renderParagraphs = (text) => {
     if (!text || typeof text !== "string") return null
     return text.split(/\n\n+/).map((para, i) => (
@@ -302,6 +319,84 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
         </ul>
       </>
     )
+  }
+
+  const reloadControl = async (id) => {
+    const data = await getControlById(id)
+    setControl({
+      id: data.id,
+      controlCode: data.controlCode,
+      title: data.controlStatement,
+      familyId: data.controlFamilyId,
+      tscId: data.trustServicesCriteriaId,
+      policyId: data.policyId,
+      status: data.isActive !== false,
+      ...data,
+    })
+    setLocalActive(data.isActive !== false)
+  }
+
+  const handleEvidenceFileSelected = async (file) => {
+    if (!file || !control?.id || !pendingEvidenceId) return
+    try {
+      const evidenceId = pendingEvidenceId
+      setUploadingEvidenceId(evidenceId)
+      console.log("[ControlDetailView] uploading evidence file", {
+        controlId: control.id,
+        evidenceId,
+        name: file.name,
+        type: file.type,
+        size: file.size,
+      })
+      await attachEvidenceFile(control.id, evidenceId, file)
+      await reloadControl(control.id)
+    } catch (err) {
+      console.error("[ControlDetailView] failed to attach evidence file", err)
+    } finally {
+      setUploadingEvidenceId(null)
+      setPendingEvidenceId(null)
+    }
+  }
+
+  const handleDeleteEvidenceFile = async (evidenceId, fileId) => {
+    if (!control?.id) return
+    try {
+      setRemovingFileId(fileId)
+      await deleteEvidenceFile(control.id, evidenceId, fileId)
+      await reloadControl(control.id)
+    } catch (err) {
+      console.error("Failed to delete evidence file", err)
+    } finally {
+      setRemovingFileId(null)
+    }
+  }
+
+  const handleViewEvidenceFile = async (evidenceId, fileId) => {
+    if (!control?.id) return
+    try {
+      setDownloadingFileId(fileId ?? evidenceId)
+      const url = await getEvidenceFileBlobUrl(control.id, evidenceId, fileId)
+      if (viewerUrl) {
+        URL.revokeObjectURL(viewerUrl)
+      }
+      const ev = (control.evidencePoints || []).find((e) => e.id === evidenceId) || null
+      setViewerEvidence(ev)
+      setViewerUrl(url)
+      setViewerOpen(true)
+    } catch (err) {
+      console.error("Failed to open evidence file", err)
+    } finally {
+      setDownloadingFileId(null)
+    }
+  }
+
+  const getFileDisplayName = (att) => {
+    if (att?.fileName && String(att.fileName).trim()) return att.fileName.trim()
+    if (!att?.storageKey || typeof att.storageKey !== "string") return "File"
+    const parts = String(att.storageKey).replace(/\\/g, "/").split("/")
+    const full = parts[parts.length - 1] || ""
+    const idx = full.indexOf("_")
+    return idx > 0 ? full.slice(idx + 1) : full || "File"
   }
 
   if (loading) {
@@ -565,49 +660,104 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           ref={evidenceFileInputRef}
           type="file"
           className="control-detail-view__file-input"
-          accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
-          multiple
-          aria-label="Attach evidence files"
+          accept=".pdf,.docx,.png,.jpg,.jpeg"
+          aria-label="Attach evidence file"
           onChange={(e) => {
-            const files = e.target.files
-            if (files?.length) {
-              setAttachedEvidence((prev) => [
-                ...prev,
-                ...Array.from(files).map((file, i) => ({
-                  id: `${Date.now()}-${i}-${file.name}`,
-                  name: file.name,
-                })),
-              ])
+            const file = e.target.files && e.target.files[0]
+            if (file) {
+              handleEvidenceFileSelected(file)
             }
             e.target.value = ""
           }}
         />
-        {attachedEvidence.length > 0 ? (
+        {control?.evidencePoints && control.evidencePoints.length > 0 ? (
           <ul className="control-detail-view__attached-list">
-            {attachedEvidence.map((item) => (
-              <li key={item.id} className="control-detail-view__attached-item">
-                <span className="control-detail-view__attached-name">{item.name}</span>
-                <button
-                  type="button"
-                  className="control-detail-view__attached-remove"
-                  onClick={() => setAttachedEvidence((prev) => prev.filter((f) => f.id !== item.id))}
-                  aria-label={`Remove ${item.name}`}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
+            {control.evidencePoints.map((ev) => {
+              const attachments = Array.isArray(ev.attachments) ? ev.attachments : []
+              const isUploading = uploadingEvidenceId === ev.id
+              return (
+                <li key={ev.id} className="control-detail-view__attached-item">
+                  <div className="control-detail-view__attached-info">
+                    <span className="control-detail-view__attached-name">
+                      {ev.description || "Evidence"}
+                    </span>
+                    <span className="control-detail-view__attached-meta">
+                      {ev.type || "PRIMARY"}
+                      {attachments.length > 0 ? ` • ${attachments.length} file(s)` : " • No file"}
+                    </span>
+                  </div>
+                  <div className="control-detail-view__attached-nested">
+                    {attachments.map((att) => {
+                      const isDownloading = downloadingFileId === att.id
+                      const isRemoving = removingFileId === att.id
+                      const isBusy = isDownloading || isRemoving
+                      return (
+                        <div key={att.id} className="control-detail-view__attached-file-row">
+                          <span className="control-detail-view__attached-file-name">{getFileDisplayName(att)}</span>
+                          <DateDisplay value={att.createdAt} emptyLabel="—" className="control-detail-view__attached-file-date" />
+                          <div className="control-detail-view__attached-file-actions">
+                            <Button
+                              variant="icon"
+                              icon={iconEye}
+                              aria-label={isDownloading ? "Opening…" : "View"}
+                              title="View"
+                              className="control-detail-view__attached-action-btn"
+                              onClick={() => handleViewEvidenceFile(ev.id, att.id)}
+                              disabled={isBusy}
+                            />
+                            <button
+                              type="button"
+                              className="control-detail-view__attached-remove"
+                              onClick={() => handleDeleteEvidenceFile(ev.id, att.id)}
+                              disabled={isBusy}
+                            >
+                              {isRemoving ? "Removing…" : "Remove"}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                    <div className="control-detail-view__attached-attach-row">
+                      <button
+                        type="button"
+                        className="control-detail-view__attach-evidence"
+                        onClick={() => {
+                          setPendingEvidenceId(ev.id)
+                          evidenceFileInputRef.current?.click()
+                        }}
+                        disabled={isUploading}
+                      >
+                        {isUploading ? "Uploading…" : "Attach file"}
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         ) : (
-          <p className="control-detail-view__attached-empty">No evidence files attached yet.</p>
+          <p className="control-detail-view__attached-empty">No evidence points defined for this control.</p>
         )}
-        <button
-          type="button"
-          className="control-detail-view__attach-evidence"
-          onClick={() => evidenceFileInputRef.current?.click()}
-        >
-          Attach evidence
-        </button>
+      </Drawer>
+
+      <Drawer
+        open={viewerOpen}
+        onClose={closeViewer}
+        title={viewerEvidence?.description || "Evidence file"}
+      >
+        {viewerUrl ? (
+          <div className="control-detail-view__file-viewer">
+            <embed
+              key={viewerUrl}
+              src={viewerUrl}
+              type="application/pdf"
+              title="Evidence PDF"
+              className="control-detail-view__file-viewer-frame"
+            />
+          </div>
+        ) : (
+          <p>No file to display.</p>
+        )}
       </Drawer>
 
       {showBackToTop && (
