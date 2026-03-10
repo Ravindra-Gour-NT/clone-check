@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 public class ControlDTO {
     private Long id;
     private String controlCode;
-    private String controlObjective;
     private String controlStatement;
     private String controlDefinition;
     private String controlPurpose;

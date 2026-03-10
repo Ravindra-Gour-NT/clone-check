@@ -163,8 +163,8 @@ export function AddControlModal({
     const err = {}
     if (!isEdit) {
       const code = (form.controlCode || "").trim()
-      if (!code) err.controlCode = "Control ID is required"
-      else if (code.length > 50) err.controlCode = "Control ID must be 50 characters or less"
+      if (!code) err.controlCode = "Control Code is required"
+      else if (code.length > 50) err.controlCode = "Control Code must be 50 characters or less"
     }
 
     const title = (form.controlStatement || "").trim()
@@ -257,14 +257,14 @@ export function AddControlModal({
         controlPurpose: (form.controlPurpose || "").trim() || undefined,
         keyComponents: (form.keyComponents || "").trim() || undefined,
         implementation: (form.implementation || "").trim() || undefined,
-        evidenceExamples: evidenceExamplesBlob,
-        evidencePoints,
         faq: (form.faq || "").trim() || undefined,
         relationshipToOtherControls: (form.relationshipToOtherControls || "").trim() || undefined,
         checklist: (form.checklist || "").trim() || undefined,
         pitfalls: (form.pitfalls || "").trim() || undefined,
         isActive: form.isActive,
         reasonForChange: (form.reasonForEdit || "").trim(),
+        evidenceExamples: evidenceExamplesBlob,
+        evidencePoints
       }
       onSubmit(payload)
     } else {
@@ -288,7 +288,6 @@ export function AddControlModal({
       }
       onSubmit(payload)
     }
-    onClose()
   }
 
   if (!open) return null
@@ -314,7 +313,7 @@ export function AddControlModal({
       <Button variant="ghost" onClick={onClose}>
         Cancel
       </Button>
-      <Button variant="primary" onClick={handleSubmit} disabled={!canSubmit || loadingEdit}>
+      <Button variant="primary" onClick={handleSubmit} disabled={loadingEdit}>
         {isEdit ? "Save Changes" : "Add Control"}
       </Button>
     </>
@@ -355,7 +354,7 @@ export function AddControlModal({
               <div className="add-control-general-fields">
                 <div className="add-control-field">
                   <label htmlFor="control-code">
-                    Control ID {!isEdit && <span className="required">*</span>}
+                    Control Code {!isEdit && <span className="required">*</span>}
                   </label>
                   <input
                     id="control-code"

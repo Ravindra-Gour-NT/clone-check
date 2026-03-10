@@ -85,25 +85,14 @@ export const deleteControl = async (id, payload) => {
 export const attachEvidenceFile = async (controlId, evidenceId, file) => {
   const formData = new FormData()
   formData.append("file", file)
-  console.log("[attachEvidenceFile] controlId", controlId, "evidenceId", evidenceId, "file", {
-    name: file?.name,
-    type: file?.type,
-    size: file?.size,
-  })
-  try {
-    const res = await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData)
-    console.log("[attachEvidenceFile] success", res.status, res.statusText)
-    invalidatePrefix(CACHE_KEY_CONTROLS)
-    invalidatePrefix(CACHE_KEY_CONTROL)
-  } catch (err) {
-    console.error("[attachEvidenceFile] error", {
-      message: err?.message,
-      status: err?.response?.status,
-      statusText: err?.response?.statusText,
-      data: err?.response?.data,
-    })
-    throw err
-  }
+  await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData,
+      {
+        headers:{
+          "Content-Type": "multipart/form-data"
+        }
+      })
+  invalidatePrefix(CACHE_KEY_CONTROLS)
+  invalidatePrefix(CACHE_KEY_CONTROL)
 }
 
 /**

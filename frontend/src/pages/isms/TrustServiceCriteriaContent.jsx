@@ -10,14 +10,26 @@ import { Toggle } from "../../components/toggle/Toggle.jsx"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import { getAllPolicies } from "../../service/policyApi.js"
-import {getAllCriteria, createCriteria,updateCriteria,deleteCriteria,toggleCriteriaStatus} from "../../service/trustCriteriaApi.js";
+import {getAllCriteria, createCriteria,updateCriteria,deleteCriteria} from "../../service/trustCriteriaApi.js";
 
 const COLUMNS = [
   { id: "id", label: "TS Criteria ID" },
   { id: "title", label: "Title" },
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?criteria=${row.id}` },
-  { id: "_status", label: "Status", type: "status" },
+  {
+    id: "status",
+    label: "Status",
+    renderCell: (_, row) => (
+        <span
+            className={`controls-table-status-label controls-table-status-label--${
+                row.status ? "active" : "inactive"
+            }`}
+        >
+      {row.status ? "Active" : "Inactive"}
+    </span>
+    )
+  },
   { id: "createdDate", label: "Created Date", type: "date" },
   { id: "lastUpdated", label: "Last Updated Date", type: "date" },
   { id: "_action", label: "Action", type: "action" },
@@ -28,7 +40,6 @@ const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 
 export function TrustServiceCriteriaContent() {
   const [criteriaList, setCriteriaList] = useState([])
-  const [statusByRow, setStatusByRow] = useState({})
   const [policyId, setPolicyId] = useState(1)
 
   useEffect(() => {
@@ -61,16 +72,12 @@ export function TrustServiceCriteriaContent() {
       mappedControlCount: item.mappedControlCount ?? 0,
       createdDate: item.createdAt,
       lastUpdated: item.updatedAt,
+      status: item.status === "ACTIVE",
+      policyId: item.policyId
     }))
 
     setCriteriaList(formatted)
-    const statusMap = {}
-    res.forEach(item => {
-      statusMap[item.id] = item.status === "ACTIVE"
-    })
-    setStatusByRow(statusMap)
   }
-
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingCriteria, setEditingCriteria] = useState(null)
@@ -92,16 +99,6 @@ export function TrustServiceCriteriaContent() {
           (row.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
       )
     : criteriaList
-
-  const setRowStatus = async (id) => {
-    try {
-      await toggleCriteriaStatus(id)
-      await loadCriteria()
-    } catch (err) {
-      setToastMessage("Operation failed")
-      setToastVisible(true)
-    }
-  }
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
@@ -128,7 +125,7 @@ export function TrustServiceCriteriaContent() {
     setEditForm({
       title: row.title,
       description: row.description ?? "",
-      status: statusByRow[row.id] !== false,
+      status: row.status,
       reasonForEdit: "",
     })
     setEditFormErrors({})
@@ -166,15 +163,22 @@ export function TrustServiceCriteriaContent() {
     if (!validateEditForm() || !editingCriteria) return
 
     try {
+      const newStatus = editForm.status
       await updateCriteria(editingCriteria.id, {
-        policyId: policyId,
+        policyId: editingCriteria.policyId,
         name: editForm.title.trim(),
         description: editForm.description.trim(),
+        status: newStatus ? "ACTIVE" : "INACTIVE",
         reason: editForm.reasonForEdit.trim()
       })
 
-      await loadCriteria()
-
+      setCriteriaList(prev =>
+          prev.map(c =>
+              c.id === editingCriteria.id
+                  ? { ...c, title: editForm.title.trim(), description: editForm.description.trim(), status: newStatus }
+                  : c
+          )
+      )
       closeEditDrawer()
 
       setToastMessage("Trust Service Criteria updated successfully.")
@@ -263,8 +267,6 @@ export function TrustServiceCriteriaContent() {
         data={filteredCriteria}
         getRowId={(r) => r.id}
         totalLabel="Trust Service Criteria"
-        statusByRow={statusByRow}
-        onStatusChange={(id) => setRowStatus(id)}
         renderActions={(row) => (
           <>
             <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />

@@ -28,9 +28,13 @@ function normalizeControlFromApi(d) {
     familyId: d.controlFamilyId,
     tscId: d.trustServicesCriteriaId,
     policyId: d.policyId ?? null,
+
+    workflowStatus: d.status || "NOT_STARTED",
+    isActive: d.isActive !== false,
+
     createdDate: d.createdAt,
-    lastUpdated: d.updatedAt,
-    status: d.isActive !== false,
+    updatedDate: d.updatedAt,
+
     evidencePointCount: d.evidencePointCount ?? 0,
     evidencePointsWithFileCount: d.evidencePointsWithFileCount ?? 0,
   }
@@ -73,7 +77,7 @@ export function ControlsContent() {
         if (Array.isArray(controlsRes)) {
           const list = controlsRes.map(normalizeControlFromApi)
           setControlsList(list)
-          setStatusByRow(Object.fromEntries(list.map((c) => [c.id, c.status !== false])))
+          setStatusByRow(Object.fromEntries(list.map((c) => [c.id, c.isActive])))
         }
         if (Array.isArray(familiesRes)) {
           setApiFamilies(familiesRes.map((f) => ({ id: f.controlFamilyId ?? f.id, title: f.name })))
@@ -142,7 +146,7 @@ export function ControlsContent() {
       const created = await createControl(payload)
       const normalized = normalizeControlFromApi(created)
       setControlsList((prev) => [...prev, normalized])
-      setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.status !== false }))
+      setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.isActive}))
       setToastMessage("Control added successfully.")
       setToastVisible(true)
       setAddModalOpen(false)
@@ -169,7 +173,7 @@ export function ControlsContent() {
         setStatusByRow((prev) => {
           const next = { ...prev }
           list.forEach((c) => {
-            next[c.id] = c.isActive !== false
+            next[c.id] = c.isActive
           })
           return next
         })
@@ -187,7 +191,7 @@ export function ControlsContent() {
       setControlsList((prev) =>
         prev.map((c) => (c.id === editingControl.id ? normalized : c))
       )
-      setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.status !== false }))
+      setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.isActive}))
       setToastMessage("Control updated successfully.")
       setEditingControl(null)
     } catch (err) {

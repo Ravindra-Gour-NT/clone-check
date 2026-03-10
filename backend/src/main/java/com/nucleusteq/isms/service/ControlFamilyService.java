@@ -70,6 +70,9 @@ public class ControlFamilyService {
 
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
+        if (request.getStatus() != null) {
+            entity.setStatus(ControlFamilies.Status.valueOf(request.getStatus()));
+        }
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)

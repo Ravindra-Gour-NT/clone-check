@@ -14,6 +14,8 @@ public class ControlFamilyRequest {
     @Size(min = 1, max = 255, message = "Name should be between 1 and 255 characters")
     private String name;
 
+    private String status;
+
     private String description;
 
     private String reason;

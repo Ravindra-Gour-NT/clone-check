@@ -183,7 +183,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           familyId: data.controlFamilyId,
           tscId: data.trustServicesCriteriaId,
           policyId: data.policyId,
-          status: data.isActive !== false,
+          isActive: data.isActive !== false,
           ...data,
         })
         setLocalActive(data.isActive !== false)
@@ -207,7 +207,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     : true
 
   useEffect(() => {
-    if (control && !hasSharedStatus) setLocalActive(control.status !== false)
+    if (control && !hasSharedStatus) setLocalActive(control.isActive !== false)
   }, [control?.id, hasSharedStatus])
 
   useEffect(() => {
@@ -660,12 +660,34 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           ref={evidenceFileInputRef}
           type="file"
           className="control-detail-view__file-input"
-          accept=".pdf,.docx,.png,.jpg,.jpeg"
-          aria-label="Attach evidence file"
-          onChange={(e) => {
-            const file = e.target.files && e.target.files[0]
-            if (file) {
-              handleEvidenceFileSelected(file)
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+          multiple
+          aria-label="Attach evidence files"
+          onChange={async (e) => {
+            const files = e.target.files
+            if (!files?.length) return
+            try {
+              const evidencePoints = control?.evidencePoints || []
+
+              if (!evidencePoints.length) {
+                alert("No evidence points available for this control.")
+                return
+              }
+
+              const evidenceId = evidencePoints[0].id
+              for (const file of files) {
+                await attachEvidenceFile(control.id, evidenceId, file)
+              }
+
+              setAttachedEvidence((prev) => [
+                ...prev,
+                ...Array.from(files).map((file, i) => ({
+                  id: `${Date.now()}-${i}-${file.name}`,
+                  name: file.name,
+                })),
+              ])
+            } catch(e) {
+              console.error("Evidence upload failed", e)
             }
             e.target.value = ""
           }}

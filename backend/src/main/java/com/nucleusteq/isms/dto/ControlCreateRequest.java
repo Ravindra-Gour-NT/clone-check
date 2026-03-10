@@ -11,7 +11,6 @@ import java.util.List;
 @AllArgsConstructor
 public class ControlCreateRequest {
     private String controlCode;
-    private String controlObjective;
     private String controlStatement;
     private String controlDefinition;
     private String controlPurpose;

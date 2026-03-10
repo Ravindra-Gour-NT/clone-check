@@ -52,7 +52,7 @@ export function ControlsTable({
       <table className="controls-table">
         <thead>
           <tr>
-            <th className="controls-table-th-id">Control ID</th>
+            <th className="controls-table-th-id">Control Code</th>
             <th className="controls-table-th-title">Title</th>
             <th className="controls-table-th-family">Control Family</th>
             <th className="controls-table-th-tsc">Trust Service Criteria</th>
@@ -108,14 +108,14 @@ export function ControlsTable({
                   <DateDisplay value={row.createdDate} />
                 </td>
                 <td className="controls-table-td-date">
-                  <DateDisplay value={row.lastUpdated} />
+                  <DateDisplay value={row.updatedDate} />
                 </td>
                 <td className="controls-table-td-evidence" title={`${row.evidencePointsWithFileCount ?? 0} of ${row.evidencePointCount ?? 0} evidence point(s) with file attached`}>
                   <EvidencePercentBar total={row.evidencePointCount ?? 0} withFile={row.evidencePointsWithFileCount ?? 0} />
                 </td>
                 <td className="controls-table-td-status">
-                  <span className={`controls-table-status-label controls-table-status-label--${row.status !== false ? "active" : "inactive"}`}>
-                    {row.status !== false ? "Active" : "Inactive"}
+                  <span className={`controls-table-status-label controls-table-status-label--${row.isActive ? "active":"inactive"}`}>
+                    {row.isActive ? "Active" : "Inactive"}
                   </span>
                 </td>
                 <td className="controls-table-td-actions">

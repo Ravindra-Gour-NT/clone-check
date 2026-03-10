@@ -6,6 +6,7 @@ import "../drawer/drawer.css"
 import "./control-form-drawer.css"
 
 const EMPTY_FORM = {
+  controlCode: "",
   title: "",
   description: "",
   familyId: "",
@@ -49,6 +50,7 @@ export function ControlFormDrawer({
     if (open) {
       if (isEdit && control) {
         const initial = {
+          controlCode: control.controlCode ?? "",
           title: control.title ?? "",
           description: control.description ?? "",
           familyId: control.familyId ?? "",
@@ -98,12 +100,15 @@ export function ControlFormDrawer({
 
   const handleSubmit = () => {
     const err = {}
+    if (!(form.controlCode || "").trim())
+      err.controlCode = "Required"
     if (!isTitleFilled) err.title = "Required"
     if (requiresReason && !isReasonFilled) err.reasonForChange = "Required when status or metadata is updated"
     setErrors(err)
     if (Object.keys(err).length > 0) return
 
     onSubmit({
+      controlCode: (form.controlCode || "").trim(),
       title: titleTrim,
       description: (form.description || "").trim(),
       familyId: form.familyId || "",
@@ -131,6 +136,22 @@ export function ControlFormDrawer({
         </>
       }
     >
+      <div className={`drawer-field ${form.controlCode ? "drawer-field--float" : ""}`}>
+        <label className="drawer-field-label" htmlFor="control-form-code">
+          Control Code <span className="modal-required">*</span>
+        </label>
+        <input
+            type="text"
+            id="control-form-code"
+            className={`drawer-input ${errors.controlCode ? "drawer-field--error" : ""}`}
+            value={form.controlCode}
+            onChange={(e) => handleChange("controlCode", e.target.value)}
+            placeholder=" "
+            aria-required="true"
+        />
+        {errors.controlCode && <span className="drawer-field-error">{errors.controlCode}</span>}
+      </div>
+
       <div className={`drawer-field ${form.title ? "drawer-field--float" : ""}`}>
         <label className="drawer-field-label" htmlFor="control-form-title">
           Title <span className="modal-required">*</span>

@@ -103,6 +103,10 @@ export function Table({
                         </td>
                       )
                     }
+                    if (col.renderCell) {
+                      return <td key={col.id}>{col.renderCell(row[col.id], row)}</td>
+                    }
+
                     return <td key={col.id}>{row[col.id]}</td>
                   })}
                 </tr>
