@@ -166,8 +166,7 @@
 
 .control-detail-view__attached-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-12);
   padding: var(--space-10) var(--space-12);
   border: 1px solid var(--color-border-light);
@@ -180,8 +179,50 @@
   margin-bottom: 0;
 }
 
-.control-detail-view__attached-name {
+.control-detail-view__attached-nested {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-left: var(--space-12);
+  border-left: 2px solid var(--color-border-light);
+}
+
+.control-detail-view__attached-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.control-detail-view__attached-file-name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-xl);
+}
+
+.control-detail-view__attached-file-date {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.control-detail-view__attached-file-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.control-detail-view__attached-attach-row {
+  padding-top: var(--space-4);
+  margin-top: var(--space-4);
+  border-top: 1px dashed var(--color-border-light);
+}
+
+.control-detail-view__attached-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -587,6 +628,22 @@
   right: var(--space-24);
   z-index: 100;
   box-shadow: var(--shadow-card);
+}
+
+/* ----- Evidence file viewer (PDF in drawer) ----- */
+.control-detail-view__file-viewer {
+  width: 100%;
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.control-detail-view__file-viewer-frame {
+  width: 100%;
+  min-height: 70vh;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
 }
 
 @media (max-width: 900px) {

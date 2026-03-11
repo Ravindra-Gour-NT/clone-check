@@ -1,5 +1,4 @@
 import React from "react"
-import { Button } from "../button/Button.jsx"
 import "./drawer.css"
 
 /**
@@ -27,9 +26,6 @@ export function Drawer({ open, onClose, title, variant = "default", panelClassNa
           <h2 id="drawer-title" className="drawer-title">
             {title}
           </h2>
-          <Button variant="close" onClick={onClose} aria-label="Close">
-            &times;
-          </Button>
         </div>
         {children != null && <div className="drawer-body">{children}</div>}
         {footer != null && <div className="drawer-footer">{footer}</div>}
