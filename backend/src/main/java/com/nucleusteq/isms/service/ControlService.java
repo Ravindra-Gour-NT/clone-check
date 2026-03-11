@@ -294,11 +294,6 @@ public class ControlService {
         if (request.getReasonForChange() != null && !request.getReasonForChange().trim().isEmpty())
             control.setStatusReason(request.getReasonForChange().trim());
 
-        if (request.getEvidencePoints() != null) {
-            controlEvidenceRepository.deleteByControlControlId(id);
-            saveEvidencePoints(control, request.getEvidencePoints());
-        }
-
         control = controlRepository.save(control);
         Long userId = user.getUserId();
 
@@ -703,22 +698,29 @@ public class ControlService {
     /** Attach a file to an evidence point. Evidence must belong to the given control. Stores in evidence_files and syncs control_evidence.attachment_file_key. */
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
-    public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file) throws IOException {
+    public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file,String comment) throws IOException {
+        if (comment == null || comment.trim().isEmpty()) {
+            throw new RuntimeException("Comment is mandatory while attaching evidence file");
+        }
+
         ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
+
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
             throw new ResourceNotFoundException("Evidence does not belong to this control");
+
         String path = fileStorageService.saveEvidenceFile(file, controlId, evidenceId);
         EvidenceFile evidenceFile = new EvidenceFile();
         evidenceFile.setControlEvidence(evidence);
         evidenceFile.setStorageKey(path);
         evidenceFile.setFileName(file.getOriginalFilename());
         evidenceFile.setContentType(file.getContentType());
+        evidenceFile.setComment(comment);
         evidenceFile.setCreatedAt(Instant.now());
         evidenceFileRepository.save(evidenceFile);
         evidence.setAttachmentFileKey(path);
         controlEvidenceRepository.save(evidence);
-        log.info("Attached file to evidence id={} for control id={}", evidenceId, controlId);
+        log.info("Attached file to evidence id={} for control id={} with comment={}", evidenceId, controlId,comment);
     }
 
     /** Clear the attachment from an evidence point. Removes rows from evidence_files and clears control_evidence.attachment_file_key. */
@@ -762,6 +764,14 @@ public class ControlService {
         dto.setDescription(e.getDescription());
         dto.setSortOrder(e.getSortOrder());
         dto.setAttachmentFileKey(e.getAttachmentFileKey());
+        Optional<EvidenceFile> fileOpt =
+                evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(e.getId());
+
+        if (fileOpt.isPresent()) {
+            dto.setComment(fileOpt.get().getComment());
+        } else {
+            dto.setComment("");
+        }
         return dto;
     }
 }

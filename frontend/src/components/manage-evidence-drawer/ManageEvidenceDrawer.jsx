@@ -67,7 +67,12 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     e.target.value = ""
     setActionLoading(`upload-${evidenceId}`)
     try {
-      await attachEvidenceFile(controlId, evidenceId, file)
+      const comment = prompt(`Enter comment for ${file.name}`)
+      if (!comment || !comment.trim()) {
+        alert("Comment is required")
+        return
+      }
+      await attachEvidenceFile(controlId, evidenceId, file,comment)
       const updated = await getControlById(controlId)
       setControl(updated)
       onEvidenceUpdated?.()
@@ -167,6 +172,7 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                   <tr>
                     <th>Requirement Point</th>
                     <th>Attached File(s)</th>
+                    <th>Comment</th>
                     <th>Upload Date</th>
                     <th>Status</th>
                     <th>Actions</th>
@@ -192,6 +198,9 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                           ) : (
                             <span className="manage-evidence-no-file">No file attached</span>
                           )}
+                        </td>
+                        <td className="manage-evidence-cell-comment">
+                          {e.comment || "—"}
                         </td>
                         <td className="manage-evidence-cell-date">
                           <DateDisplay value={null} emptyLabel="—" />

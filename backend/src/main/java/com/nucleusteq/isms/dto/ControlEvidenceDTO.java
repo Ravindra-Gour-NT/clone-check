@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 public class ControlEvidenceDTO {
     private Long id;
     private Long controlId;
+    private String comment;
     private String type;   // "PRIMARY" or "SUPPLEMENTARY"
     private String description;
     private Integer sortOrder;
