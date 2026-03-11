@@ -14,6 +14,7 @@ public class ControlFamilyResponse {
     private String name;
     private String description;
     private String status;
+    private Integer mappedControlCount;
     private Long createdBy;
     private LocalDateTime createdAt;
     private Long updatedBy;

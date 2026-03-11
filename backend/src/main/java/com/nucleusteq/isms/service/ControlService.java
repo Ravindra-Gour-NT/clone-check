@@ -323,7 +323,8 @@ public class ControlService {
     }
     // Control Filters
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheConfig.CACHE_CONTROLS, key = "#policyId + '-' + #familyId + '-' + #criteriaId + '-' + #status + '-' + #isActive")
+    @Cacheable(cacheNames = CacheConfig.CACHE_CONTROLS,
+            key = "#policyId + '-' + #familyId + '-' + #criteriaId + '-' + #status + '-' + #isActive")
     public List<ControlDTO> getControlsWithFilters(
             Long policyId,
             Long familyId,
@@ -332,58 +333,36 @@ public class ControlService {
             Boolean isActive
     ) {
 
-        List<Control> controls = controlRepository.findAllWithAssociations();
-
-        if (policyId != null) {
-
-            controls = controls.stream()
-                    .filter(c ->
-                            c.getPolicy() != null &&
-                                    c.getPolicy().getPolicyId().equals(policyId))
-                    .collect(Collectors.toList());
-        }
-
-        if (familyId != null) {
-
-            controls = controls.stream()
-                    .filter(c ->
-                            c.getControlFamilies() != null &&
-                                    c.getControlFamilies().getControlFamilyId().equals(familyId))
-                    .collect(Collectors.toList());
-        }
-
-        if (criteriaId != null) {
-
-            controls = controls.stream()
-                    .filter(c ->
-                            c.getTrustServicesCriteria() != null &&
-                                    c.getTrustServicesCriteria().getTrustServicesCriteriaId().equals(criteriaId))
-                    .collect(Collectors.toList());
-        }
+        ControlStatus enumStatus = null;
 
         if (status != null) {
-
-            ControlStatus enumStatus =
-                    ControlStatus.valueOf(status.toUpperCase());
-
-            controls = controls.stream()
-                    .filter(c -> c.getStatus() == enumStatus)
-                    .collect(Collectors.toList());
+            enumStatus = ControlStatus.valueOf(status.toUpperCase());
         }
 
-        if (isActive != null) {
+        List<Control> controls =
+                controlRepository.findControlsWithFilters(
+                        policyId,
+                        familyId,
+                        criteriaId,
+                        enumStatus,
+                        isActive
+                );
 
-            controls = controls.stream()
-                    .filter(c ->
-                            c.getIsActive() != null &&
-                                    c.getIsActive().equals(isActive))
-                    .collect(Collectors.toList());
-        }
+        EvidenceCountMaps maps =
+                getEvidenceCountAndAttachmentMaps(
+                        controls.stream()
+                                .map(Control::getControlId)
+                                .toList()
+                );
 
-        EvidenceCountMaps maps = getEvidenceCountAndAttachmentMaps(controls.stream().map(Control::getControlId).collect(Collectors.toList()));
         return controls.stream()
-                .map(c -> convertToDTO(c, false, maps.total.getOrDefault(c.getControlId(), 0L), maps.withFile.getOrDefault(c.getControlId(), 0L)))
-                .collect(Collectors.toList());
+                .map(c -> convertToDTO(
+                        c,
+                        false,
+                        maps.total.getOrDefault(c.getControlId(), 0L),
+                        maps.withFile.getOrDefault(c.getControlId(), 0L)
+                ))
+                .toList();
     }
 
     // DELETE

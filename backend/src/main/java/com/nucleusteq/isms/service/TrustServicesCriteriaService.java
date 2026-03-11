@@ -9,6 +9,7 @@ import com.nucleusteq.isms.model.TrustServicesCriteria;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.PolicyRepository;
 import com.nucleusteq.isms.repository.TrustServicesCriteriaRepository;
+import com.nucleusteq.isms.repository.ControlRepository;
 import com.nucleusteq.isms.config.CacheConfig;
 import com.nucleusteq.isms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,8 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.nucleusteq.isms.utils.AuditConstants;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.nucleusteq.isms.service.AuditService;
 
 import java.util.List;
@@ -29,6 +32,7 @@ public class TrustServicesCriteriaService {
     private final UserRepository userRepository;
     private final TrustServicesCriteriaRepository repository;
     private final AuditService auditService;
+    private final ControlRepository controlRepository;
 
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public TrustServicesCriteriaResponse create(
@@ -125,14 +129,16 @@ public class TrustServicesCriteriaService {
         return mapToResponse(entity);
     }
 
+    @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public void delete(Long id, String reason, Long userId) {
+        if (controlRepository.existsByTrustServicesCriteria_TrustServicesCriteriaId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Cannot delete mapped TSC");
+        }
+
         TrustServicesCriteria entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
 
-        if (!entity.getControls().isEmpty()) {
-            throw new IllegalStateException("Cannot delete mapped TSC");
-        }
         // Capture oldd values
         String oldName = entity.getName();
         String oldDescription = entity.getDescription();
@@ -213,6 +219,11 @@ public class TrustServicesCriteriaService {
                 .updatedBy(entity.getUpdatedBy().getUserId())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
+                .mappedControlCount(
+                        controlRepository.countByTrustServicesCriteria_TrustServicesCriteriaId(
+                                entity.getTrustServicesCriteriaId()
+                        )
+                )
                 .build();
     }
 }

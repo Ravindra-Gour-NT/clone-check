@@ -2,7 +2,7 @@ import api from "./service.js"
 import { getCached, invalidatePrefix } from "./apiCache.js"
 
 const CACHE_KEY_CONTROLS = "controls"
-const CACHE_KEY_CONTROL = "control:"
+const CACHE_KEY_CONTROL = "control:item:"
 
 /**
  * Fetch all controls with optional filters (cached 2 min).
@@ -116,13 +116,13 @@ export const clearEvidenceAttachment = async (controlId, evidenceId) => {
  */
 export const getEvidenceFileBlobUrl = async (controlId, evidenceId, fileId) => {
   const url = fileId != null
-    ? `/api/controls/${controlId}/evidence/${evidenceId}/files/${fileId}`
-    : `/api/controls/${controlId}/evidence/${evidenceId}/file`
+      ? `/api/controls/${controlId}/evidence/${evidenceId}/files/${fileId}`
+      : `/api/controls/${controlId}/evidence/${evidenceId}/file`
   const res = await api.get(url, { responseType: "blob" })
   const contentType =
-    (res.headers && (res.headers["content-type"] || res.headers["Content-Type"])) ||
-    (res.data && res.data.type) ||
-    "application/pdf"
+      (res.headers && (res.headers["content-type"] || res.headers["Content-Type"])) ||
+      (res.data && res.data.type) ||
+      "application/pdf"
   const type = contentType.split(";")[0].trim() || "application/pdf"
   const blob = new Blob([res.data], { type })
   return URL.createObjectURL(blob)

@@ -9,9 +9,6 @@ import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/Ma
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
-import familiesRef from "../../data/families_ref.json"
-import criteriaRef from "../../data/criteria_ref.json"
-import policiesRef from "../../data/policies_ref.json"
 import { getControls, createControl, updateControl, deleteControl } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js"
@@ -98,19 +95,17 @@ export function ControlsContent() {
     return () => { cancelled = true }
   }, [])
 
-  const familiesForModal = apiFamilies.length > 0 ? apiFamilies : familiesRef.map((f) => ({ id: f.id, title: f.title }))
-  const criteriaForModal = apiCriteria.length > 0 ? apiCriteria : criteriaRef.map((c) => ({ id: c.id, title: c.title }))
-  const policiesForModal = apiPolicies.length > 0 ? apiPolicies : policiesRef.map((p) => ({ id: p.id, name: p.name }))
+  const familiesForModal = apiFamilies
+  const criteriaForModal = apiCriteria
+  const policiesForModal = apiPolicies
 
   const familyLookup = useMemo(() => {
     const fromApi = Object.fromEntries(apiFamilies.map((f) => [f.id, f.title]))
-    if (Object.keys(fromApi).length) return fromApi
-    return Object.fromEntries(familiesRef.map((f) => [f.id, f.title]))
+    return fromApi
   }, [apiFamilies])
   const tscLookup = useMemo(() => {
     const fromApi = Object.fromEntries(apiCriteria.map((c) => [c.id, c.title]))
-    if (Object.keys(fromApi).length) return fromApi
-    return Object.fromEntries(criteriaRef.map((c) => [c.id, c.title]))
+    return fromApi
   }, [apiCriteria])
 
   const filteredControls = useMemo(() => {

@@ -24,6 +24,9 @@ public class Policy {
     @Column(length = 50)
     private String version;
 
+    @Transient
+    private Integer mappedControlCount;
+
     @Column(columnDefinition = "TEXT")
     private String description;
 

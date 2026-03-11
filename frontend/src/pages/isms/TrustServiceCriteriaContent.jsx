@@ -238,7 +238,13 @@ export function TrustServiceCriteriaContent() {
       setToastVisible(true)
 
     } catch (err) {
-      setToastMessage("Operation failed")
+      const msg =
+          err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          err?.response?.data?.reason ||
+          "Operation failed"
+
+      setToastMessage(msg)
       setToastVisible(true)
     }
   }

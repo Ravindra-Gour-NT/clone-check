@@ -14,6 +14,8 @@ import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import org.springframework.transaction.annotation.Transactional;
 import com.nucleusteq.isms.service.AuditService;
 import com.nucleusteq.isms.utils.AuditConstants;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -146,10 +148,10 @@ public class ControlFamilyService {
     public void delete(Long id, String reason) {
 
         ControlFamilies entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Control family not found"));
 
         if (!entity.getControls().isEmpty()) {
-            throw new ResourceNotFoundException("Cannot delete family with assigned controls");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Cannot delete family with assigned controls");
         }
 
         String oldName = entity.getName();
@@ -180,9 +182,9 @@ public class ControlFamilyService {
                 null
         );
     }
-
+    @Transactional(readOnly = true)
     public List<ControlFamilyResponse> listAll() {
-        List<ControlFamilies> entities = repository.findAll();
+        List<ControlFamilies> entities = repository.findAllWithAssociations();
         return entities.stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
@@ -199,6 +201,9 @@ public class ControlFamilyService {
                 .createdAt(entity.getCreatedAt())
                 .updatedBy(entity.getUpdatedBy().getUserId())
                 .updatedAt(entity.getUpdatedAt())
+                .mappedControlCount(
+                        (int) repository.countControlsByFamilyId(entity.getControlFamilyId())
+                )
                 .build();
     }
 }

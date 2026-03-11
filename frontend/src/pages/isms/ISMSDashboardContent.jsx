@@ -4,7 +4,6 @@ import { getControls } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
 import { getAllPolicies } from "../../service/policyApi.js";
-import activityData from "../../data/dashboard_activity.json"
 import "./isms-dashboard.css"
 
 function BarChartIcon() {
@@ -58,47 +57,34 @@ export function ISMSDashboardContent() {
   const [familiesRef, setFamiliesRef] = useState([])
 
   useEffect(() => {
-    const loadControls = async () => {
+    let cancelled = false
+
+    const loadDashboardData = async () => {
       try {
-        const res = await getControls()
-        setControlsData(Array.isArray(res) ? res : [])
+        const [controls, criteria, policies, families] = await Promise.all([
+          getControls(),
+          getAllCriteria(),
+          getAllPolicies(),
+          getAllControlFamilies()
+        ])
+
+        if (cancelled) return
+
+        setControlsData(Array.isArray(controls) ? controls : controls?.data ?? [])
+        setCriteriaRef(criteria?.data ?? criteria ?? [])
+        setPoliciesRef(policies?.data ?? policies ?? [])
+        setFamiliesRef(families?.data ?? families ?? [])
+
       } catch (e) {
-        console.error("Controls API error:", e)
-        setControlsData([])
-      }
-    }
-    const loadCriteria = async () => {
-      try {
-        const res = await getAllCriteria()
-        setCriteriaRef(res?.data ?? res ?? [])
-      } catch (e) {
-        console.error("Criteria API error:", e)
-        setCriteriaRef([])
-      }
-    }
-    const loadPolicies = async () => {
-      try {
-        const res = await getAllPolicies()
-        setPoliciesRef(res?.data ?? res ?? [])
-      } catch (e) {
-        console.error("Policies API error:", e)
-        setPoliciesRef([])
-      }
-    }
-    const loadFamilies = async () => {
-      try {
-        const res = await getAllControlFamilies()
-        setFamiliesRef(res?.data ?? res ?? [])
-      } catch (e) {
-        console.error("Control families API error:", e)
-        setFamiliesRef([])
+        console.error("Dashboard load error:", e)
       }
     }
 
-    loadControls()
-    loadCriteria()
-    loadPolicies()
-    loadFamilies()
+    loadDashboardData()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const tscLookupFromRef = useMemo(() => {
@@ -187,7 +173,7 @@ export function ISMSDashboardContent() {
     return list
   }, [controlsData, criteriaRef, tscLookupFromRef])
 
-  const activityList = useMemo(() => activityData || [], [])
+  const activityList = []
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()

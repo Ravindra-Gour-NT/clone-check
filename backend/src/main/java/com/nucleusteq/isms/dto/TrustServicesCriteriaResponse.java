@@ -22,6 +22,8 @@ public class TrustServicesCriteriaResponse {
 
     private StatusEnum status;
 
+    private Long mappedControlCount;
+
     private Long createdBy;
 
     private LocalDateTime createdAt;

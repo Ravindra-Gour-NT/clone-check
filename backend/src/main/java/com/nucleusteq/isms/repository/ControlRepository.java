@@ -82,4 +82,26 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
     @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.controlId = :id")
     Optional<Control> findByIdWithAssociations(@Param("id") Long id);
 
+    boolean existsByTrustServicesCriteria_TrustServicesCriteriaId(Long trustServicesCriteriaId);
+
+    long countByTrustServicesCriteria_TrustServicesCriteriaId(Long trustServicesCriteriaId);
+
+    @Query("""
+SELECT DISTINCT c FROM Control c
+LEFT JOIN FETCH c.policy
+LEFT JOIN FETCH c.controlFamilies
+LEFT JOIN FETCH c.trustServicesCriteria
+WHERE (:policyId IS NULL OR c.policy.policyId = :policyId)
+AND (:familyId IS NULL OR c.controlFamilies.controlFamilyId = :familyId)
+AND (:criteriaId IS NULL OR c.trustServicesCriteria.trustServicesCriteriaId = :criteriaId)
+AND (:status IS NULL OR c.status = :status)
+AND (:isActive IS NULL OR c.isActive = :isActive)
+""")
+    List<Control> findControlsWithFilters(
+            Long policyId,
+            Long familyId,
+            Long criteriaId,
+            Control.ControlStatus status,
+            Boolean isActive
+    );
 }
