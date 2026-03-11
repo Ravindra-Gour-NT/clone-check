@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react"
+import React, {useMemo, useState, useEffect } from "react"
 import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/policy-repository.css"
@@ -30,13 +30,17 @@ export function PolicyRepositoryContent() {
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
 
-  const filteredPolicies = searchQuery.trim()
-    ? policiesList.filter(
-        (p) =>
-          (p.name || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-          (p.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : policiesList
+    const filteredPolicies = useMemo(() => {
+        if (!searchQuery.trim()) return policiesList
+
+        const q = searchQuery.trim().toLowerCase()
+
+        return policiesList.filter(
+            (p) =>
+                (p.name || "").toLowerCase().includes(q) ||
+                (p.description || "").toLowerCase().includes(q)
+        )
+    }, [policiesList, searchQuery])
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
@@ -59,7 +63,7 @@ export function PolicyRepositoryContent() {
       try {
           const policies = await getAllPolicies()
           const formatted = policies.map((p) => ({
-              id: p.policyId,
+              id: p.policyId ?? p.id,
               name: p.name,
               description: p.description,
               version:p.version ?? "v1.0",

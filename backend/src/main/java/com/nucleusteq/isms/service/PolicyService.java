@@ -27,7 +27,16 @@ public class PolicyService {
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = CacheConfig.CACHE_POLICIES, key = "'all'")
     public List<Policy> getAll() {
-        return repo.findAllWithAssociations();
+        List<Policy> policies = repo.findAllWithAssociations();
+
+        policies.forEach(p -> {
+            if (p.getControls() != null)
+                p.setMappedControlCount(p.getControls().size());
+            else
+                p.setMappedControlCount(0);
+        });
+
+        return policies;
     }
 
     @Transactional(readOnly = true)
@@ -40,7 +49,7 @@ public class PolicyService {
     @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
     public Policy create(Policy policy) {
         if(repo.findByNameAndVersion(policy.getName(), policy.getVersion()).isPresent())
-            throw new ResourceNotFoundException("Policy already exists");
+            throw new RuntimeException("Policy already exists");
 
         String email = SecurityUtils.getCurrentUserEmail();
 
@@ -52,6 +61,7 @@ public class PolicyService {
         return repo.save(policy);
     }
 
+    @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
     public Policy update(Long id, Policy req) {
 
@@ -85,7 +95,7 @@ public class PolicyService {
     @CacheEvict(cacheNames = { CacheConfig.CACHE_POLICIES, CacheConfig.CACHE_POLICY }, allEntries = true)
     @Transactional
     public void delete(Long id) {
-        Policy policy = repo.findById(id)
+        Policy policy = repo.findByIdWithAssociations(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
         try {
             repo.delete(policy);

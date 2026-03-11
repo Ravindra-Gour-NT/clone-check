@@ -215,10 +215,14 @@ export function ControlFamiliesContent() {
   const handleConfirmDelete = async () => {
     if (!canConfirmDelete || !itemToDelete) return
     if (!validateDeleteForm()) return
-    await deleteControlFamily(itemToDelete.id, deleteForm.reasonForDeletion)
-    await loadFamilies()
-    closeDeleteDrawer()
-    setToastMessage("Control family deleted successfully.")
+    try {
+      await deleteControlFamily(itemToDelete.id, deleteForm.reasonForDeletion)
+      await loadFamilies()
+      closeDeleteDrawer()
+      setToastMessage("Control family deleted successfully.")
+    } catch(err){
+      setToastMessage(err?.response?.data?.message || "Cannot delete family with assigned controls")
+    }
     setToastVisible(true)
   }
 
