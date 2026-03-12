@@ -1,11 +1,14 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -20,6 +23,8 @@ import java.util.UUID;
 @Service
 public class SupabaseStorageService {
 
+    private static final Logger log = LoggerFactory.getLogger(SupabaseStorageService.class);
+
     private final RestTemplate restTemplate = new RestTemplate();
 
     @Value("${supabase.url:}")
@@ -32,8 +37,14 @@ public class SupabaseStorageService {
     private String bucket;
 
     public boolean isConfigured() {
-        return supabaseUrl != null && !supabaseUrl.trim().isEmpty()
+        boolean configured = supabaseUrl != null && !supabaseUrl.trim().isEmpty()
                 && supabaseServiceRoleKey != null && !supabaseServiceRoleKey.trim().isEmpty();
+        if (!configured) {
+            log.warn("SupabaseStorageService is not configured. supabase.url present? {} supabase.service-role-key present? {}",
+                    supabaseUrl != null && !supabaseUrl.trim().isEmpty(),
+                    supabaseServiceRoleKey != null && !supabaseServiceRoleKey.trim().isEmpty());
+        }
+        return configured;
     }
 
     /**
@@ -74,11 +85,23 @@ public class SupabaseStorageService {
                 ? file.getContentType() : "application/pdf";
         headers.setContentType(MediaType.parseMediaType(contentType));
 
+        log.info("SupabaseStorageService.upload: controlId={} evidenceId={} objectPath={} contentType={} url={}",
+                controlId, evidenceId, objectPath, contentType, url);
+
         HttpEntity<byte[]> entity = new HttpEntity<>(file.getBytes(), headers);
-        ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
-        if (!response.getStatusCode().is2xxSuccessful())
-            throw new ResourceNotFoundException("Supabase upload failed: " + (response.getBody() != null ? response.getBody() : response.getStatusCode()));
-        return objectPath;
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
+            log.info("SupabaseStorageService.upload: responseStatus={} responseBody={}",
+                    response.getStatusCode(), response.getBody());
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                throw new ResourceNotFoundException("Supabase upload failed: " + (response.getBody() != null ? response.getBody() : response.getStatusCode()));
+            }
+            return objectPath;
+        } catch (HttpStatusCodeException ex) {
+            String body = ex.getResponseBodyAsString();
+            log.error("SupabaseStorageService.upload: HTTP {} from Supabase. Response body={}", ex.getStatusCode(), body);
+            throw new ResourceNotFoundException("Supabase upload failed: HTTP " + ex.getStatusCode() + " - " + body);
+        }
     }
 
     /**
@@ -91,9 +114,43 @@ public class SupabaseStorageService {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + supabaseServiceRoleKey.trim());
         HttpEntity<Void> entity = new HttpEntity<>(headers);
-        ResponseEntity<byte[]> response = restTemplate.exchange(url, HttpMethod.GET, entity, byte[].class);
-        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null)
-            throw new ResourceNotFoundException("Evidence file not found");
-        return new ByteArrayResource(response.getBody());
+        try {
+            ResponseEntity<byte[]> response = restTemplate.exchange(url, HttpMethod.GET, entity, byte[].class);
+            log.info("SupabaseStorageService.download: objectPath={} responseStatus={}", objectPath, response.getStatusCode());
+            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null)
+                throw new ResourceNotFoundException("Evidence file not found");
+            return new ByteArrayResource(response.getBody());
+        } catch (HttpStatusCodeException ex) {
+            String body = ex.getResponseBodyAsString();
+            log.error("SupabaseStorageService.download: HTTP {} from Supabase for objectPath={}. Response body={}",
+                    ex.getStatusCode(), objectPath, body);
+            throw new ResourceNotFoundException("Evidence file not found: HTTP " + ex.getStatusCode());
+        }
+    }
+
+    /**
+     * Delete an object from Supabase Storage by object path.
+     * No-op if not configured. Logs and returns without throwing if object is already gone (404).
+     */
+    public void delete(String objectPath) {
+        if (!isConfigured() || objectPath == null || objectPath.trim().isEmpty())
+            return;
+        String path = objectPath.trim();
+        String baseUrl = supabaseUrl.replaceAll("/$", "");
+        String url = baseUrl + "/storage/v1/object/" + bucket + "/" + path;
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Authorization", "Bearer " + supabaseServiceRoleKey.trim());
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+            log.info("SupabaseStorageService.delete: objectPath={} responseStatus={}", path, response.getStatusCode());
+        } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                log.debug("SupabaseStorageService.delete: object already gone objectPath={}", path);
+            } else {
+                log.warn("SupabaseStorageService.delete: HTTP {} for objectPath={} body={}",
+                        ex.getStatusCode(), path, ex.getResponseBodyAsString());
+            }
+        }
     }
 }

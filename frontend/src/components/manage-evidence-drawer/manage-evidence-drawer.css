@@ -17,7 +17,16 @@
   padding: var(--space-20);
   text-align: center;
 }
-
+.manage-evidence-cell-comment {
+  max-width: 220px;
+  font-size: 13px;
+  color: #444;
+  word-break: break-word;
+}
+.manage-evidence-file-info{
+  display:flex;
+  flex-direction:column;
+}
 .manage-evidence-error {
   background: var(--color-danger-05, #fef2f2);
   color: var(--color-danger-110, #b91c1c);

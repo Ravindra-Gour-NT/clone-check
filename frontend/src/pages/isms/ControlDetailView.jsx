@@ -172,11 +172,11 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
 
   const familyLookup = useMemo(
       () => Object.fromEntries(
-  (familiesRef || []).map((f) => [
-    f.controlFamilyId ?? f.id,
-    f.name ?? f.title
-  ])
-), [familiesRef]
+          (familiesRef || []).map((f) => [
+            f.controlFamilyId ?? f.id,
+            f.name ?? f.title
+          ])
+      ), [familiesRef]
   )
   const tscLookup = useMemo(
       () => {
@@ -381,11 +381,11 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     setLocalActive(data.isActive !== false)
   }
 
-  const handleDeleteEvidenceFile = async (evidenceId) => {
+  const handleDeleteEvidenceFile = async (evidenceId, fileId) => {
     if (!control?.id) return
     try {
-      setRemovingFileId(evidenceId)
-      await deleteEvidenceFile(control.id, evidenceId)
+      setRemovingFileId(fileId)
+      await deleteEvidenceFile(control.id, evidenceId, fileId)
       await reloadControl(control.id)
     } catch (err) {
       console.error("Failed to delete evidence file", err)
@@ -394,11 +394,11 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     }
   }
 
-  const handleViewEvidenceFile = async (evidenceId) => {
+  const handleViewEvidenceFile = async (evidenceId, fileId) => {
     if (!control?.id) return
     try {
-      setDownloadingFileId(evidenceId)
-      const url = await getEvidenceFileBlobUrl(control.id, evidenceId)
+      setDownloadingFileId(fileId ?? evidenceId)
+      const url = await getEvidenceFileBlobUrl(control.id, evidenceId, fileId)
       if (viewerUrl) {
         URL.revokeObjectURL(viewerUrl)
       }
@@ -696,40 +696,37 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                     alert("No evidence points available for this control.")
                     return
                   }
-
-                  const evidenceId = pendingEvidenceId ?? evidencePoints[0].id
+                  const evidenceId = pendingEvidenceId || evidencePoints[0].id
                   setUploadingEvidenceId(evidenceId)
-
                   for (const file of files) {
-                    const comment = prompt(`Enter comment for ${file.name}`)
-                    if (!comment || !comment.trim()) {
-                      alert("Comment is required")
-                      continue
+                    const comment = prompt("Enter comment for this evidence")
+
+                    if (comment === null) {
+                      setUploadingEvidenceId(null)
+                      return
                     }
+
+                    if (!comment.trim()) {
+                      alert("Comment is required")
+                      setUploadingEvidenceId(null)
+                      return
+                    }
+
                     await attachEvidenceFile(control.id, evidenceId, file,comment)
                   }
-
+                  setUploadingEvidenceId(null)
                   await reloadControl(control.id)
                 } catch(e) {
                   console.error("Evidence upload failed", e)
+                  setUploadingEvidenceId(null)
                 }
-                setUploadingEvidenceId(null)
                 e.target.value = ""
               }}
           />
           {control?.evidencePoints && control.evidencePoints.length > 0 ? (
               <ul className="control-detail-view__attached-list">
                 {control.evidencePoints.map((ev) => {
-                  const attachments = ev.attachmentFileKey
-                      ? [{
-                        id: `${ev.id}-file`,
-                        evidenceId: ev.id,
-                        storageKey: ev.attachmentFileKey,
-                        fileName: ev.attachmentFileKey.split("/").pop(),
-                        createdAt: ev.updatedAt || ev.createdAt,
-                        comment: ev.comment || ""
-                      }]
-                      : []
+                  const attachments = Array.isArray(ev.attachments) ? ev.attachments : []
                   const isUploading = uploadingEvidenceId === ev.id
                   return (
                       <li key={ev.id} className="control-detail-view__attached-item">
@@ -739,7 +736,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                     </span>
                           <span className="control-detail-view__attached-meta">
                       {ev.type || "PRIMARY"}
-                            {attachments.length > 0 ? ` • ${attachments.length} file attached` : " • No file"}
+                            {attachments.length > 0 ? ` • ${attachments.length} file(s)` : " • No file"}
                     </span>
                         </div>
                         <div className="control-detail-view__attached-nested">
@@ -750,10 +747,8 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                             return (
                                 <div key={att.id} className="control-detail-view__attached-file-row">
                                   <span className="control-detail-view__attached-file-name">{getFileDisplayName(att)}</span>
+                                  <span className="control-detail-view__attached-file-comment">{att.comment || "—"}</span>
                                   <DateDisplay value={att.createdAt} emptyLabel="—" className="control-detail-view__attached-file-date" />
-                                  <div className="evidence-comment">
-                                    <strong>Comment:</strong> {att.comment || "—"}
-                                  </div>
                                   <div className="control-detail-view__attached-file-actions">
                                     <Button
                                         variant="icon"
@@ -761,13 +756,13 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                         aria-label={isDownloading ? "Opening…" : "View"}
                                         title="View"
                                         className="control-detail-view__attached-action-btn"
-                                        onClick={() => handleViewEvidenceFile(ev.id)}
+                                        onClick={() => handleViewEvidenceFile(ev.id, att.id)}
                                         disabled={isBusy}
                                     />
                                     <button
                                         type="button"
                                         className="control-detail-view__attached-remove"
-                                        onClick={() => handleDeleteEvidenceFile(ev.id)}
+                                        onClick={() => handleDeleteEvidenceFile(ev.id, att.id)}
                                         disabled={isBusy}
                                     >
                                       {isRemoving ? "Removing…" : "Remove"}

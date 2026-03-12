@@ -14,6 +14,23 @@ public interface ControlEvidenceRepository extends JpaRepository<ControlEvidence
     void deleteByControlControlId(Long controlId);
 
     /** Returns [controlId, totalCount, countWithAttachment] for list views. Attachment = non-null, non-empty attachment_file_key. */
-    @Query(value = "SELECT control_id, COUNT(*), COALESCE(SUM(CASE WHEN attachment_file_key IS NOT NULL AND TRIM(attachment_file_key) <> '' THEN 1 ELSE 0 END), 0) FROM control_evidence WHERE control_id IN :ids GROUP BY control_id", nativeQuery = true)
+    @Query(value = """
+    SELECT
+        ce.control_id,
+        COUNT(ce.id) as total,
+        SUM(
+            CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM evidence_files ef
+                    WHERE ef.control_evidence_id = ce.id
+                )
+                THEN 1
+                ELSE 0
+            END
+        ) as with_files
+    FROM control_evidence ce
+    WHERE ce.control_id IN :ids
+    GROUP BY ce.control_id
+""", nativeQuery = true)
     List<Object[]> countAndAttachmentByControlIdIn(@Param("ids") List<Long> ids);
 }

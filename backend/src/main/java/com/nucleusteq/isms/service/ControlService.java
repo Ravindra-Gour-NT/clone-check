@@ -4,6 +4,7 @@ import com.nucleusteq.isms.dto.ControlDTO;
 import com.nucleusteq.isms.dto.ControlCreateRequest;
 import com.nucleusteq.isms.dto.ControlEvidenceDTO;
 import com.nucleusteq.isms.dto.ControlEvidenceItemRequest;
+import com.nucleusteq.isms.dto.EvidenceFileItemDTO;
 import com.nucleusteq.isms.dto.ControlStatusUpdateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
@@ -294,6 +295,11 @@ public class ControlService {
         if (request.getReasonForChange() != null && !request.getReasonForChange().trim().isEmpty())
             control.setStatusReason(request.getReasonForChange().trim());
 
+        if (request.getEvidencePoints() != null) {
+            controlEvidenceRepository.deleteByControlControlId(id);
+            saveEvidencePoints(control, request.getEvidencePoints());
+        }
+
         control = controlRepository.save(control);
         Long userId = user.getUserId();
 
@@ -581,7 +587,9 @@ public class ControlService {
                     .collect(Collectors.toList()));
             dto.setEvidencePointCount(evidenceList.size());
             long withFile = evidenceList.stream()
-                    .filter(ev -> ev.getAttachmentFileKey() != null && !ev.getAttachmentFileKey().trim().isEmpty())
+                    .filter(ev -> !evidenceFileRepository
+                            .findByControlEvidenceIdOrderByCreatedAtDesc(ev.getId())
+                            .isEmpty())
                     .count();
             dto.setEvidencePointsWithFileCount((int) withFile);
         } else {
@@ -698,32 +706,47 @@ public class ControlService {
     /** Attach a file to an evidence point. Evidence must belong to the given control. Stores in evidence_files and syncs control_evidence.attachment_file_key. */
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
-    public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file,String comment) throws IOException {
+    public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file, String comment) throws IOException {
         if (comment == null || comment.trim().isEmpty()) {
-            throw new RuntimeException("Comment is mandatory while attaching evidence file");
+            throw new RuntimeException("Comment is required for evidence upload");
         }
+
+        log.info("attachEvidenceFile: request received controlId={} evidenceId={} originalFilename={} contentType={} size={}",
+                controlId, evidenceId,
+                file != null ? file.getOriginalFilename() : null,
+                file != null ? file.getContentType() : null,
+                file != null ? file.getSize() : null);
 
         ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
-
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
             throw new ResourceNotFoundException("Evidence does not belong to this control");
-
-        String path = fileStorageService.saveEvidenceFile(file, controlId, evidenceId);
-        EvidenceFile evidenceFile = new EvidenceFile();
-        evidenceFile.setControlEvidence(evidence);
-        evidenceFile.setStorageKey(path);
-        evidenceFile.setFileName(file.getOriginalFilename());
-        evidenceFile.setContentType(file.getContentType());
-        evidenceFile.setComment(comment);
-        evidenceFile.setCreatedAt(Instant.now());
-        evidenceFileRepository.save(evidenceFile);
-        evidence.setAttachmentFileKey(path);
-        controlEvidenceRepository.save(evidence);
-        log.info("Attached file to evidence id={} for control id={} with comment={}", evidenceId, controlId,comment);
+        try {
+            String path = fileStorageService.saveEvidenceFile(file, controlId, evidenceId);
+            EvidenceFile evidenceFile = new EvidenceFile();
+            evidenceFile.setControlEvidence(evidence);
+            evidenceFile.setStorageKey(path);
+            evidenceFile.setFileName(file.getOriginalFilename());
+            evidenceFile.setContentType(file.getContentType());
+            evidenceFile.setComment(comment.trim());
+            evidenceFile.setCreatedAt(Instant.now());
+            evidenceFileRepository.save(evidenceFile);
+            evidence.setAttachmentFileKey(path);
+            controlEvidenceRepository.save(evidence);
+            log.info("attachEvidenceFile: success controlId={} evidenceId={} storageKey={}", controlId, evidenceId, path);
+        } catch (Exception ex) {
+            log.error("attachEvidenceFile: failed for controlId={} evidenceId={} - {}", controlId, evidenceId, ex.getMessage(), ex);
+            if (ex instanceof IOException) {
+                throw (IOException) ex;
+            }
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            throw new IOException("Failed to attach evidence file", ex);
+        }
     }
 
-    /** Clear the attachment from an evidence point. Removes rows from evidence_files and clears control_evidence.attachment_file_key. */
+    /** Clear the attachment from an evidence point. Deletes files from Supabase Storage or local disk, then removes evidence_files rows and clears control_evidence.attachment_file_key. */
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
     public void clearEvidenceAttachment(Long controlId, Long evidenceId) {
@@ -731,10 +754,15 @@ public class ControlService {
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
             throw new ResourceNotFoundException("Evidence does not belong to this control");
+        List<EvidenceFile> files = evidenceFileRepository.findByControlEvidenceIdOrderByCreatedAtDesc(evidenceId);
+        for (EvidenceFile f : files) {
+            if (f.getStorageKey() != null && !f.getStorageKey().trim().isEmpty())
+                fileStorageService.deleteEvidenceFile(f.getStorageKey());
+        }
         evidenceFileRepository.deleteByControlEvidenceId(evidenceId);
         evidence.setAttachmentFileKey(null);
         controlEvidenceRepository.save(evidence);
-        log.info("Cleared attachment for evidence id={} control id={}", evidenceId, controlId);
+        log.info("Cleared attachment for evidence id={} control id={} (deleted {} file(s) from storage)", evidenceId, controlId, files.size());
     }
 
     /** Return the attachment file path/key for an evidence point, if any (for serving the file). Prefers evidence_files, then control_evidence.attachment_file_key. */
@@ -751,6 +779,17 @@ public class ControlService {
         return (legacy != null && !legacy.trim().isEmpty()) ? Optional.of(legacy) : Optional.empty();
     }
 
+    /** Return the content type for the evidence attachment, if known (for Content-Type header when serving the file). */
+    @Transactional(readOnly = true)
+    public Optional<String> getEvidenceFileContentType(Long controlId, Long evidenceId) {
+        Optional<ControlEvidence> evidenceOpt = controlEvidenceRepository.findById(evidenceId)
+                .filter(e -> e.getControl() != null && e.getControl().getControlId().equals(controlId));
+        if (evidenceOpt.isEmpty()) return Optional.empty();
+        return evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(evidenceId)
+                .map(EvidenceFile::getContentType)
+                .filter(ct -> ct != null && !ct.trim().isEmpty());
+    }
+
     /** Load evidence file as Resource by key (local path or Supabase object path). */
     public Resource getEvidenceFileResource(String key) throws IOException {
         return fileStorageService.getEvidenceFileResource(key);
@@ -764,14 +803,44 @@ public class ControlService {
         dto.setDescription(e.getDescription());
         dto.setSortOrder(e.getSortOrder());
         dto.setAttachmentFileKey(e.getAttachmentFileKey());
-        Optional<EvidenceFile> fileOpt =
-                evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(e.getId());
-
-        if (fileOpt.isPresent()) {
-            dto.setComment(fileOpt.get().getComment());
-        } else {
-            dto.setComment("");
-        }
+        List<EvidenceFile> files = evidenceFileRepository.findByControlEvidenceIdOrderByCreatedAtDesc(e.getId());
+        evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(e.getId())
+                .map(EvidenceFile::getCreatedAt)
+                .ifPresent(dto::setAttachmentCreatedAt);
+        dto.setAttachments(files.stream()
+                .map(f -> new EvidenceFileItemDTO(f.getId(), f.getFileName(), f.getStorageKey(), f.getContentType(),f.getComment(), f.getCreatedAt()))
+                .collect(Collectors.toList()));
         return dto;
+    }
+
+    /** Delete a single evidence file by id. Verifies it belongs to the given control and evidence. */
+    @Transactional
+    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    public void deleteEvidenceFile(Long controlId, Long evidenceId, Long fileId) {
+        ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
+        if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
+            throw new ResourceNotFoundException("Evidence does not belong to this control");
+        EvidenceFile file = evidenceFileRepository.findByIdAndControlEvidenceId(fileId, evidenceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Evidence file not found"));
+        if (file.getStorageKey() != null && !file.getStorageKey().trim().isEmpty())
+            fileStorageService.deleteEvidenceFile(file.getStorageKey());
+        evidenceFileRepository.delete(file);
+        if (file.getStorageKey() != null && file.getStorageKey().equals(evidence.getAttachmentFileKey())) {
+            evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(evidenceId)
+                    .map(EvidenceFile::getStorageKey)
+                    .ifPresentOrElse(evidence::setAttachmentFileKey, () -> evidence.setAttachmentFileKey(null));
+            controlEvidenceRepository.save(evidence);
+        }
+        log.info("Deleted evidence file id={} for evidence id={} control id={}", fileId, evidenceId, controlId);
+    }
+
+    /** Get storage key and content type for a specific evidence file by id (for download). */
+    @Transactional(readOnly = true)
+    public Optional<EvidenceFile> getEvidenceFileById(Long controlId, Long evidenceId, Long fileId) {
+        Optional<ControlEvidence> evidenceOpt = controlEvidenceRepository.findById(evidenceId)
+                .filter(e -> e.getControl() != null && e.getControl().getControlId().equals(controlId));
+        if (evidenceOpt.isEmpty()) return Optional.empty();
+        return evidenceFileRepository.findByIdAndControlEvidenceId(fileId, evidenceId);
     }
 }

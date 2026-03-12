@@ -4,6 +4,7 @@ import { Button } from "../button/Button.jsx"
 import { Toggle } from "../toggle/Toggle.jsx"
 import "../drawer/drawer.css"
 import "./create-policy-drawer.css"
+import { validateTitle, validateDescription } from "../../utils/validations.js"
 
 const FORM_EMPTY = { name: "", description: "", status: true, creationNote: "" }
 const UNIQUE_NAME_ERROR = "This name is already in use."
@@ -66,9 +67,12 @@ export function CreatePolicyDrawer({
   const handleSubmit = () => {
     if (!isFormValid) return
     const err = {}
-    if (!isNameFilled) err.name = "Required"
+    const titleError = validateTitle(form.name)
+    if (titleError) err.name = titleError
     if (isDuplicateName) err.name = UNIQUE_NAME_ERROR
-    if (!isDescriptionFilled) err.description = "Required"
+
+    const descError = validateDescription(form.description)
+    if (descError) err.description = descError
     setErrors(err)
     setFileError(!isFileFilled)
     if (Object.keys(err).length > 0 || !isFileFilled) return

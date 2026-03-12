@@ -64,8 +64,9 @@ export function ControlsContent() {
     setLoading(true)
     async function load() {
       try {
-        const [controlsRes, familiesRes, criteriaRes, policiesRes] = await Promise.all([
-          getControls().catch(() => null),
+        const controlsRes = await getControls()
+        setControlsList(controlsRes.map(normalizeControlFromApi))
+        const [familiesRes, criteriaRes, policiesRes] = await Promise.all([
           getAllControlFamilies().catch(() => null),
           getAllCriteria().catch(() => null),
           getAllPolicies().catch(() => null),
@@ -85,8 +86,8 @@ export function ControlsContent() {
         if (Array.isArray(policiesRes)) {
           setApiPolicies(policiesRes.map((p) => ({ id: p.policyId ?? p.id, name: p.name })))
         }
-      } catch (_) {
-        // keep initial state
+      } catch (err) {
+        console.error("Failed to load controls", err)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -114,7 +115,7 @@ export function ControlsContent() {
       const q = searchQuery.trim().toLowerCase()
       list = list.filter((c) => (c.title || "").toLowerCase().includes(q))
     }
-    if (statusFilter === "active") list = list.filter((c) => statusByRow[c.id] !== false)
+    if (statusFilter === "active") list = list.filter((c) => statusByRow[c.id] === true)
     if (statusFilter === "inactive") list = list.filter((c) => statusByRow[c.id] === false)
     return list
   }, [controlsList, searchQuery, statusFilter, statusByRow])
