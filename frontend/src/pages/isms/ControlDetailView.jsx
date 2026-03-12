@@ -380,7 +380,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
     })
     setLocalActive(data.isActive !== false)
   }
-
+  
   const handleDeleteEvidenceFile = async (evidenceId, fileId) => {
     if (!control?.id) return
     try {

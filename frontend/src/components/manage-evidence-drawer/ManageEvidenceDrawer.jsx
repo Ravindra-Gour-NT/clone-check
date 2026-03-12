@@ -127,7 +127,6 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     setActionLoading(`delete-${fileId}`)
     try {
       await deleteEvidenceFile(controlId, evidenceId, fileId)
-
       const updated = await getControlById(controlId)
       setControl(updated)
       onEvidenceUpdated?.()
