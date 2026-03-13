@@ -36,8 +36,10 @@ export const togglePolicyStatus = async (id, status) => {
     return res.data
 }
 
-export const deletePolicy = async (id) => {
-    const res = await api.delete(`/api/policies/${id}`)
+export const deletePolicy = async (id, reason) => {
+    const res = await api.delete(`/api/policies/${id}`, {
+        params: { reason: reason || "" }
+    })
     invalidatePrefix(CACHE_KEY_POLICIES)
     invalidatePrefix(CACHE_KEY_POLICY)
     return res.data

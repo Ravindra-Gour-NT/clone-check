@@ -154,7 +154,7 @@ export function PolicyRepositoryContent() {
   const handleConfirmDelete = async () => {
     if (!validateDeleteForm() || !policyToDelete) return
     try {
-      await deletePolicy(policyToDelete.id)
+      await deletePolicy(policyToDelete.id, deleteForm.reasonForDeletion?.trim() || "")
       await loadPolicies()
       closeDeleteDrawer()
       setToastMessage("Policy deleted successfully.")

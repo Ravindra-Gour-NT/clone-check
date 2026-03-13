@@ -62,9 +62,10 @@ public class PolicyController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestParam(required = false) String reason) {
 
-        service.delete(id);
+        service.delete(id, reason != null ? reason : "");
 
         return ResponseEntity.noContent().build();
     }
