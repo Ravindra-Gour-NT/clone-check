@@ -1,7 +1,9 @@
 HELP.md
 .gradle
 build/
-
+/backend/uploads/evidence
+/backend/uploads/frameworks
+/backend/uploads/policies
 ### STS ###
 .apt_generated
 .classpath

@@ -15,4 +15,6 @@ public interface EvidenceFileRepository extends JpaRepository<EvidenceFile, Long
     Optional<EvidenceFile> findByIdAndControlEvidenceId(Long id, Long controlEvidenceId);
 
     void deleteByControlEvidenceId(Long controlEvidenceId);
+
+    boolean existsByControlEvidenceId(Long evidenceId);
 }

@@ -587,7 +587,9 @@ public class ControlService {
                     .collect(Collectors.toList()));
             dto.setEvidencePointCount(evidenceList.size());
             long withFile = evidenceList.stream()
-                    .filter(ev -> ev.getAttachmentFileKey() != null && !ev.getAttachmentFileKey().trim().isEmpty())
+                    .filter(ev -> !evidenceFileRepository
+                            .findByControlEvidenceIdOrderByCreatedAtDesc(ev.getId())
+                            .isEmpty())
                     .count();
             dto.setEvidencePointsWithFileCount((int) withFile);
         } else {
@@ -704,12 +706,17 @@ public class ControlService {
     /** Attach a file to an evidence point. Evidence must belong to the given control. Stores in evidence_files and syncs control_evidence.attachment_file_key. */
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
-    public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file) throws IOException {
+    public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file, String comment) throws IOException {
+        if (comment == null || comment.trim().isEmpty()) {
+            throw new RuntimeException("Comment is required for evidence upload");
+        }
+
         log.info("attachEvidenceFile: request received controlId={} evidenceId={} originalFilename={} contentType={} size={}",
                 controlId, evidenceId,
                 file != null ? file.getOriginalFilename() : null,
                 file != null ? file.getContentType() : null,
                 file != null ? file.getSize() : null);
+
         ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found"));
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
@@ -721,6 +728,7 @@ public class ControlService {
             evidenceFile.setStorageKey(path);
             evidenceFile.setFileName(file.getOriginalFilename());
             evidenceFile.setContentType(file.getContentType());
+            evidenceFile.setComment(comment.trim());
             evidenceFile.setCreatedAt(Instant.now());
             evidenceFileRepository.save(evidenceFile);
             evidence.setAttachmentFileKey(path);
@@ -800,7 +808,7 @@ public class ControlService {
                 .map(EvidenceFile::getCreatedAt)
                 .ifPresent(dto::setAttachmentCreatedAt);
         dto.setAttachments(files.stream()
-                .map(f -> new EvidenceFileItemDTO(f.getId(), f.getFileName(), f.getStorageKey(), f.getContentType(), f.getCreatedAt()))
+                .map(f -> new EvidenceFileItemDTO(f.getId(), f.getFileName(), f.getStorageKey(), f.getContentType(),f.getComment(), f.getCreatedAt()))
                 .collect(Collectors.toList()));
         return dto;
     }

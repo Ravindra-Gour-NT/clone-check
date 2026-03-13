@@ -3,6 +3,7 @@ import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
 import { Toggle } from "../toggle/Toggle.jsx"
 import "../drawer/drawer.css"
+import {validateDescription, validateTitle} from "../../utils/validations.js"
 
 const FORM_EMPTY = { name: "", description: "", status: true, creationNote: "" }
 const UNIQUE_NAME_ERROR = "This name is already in use."
@@ -59,9 +60,11 @@ export function CreateEntityDrawer({
   const handleSubmit = () => {
     if (!isFormValid) return
     const err = {}
-    if (!isNameFilled) err.name = "Required"
+    const nameError = validateTitle(form.name)
+    if (nameError) err.name = nameError
     if (isDuplicateName) err.name = UNIQUE_NAME_ERROR
-    if (!isDescriptionFilled) err.description = "Required"
+    const descError = validateDescription(form.description)
+    if (descError) err.description = descError
     setErrors(err)
     if (Object.keys(err).length > 0) return
     onSubmit({
@@ -99,6 +102,7 @@ export function CreateEntityDrawer({
           id="create-entity-name"
           className={`drawer-input ${nameError ? "drawer-field--error" : ""}`}
           value={form.name}
+          maxLength={200}
           onChange={(e) => handleChange("name", e.target.value)}
           placeholder=" "
           aria-required="true"
@@ -123,6 +127,7 @@ export function CreateEntityDrawer({
           onChange={(e) => handleChange("description", e.target.value)}
           placeholder=" "
           rows={3}
+          maxLength={1000}
           aria-required="true"
           aria-invalid={!!errors.description}
           aria-describedby={errors.description ? "create-entity-desc-error" : undefined}

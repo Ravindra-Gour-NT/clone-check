@@ -82,9 +82,10 @@ export const deleteControl = async (id, payload) => {
  * @param {number} evidenceId
  * @param {File} file
  */
-export const attachEvidenceFile = async (controlId, evidenceId, file) => {
+export const attachEvidenceFile = async (controlId, evidenceId, file,comment) => {
   const formData = new FormData()
   formData.append("file", file)
+  formData.append("comment", comment)
   await api.post(`/api/controls/${controlId}/evidence/${evidenceId}/attach`, formData,
       {
         headers:{

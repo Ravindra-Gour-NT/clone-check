@@ -11,6 +11,7 @@ import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import { getAllPolicies } from "../../service/policyApi.js"
 import {getAllCriteria, createCriteria,updateCriteria,deleteCriteria} from "../../service/trustCriteriaApi.js";
+import { validateTitle, validateDescription } from "../../utils/validations.js"
 
 const COLUMNS = [
   { id: "id", label: "TS Criteria ID" },
@@ -146,14 +147,11 @@ export function TrustServiceCriteriaContent() {
 
   const validateEditForm = () => {
     const err = {}
-    const titleTrim = (editForm.title || "").trim()
-    if (!titleTrim) err.title = "Required"
-    else {
-      const otherRows = criteriaList.filter((r) => r.id !== editingCriteria?.id)
-      const isDuplicate = otherRows.some((r) => (r.title || "").trim().toLowerCase() === titleTrim.toLowerCase())
-      if (isDuplicate) err.title = "Title must be unique"
-    }
-    if (!(editForm.description ?? "").trim()) err.description = "Required"
+    const titleError = validateTitle(editForm.title)
+    if (titleError) err.title = titleError
+
+    const descError = validateDescription(editForm.description)
+    if (descError) err.description = descError
     if (!(editForm.reasonForEdit ?? "").trim()) err.reasonForEdit = "Required for audit"
     setEditFormErrors(err)
     return Object.keys(err).length === 0
@@ -334,8 +332,9 @@ export function TrustServiceCriteriaContent() {
                 id="tsc-edit-title"
                 className={`drawer-input ${editFormErrors.title ? "drawer-field--error" : ""}`}
                 value={editForm.title}
-                onChange={(e) => handleEditFormChange("title", e.target.value)}
+                onChange={(e) => handleEditFormChange("title", e.target.value.replace(/[^a-zA-Z0-9 ._-]/g, ""))}
                 placeholder=" "
+                maxLength={200}
                 aria-invalid={!!editFormErrors.title}
                 aria-describedby={editFormErrors.title ? "tsc-edit-title-error" : undefined}
               />
@@ -354,8 +353,9 @@ export function TrustServiceCriteriaContent() {
                 id="tsc-edit-description"
                 className={`drawer-input drawer-textarea ${editFormErrors.description ? "drawer-field--error" : ""}`}
                 value={editForm.description}
-                onChange={(e) => handleEditFormChange("description", e.target.value)}
+                onChange={(e) => handleEditFormChange("description", e.target.value.replace(/[^a-zA-Z0-9 .,:;()_\-\n]/g, ""))}
                 placeholder=" "
+                maxLength={1000}
                 rows={3}
                 aria-invalid={!!editFormErrors.description}
                 aria-describedby={editFormErrors.description ? "tsc-edit-desc-error" : undefined}

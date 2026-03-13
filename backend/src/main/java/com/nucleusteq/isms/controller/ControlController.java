@@ -130,8 +130,10 @@ public class ControlController {
     public ResponseEntity<Void> attachEvidenceFile(
             @PathVariable Long controlId,
             @PathVariable Long evidenceId,
-            @RequestParam("file") MultipartFile file) throws java.io.IOException {
-        controlService.attachEvidenceFile(controlId, evidenceId, file);
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("comment") String comment
+            ) throws java.io.IOException {
+        controlService.attachEvidenceFile(controlId, evidenceId, file,comment);
         return ResponseEntity.ok().build();
     }
 

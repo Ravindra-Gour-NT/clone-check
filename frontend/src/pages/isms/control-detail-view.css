@@ -12,6 +12,13 @@
   color: var(--color-text-dark);
 }
 
+.control-detail-view__attached-file-comment {
+  display: block;
+  font-size: 12px;
+  color: #666;
+  margin-top: 2px;
+}
+
 .control-detail-view--not-found {
   padding: var(--space-24);
   font-family: var(--detail-sans);

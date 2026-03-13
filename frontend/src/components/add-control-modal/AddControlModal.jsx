@@ -4,6 +4,11 @@ import { Drawer } from "../drawer/Drawer.jsx"
 import { Toggle } from "../toggle/Toggle.jsx"
 import { getControlById } from "../../service/controlApi.js"
 import "./add-control-modal.css"
+import {
+  validateTitle,
+  validateDescription,
+  validateControlCode
+} from "../../utils/validations.js"
 
 const SECTIONS = [
   { id: "basics", label: "0. Control Basics", step: 0 },
@@ -163,12 +168,14 @@ export function AddControlModal({
     const err = {}
     if (!isEdit) {
       const code = (form.controlCode || "").trim()
-      if (!code) err.controlCode = "Control Code is required"
+      const codeError = validateControlCode(form.controlCode)
+      if (codeError) err.controlCode = codeError
       else if (code.length > 50) err.controlCode = "Control Code must be 50 characters or less"
     }
 
     const title = (form.controlStatement || "").trim()
-    if (!title) err.controlStatement = "Control Title is required"
+    const titleError = validateTitle(form.controlStatement)
+    if (titleError) err.controlStatement = titleError
 
     if (!form.controlFamilyId) err.controlFamilyId = "Control Family is required"
     if (!form.trustServicesCriteriaId) err.trustServicesCriteriaId = "Trust Service Criteria is required"
@@ -359,9 +366,10 @@ export function AddControlModal({
                   <input
                     id="control-code"
                     type="text"
+                    maxLength={50}
                     className={`add-control-input ${errors.controlCode ? "add-control-input--error" : ""}`}
                     value={form.controlCode}
-                    onChange={(e) => handleChange("controlCode", e.target.value)}
+                    onChange={(e) => handleChange("controlCode", e.target.value.replace(/[^a-zA-Z0-9 ._-]/g, ""))}
                     placeholder="e.g. PI1.5.2"
                     readOnly={isEdit}
                     aria-required={!isEdit}
@@ -383,7 +391,8 @@ export function AddControlModal({
                     type="text"
                     className={`add-control-input ${errors.controlStatement ? "add-control-input--error" : ""}`}
                     value={form.controlStatement}
-                    onChange={(e) => handleChange("controlStatement", e.target.value)}
+                    maxLength={200}
+                    onChange={(e) => handleChange("controlStatement", e.target.value.replace(/[^a-zA-Z0-9 ._-]/g, ""))}
                     placeholder="e.g. SaaS solutions are configured to generate error messages..."
                     aria-required="true"
                     aria-invalid={!!errors.controlStatement}

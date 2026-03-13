@@ -172,11 +172,11 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
 
   const familyLookup = useMemo(
       () => Object.fromEntries(
-  (familiesRef || []).map((f) => [
-    f.controlFamilyId ?? f.id,
-    f.name ?? f.title
-  ])
-), [familiesRef]
+          (familiesRef || []).map((f) => [
+            f.controlFamilyId ?? f.id,
+            f.name ?? f.title
+          ])
+      ), [familiesRef]
   )
   const tscLookup = useMemo(
       () => {
@@ -696,15 +696,29 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                     alert("No evidence points available for this control.")
                     return
                   }
-
-                  const evidenceId = evidencePoints[0].id
+                  const evidenceId = pendingEvidenceId || evidencePoints[0].id
+                  setUploadingEvidenceId(evidenceId)
                   for (const file of files) {
-                    await attachEvidenceFile(control.id, evidenceId, file)
-                  }
+                    const comment = prompt("Enter comment for this evidence")
 
+                    if (comment === null) {
+                      setUploadingEvidenceId(null)
+                      return
+                    }
+
+                    if (!comment.trim()) {
+                      alert("Comment is required")
+                      setUploadingEvidenceId(null)
+                      return
+                    }
+
+                    await attachEvidenceFile(control.id, evidenceId, file,comment)
+                  }
+                  setUploadingEvidenceId(null)
                   await reloadControl(control.id)
                 } catch(e) {
                   console.error("Evidence upload failed", e)
+                  setUploadingEvidenceId(null)
                 }
                 e.target.value = ""
               }}
@@ -733,6 +747,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                             return (
                                 <div key={att.id} className="control-detail-view__attached-file-row">
                                   <span className="control-detail-view__attached-file-name">{getFileDisplayName(att)}</span>
+                                  <span className="control-detail-view__attached-file-comment">{att.comment || "—"}</span>
                                   <DateDisplay value={att.createdAt} emptyLabel="—" className="control-detail-view__attached-file-date" />
                                   <div className="control-detail-view__attached-file-actions">
                                     <Button

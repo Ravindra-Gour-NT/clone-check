@@ -7,7 +7,7 @@ import "./date-display.css"
  * @param {{ value: string|Date|number|null|undefined, prefix?: string, suffix?: string, emptyLabel?: string, className?: string }} props
  */
 export function DateDisplay({ value, prefix = "", suffix = "", emptyLabel = "—", className = "" }) {
-  const formatted = value ? formatDateTime(value) : ""
+  const formatted = value ? formatDateTime(new Date(value)) : ""
   if (!formatted) {
     return <span className={`date-display date-display--empty ${className}`.trim()}>{emptyLabel}</span>
   }

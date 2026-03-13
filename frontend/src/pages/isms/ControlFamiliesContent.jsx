@@ -15,6 +15,7 @@ import {
   updateControlFamily,
   deleteControlFamily,
 } from "../../service/ControlFamilyApi.js"
+import {validateDescription, validateTitle} from "../../utils/validations.js"
 
 const COLUMNS = [
   { id: "id", label: "ID" },
@@ -139,13 +140,15 @@ export function ControlFamiliesContent() {
   const validateEditForm = () => {
     const err = {}
     const titleTrim = (editForm.title || "").trim()
-    if (!titleTrim) err.title = "Required"
+    const titleError = validateTitle(editForm.title)
+    if (titleError) err.title = titleError
     else {
       const otherRows = familiesList.filter((r) => r.id !== editingFamily?.id)
       const isDuplicate = otherRows.some((r) => (r.title || "").trim().toLowerCase() === titleTrim.toLowerCase())
       if (isDuplicate) err.title = "Family name must be unique"
     }
-    if (!(editForm.description ?? "").trim()) err.description = "Required"
+    const descError = validateDescription(editForm.description)
+    if (descError) err.description = descError
     if (!(editForm.reasonForEdit ?? "").trim()) err.reasonForEdit = "Required for audit"
     setEditFormErrors(err)
     return Object.keys(err).length === 0
@@ -311,7 +314,7 @@ export function ControlFamiliesContent() {
                 id="edit-family-name"
                 className={`drawer-input ${editFormErrors.title ? "drawer-field--error" : ""}`}
                 value={editForm.title}
-                onChange={(e) => handleEditFormChange("title", e.target.value)}
+                onChange={(e) => handleEditFormChange("title", e.target.value.replace(/[^a-zA-Z0-9 .,:;()_\-\n]/g, ""))}
                 placeholder=" "
                 aria-invalid={!!editFormErrors.title}
                 aria-describedby={editFormErrors.title ? "edit-title-error" : undefined}
@@ -334,6 +337,7 @@ export function ControlFamiliesContent() {
                 onChange={(e) => handleEditFormChange("description", e.target.value)}
                 placeholder=" "
                 rows={3}
+                maxLength={1000}
                 aria-invalid={!!editFormErrors.description}
                 aria-describedby={editFormErrors.description ? "edit-desc-error" : undefined}
               />

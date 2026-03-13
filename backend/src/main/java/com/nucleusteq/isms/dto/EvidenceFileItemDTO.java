@@ -14,5 +14,6 @@ public class EvidenceFileItemDTO {
     private String fileName;
     private String storageKey;
     private String contentType;
+    private String comment;
     private Instant createdAt;
 }

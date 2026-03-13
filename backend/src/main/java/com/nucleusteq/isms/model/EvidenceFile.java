@@ -32,6 +32,9 @@ public class EvidenceFile {
     @Column(name = "content_type", length = 128)
     private String contentType;
 
+    @Column(name = "comment", nullable = false, columnDefinition = "TEXT")
+    private String comment;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 }
