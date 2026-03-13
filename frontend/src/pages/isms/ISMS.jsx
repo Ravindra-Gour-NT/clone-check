@@ -51,7 +51,7 @@ function ISMS() {
   return (
     <div className="dashboard-page isms-page">
       <Header />
-      <h1 className="isms-page-title">ISMS Dashboard</h1>
+      <h1 className="isms-page-title">{activeSidebarKey === "reports" ? "ISMS Reports" : "ISMS Dashboard"}</h1>
 
       <div className="isms-layout">
         <aside className="isms-sidebar">
@@ -83,12 +83,15 @@ function ISMS() {
             <ControlsContent />
           ) : activeSidebarKey === "isms-dashboard" ? (
             <ISMSDashboardContent />
+          ) : activeSidebarKey === "reports" ? (
+            <>
+              <h2 className="isms-main-title">ISMS Reports</h2>
+              <div className="isms-content-placeholder">Reports functinoality coming soon...</div>
+            </>
           ) : (
             <>
               <h2 className="isms-main-title">ISMS Dashboard</h2>
-              <div className="isms-content-placeholder">
-                Select a section from the sidebar
-              </div>
+              <div className="isms-content-placeholder">Select a section from the sidebar</div>
             </>
           )}
         </section>

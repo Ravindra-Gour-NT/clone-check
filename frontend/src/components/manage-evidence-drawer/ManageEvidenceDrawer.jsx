@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
+import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import { validateComment } from "../../utils/validations.js"
@@ -39,6 +40,9 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const [actionLoading, setActionLoading] = useState(null) // "upload-{evidenceId}" | "view-{fileId}" | "delete-{fileId}"
   const fileInputRefs = useRef({})
   const [comments, setComments] = useState({})
+  const [commentModalOpen, setCommentModalOpen] = useState(false)
+  const [commentModalEvidenceId, setCommentModalEvidenceId] = useState(null)
+  const [commentDraft, setCommentDraft] = useState("")
 
   useEffect(() => {
     if (!open || !controlId) {
@@ -59,24 +63,10 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const supplementary = evidencePoints.filter((e) => (e.type || "").toUpperCase() === "SUPPLEMENTARY")
 
   const handleAttachClick = (evidenceId) => {
-    const comment = prompt("Enter comment for this evidence")
-    if (comment === null) {
-      return
-    }
-
-    if (!comment || !comment.trim()) {
-      alert("Comment is required")
-      return
-    }
-    const error = validateComment(comment)
-    if (error) {
-      alert(error)
-      return
-    }
-    setComments((prev) => ({ ...prev, [evidenceId]: comment }))
-
-    const input = fileInputRefs.current[evidenceId]
-    if (input) input.click()
+    setError(null)
+    setCommentModalEvidenceId(evidenceId)
+    setCommentDraft(comments[evidenceId] || "")
+    setCommentModalOpen(true)
   }
 
   const handleFileChange = async (evidenceId, e) => {
@@ -137,9 +127,38 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     }
   }
 
+  const handleCommentModalClose = () => {
+    setCommentModalOpen(false)
+    setCommentModalEvidenceId(null)
+    setCommentDraft("")
+  }
+
+  const handleCommentModalSave = () => {
+    if (!commentModalEvidenceId) return
+    const trimmed = (commentDraft || "").trim()
+    if (!trimmed) {
+      setError("Comment is required")
+      return
+    }
+    const validationError = validateComment(trimmed)
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+    const evidenceId = commentModalEvidenceId
+    setComments((prev) => ({ ...prev, [evidenceId]: trimmed }))
+    setCommentModalOpen(false)
+    setCommentModalEvidenceId(null)
+    setCommentDraft("")
+
+    const input = fileInputRefs.current[evidenceId]
+    if (input) input.click()
+  }
+
   const title = controlCode ? `Manage Evidence - ${controlCode}` : "Manage Evidence"
 
   return (
+      <>
       <Drawer
           open={open}
           onClose={onClose}
@@ -198,10 +217,11 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                     <thead>
                     <tr>
                       <th>Requirement Point</th>
-                      <th>Status</th>
+                      <th></th>
+                      <th>Attached File</th>
                       <th>Comment</th>
                       <th>Uploaded At</th>
-                      <th>Attached File(s)</th>
+                      <th>Actions</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -212,80 +232,121 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                       const hasFiles = attachments.length > 0
                       const isUploading = actionLoading === `upload-${e.id}`
                       const pointName = getRequirementPointName(e.description)
-                      const latestDate = attachments.length > 0 ? attachments[0].createdAt : null
                       return (
                           <tr key={e.id ?? i}>
                             <td className="manage-evidence-cell-point" title={e.description}>
-                              {pointName}
+                              <div className="manage-evidence-point-name">{pointName}</div>
+                              <div className="manage-evidence-point-status">
+                                <span
+                                  className={`manage-evidence-status-badge ${
+                                    hasFiles ? "manage-evidence-status-badge--uploaded" : "manage-evidence-status-badge--pending"
+                                  }`}
+                                >
+                                  {hasFiles ? "Uploaded" : "Pending"}
+                                </span>
+                              </div>
                             </td>
-                            <td className="manage-evidence-cell-status">
-                            <span className={`manage-evidence-status-badge ${hasFiles ? "manage-evidence-status-badge--uploaded" : "manage-evidence-status-badge--pending"}`}>
-                              {hasFiles ? "Uploaded" : "Pending"}
-                            </span>
-                            </td>
-                            <td className="manage-evidence-cell-comment">
-                              {attachments.length > 0
-                                  ? attachments[0].comment || "—"
-                                  : "—"}
-                            </td>
-
-                            <td className="manage-evidence-cell-date">
-                              <DateDisplay value={latestDate} emptyLabel="—" />
+                            <td className="manage-evidence-cell-add">
+                              <Button
+                                variant="secondary"
+                                onClick={() => handleAttachClick(e.id)}
+                                disabled={isUploading}
+                                className="manage-evidence-btn-add"
+                                aria-label="Attach evidence"
+                                title="Attach evidence"
+                              >
+                                +
+                              </Button>
                             </td>
                             <td className="manage-evidence-cell-file">
-                              <div className="manage-evidence-files-list">
-                                {attachments.map((att) => {
-                                  const isViewing = actionLoading === `view-${att.id}`
-                                  const isDeleting = actionLoading === `delete-${att.id}`
-                                  const isBusy = isViewing || isDeleting
-                                  return (
-                                      <div key={att.id} className="manage-evidence-file-row">
-                                        <img src={iconDocument} alt="" className="manage-evidence-file-icon" aria-hidden="true" />
-                                        <div className="manage-evidence-file-info">
-                                          <span className="manage-evidence-file-name-text">
-                                            {getFileDisplayName(att)}
-                                          </span>
-                                        </div>
-                                        <DateDisplay value={att.createdAt} emptyLabel="—" className="manage-evidence-file-date" />
-                                        <div className="manage-evidence-file-actions">
-                                          <Button
-                                              variant="icon"
-                                              icon={iconEye}
-                                              aria-label="View"
-                                              title="View"
-                                              onClick={() => handleView(e.id, att.id)}
-                                              disabled={isBusy}
-                                              className="manage-evidence-btn-view"
-                                          />
-                                          <Button
-                                              variant="icon"
-                                              icon={iconTrash}
-                                              aria-label="Delete"
-                                              title="Remove"
-                                              onClick={() => handleDeleteFile(e.id, att.id)}
-                                              disabled={isBusy}
-                                          />
-                                        </div>
-                                      </div>
-                                  )
-                                })}
-                                <div className="manage-evidence-attach-row">
-                                  <input
-                                      type="file"
-                                      ref={(el) => (fileInputRefs.current[e.id] = el)}
-                                      accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
-                                      className="manage-evidence-file-input"
-                                      aria-hidden="true"
-                                      onChange={(ev) => handleFileChange(e.id, ev)}
-                                  />
-                                  <Button
-                                      variant="secondary"
-                                      onClick={() => handleAttachClick(e.id)}
-                                      disabled={isUploading}
-                                  >
-                                    {isUploading ? "Uploading…" : "Attach File"}
-                                  </Button>
+                              {attachments.length === 0 ? (
+                                <span className="manage-evidence-no-file">—</span>
+                              ) : (
+                                <div className="manage-evidence-nested-col">
+                                  {attachments.map((att) => (
+                                    <div key={att.id} className="manage-evidence-nested-row">
+                                      <img
+                                        src={iconDocument}
+                                        alt=""
+                                        className="manage-evidence-file-icon"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="manage-evidence-file-name-text">
+                                        {getFileDisplayName(att)}
+                                      </span>
+                                    </div>
+                                  ))}
                                 </div>
+                              )}
+                            </td>
+                            <td className="manage-evidence-cell-comment">
+                              {attachments.length === 0 ? (
+                                "—"
+                              ) : (
+                                <div className="manage-evidence-nested-col">
+                                  {attachments.map((att) => (
+                                    <div key={att.id} className="manage-evidence-nested-row">
+                                      {att.comment || "—"}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="manage-evidence-cell-date">
+                              {attachments.length === 0 ? (
+                                <DateDisplay value={null} emptyLabel="—" />
+                              ) : (
+                                <div className="manage-evidence-nested-col">
+                                  {attachments.map((att) => (
+                                    <div key={att.id} className="manage-evidence-nested-row">
+                                      <DateDisplay value={att.createdAt} emptyLabel="—" />
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="manage-evidence-cell-actions">
+                              {attachments.length === 0 ? (
+                                "—"
+                              ) : (
+                                <div className="manage-evidence-nested-col">
+                                  {attachments.map((att) => {
+                                    const isViewing = actionLoading === `view-${att.id}`
+                                    const isDeleting = actionLoading === `delete-${att.id}`
+                                    const isBusy = isViewing || isDeleting
+                                    return (
+                                      <div key={att.id} className="manage-evidence-nested-row manage-evidence-file-actions-row">
+                                        <Button
+                                          variant="icon"
+                                          icon={iconEye}
+                                          aria-label="View"
+                                          title="View"
+                                          onClick={() => handleView(e.id, att.id)}
+                                          disabled={isBusy}
+                                          className="manage-evidence-btn-view"
+                                        />
+                                        <Button
+                                          variant="icon"
+                                          icon={iconTrash}
+                                          aria-label="Delete"
+                                          title="Remove"
+                                          onClick={() => handleDeleteFile(e.id, att.id)}
+                                          disabled={isBusy}
+                                        />
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                              <div className="manage-evidence-attach-row">
+                                <input
+                                  type="file"
+                                  ref={(el) => (fileInputRefs.current[e.id] = el)}
+                                  accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                                  className="manage-evidence-file-input"
+                                  aria-hidden="true"
+                                  onChange={(ev) => handleFileChange(e.id, ev)}
+                                />
                               </div>
                             </td>
                           </tr>
@@ -301,5 +362,31 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
             </div>
         )}
       </Drawer>
+
+      <Modal
+        open={commentModalOpen}
+        onClose={handleCommentModalClose}
+        title="Add comment before attaching"
+        titleId="manage-evidence-comment-modal-title"
+      >
+        <div className="manage-evidence-comment-modal-body">
+          <textarea
+            className="manage-evidence-comment-textarea"
+            placeholder="Describe what this evidence proves or any reviewer notes…"
+            value={commentDraft}
+            onChange={(e) => setCommentDraft(e.target.value)}
+            rows={4}
+          />
+        </div>
+        <div className="manage-evidence-comment-modal-footer">
+          <Button variant="secondary" onClick={handleCommentModalClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={handleCommentModalSave}>
+            Attach file
+          </Button>
+        </div>
+      </Modal>
+      </>
   )
 }

@@ -153,17 +153,42 @@
   padding-right: var(--space-8);
 }
 
-.manage-evidence-cell-status {
-  text-align: right;
-  white-space: nowrap;
-  padding-left: var(--space-8);
-  padding-right: 0;
+.manage-evidence-cell-add {
+  width: 3rem;
+  text-align: center;
+  padding-left: 0;
+  padding-right: var(--space-4);
+}
+
+.manage-evidence-point-name {
+  margin-bottom: var(--space-4);
+}
+
+.manage-evidence-point-status {
+  margin-top: var(--space-2);
+}
+
+.manage-evidence-btn-add {
+  padding-inline: var(--space-6);
+  min-width: 0;
 }
 
 .manage-evidence-cell-file {
   white-space: nowrap;
   min-width: 0;
   padding-left: var(--space-8);
+}
+
+.manage-evidence-nested-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.manage-evidence-nested-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .manage-evidence-file-name {
@@ -224,8 +249,11 @@
 }
 
 .manage-evidence-attach-row {
-  padding: var(--space-8) 0;
-  margin: -4px 0;
+  padding: var(--space-8) 0 0;
+  margin: -4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
 }
 
 .manage-evidence-status-badge {
@@ -250,14 +278,6 @@
   white-space: nowrap;
 }
 
-.manage-evidence-cell-actions .btn {
-  margin-right: var(--space-8);
-}
-
-.manage-evidence-cell-actions .btn:last-child {
-  margin-right: 0;
-}
-
 .manage-evidence-btn-view {
   margin-right: var(--space-8);
 }
@@ -268,6 +288,31 @@
   height: 0;
   opacity: 0;
   pointer-events: none;
+}
+
+.manage-evidence-comment-modal-body {
+  padding: var(--space-8) 0;
+}
+
+.manage-evidence-comment-textarea {
+  width: 100%;
+  min-height: 6rem;
+  padding: var(--space-8);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-light, #e5e7eb);
+  font-size: var(--font-size-2xl);
+  resize: vertical;
+}
+
+.manage-evidence-comment-textarea::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.manage-evidence-comment-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
 }
 
 @media (max-width: 768px) {

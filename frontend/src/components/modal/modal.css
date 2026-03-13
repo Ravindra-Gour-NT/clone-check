@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: var(--z-dropdown);
+  z-index: calc(var(--z-dropdown) + 2);
   padding: var(--space-24);
 }
 
