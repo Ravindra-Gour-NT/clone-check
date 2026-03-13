@@ -35,6 +35,7 @@ class ControlFamilyControllerTest {
     private JwtTokenProvider tokenProvider;
     @Autowired
     private ObjectMapper objectMapper;
+
     @DisplayName("Should return all control families")
     @Test
     void getAllControlFamilies() throws Exception {
@@ -136,9 +137,10 @@ class ControlFamilyControllerTest {
 
     @Test
     void deleteControlFamily() throws Exception {
-        doNothing().when(service).delete(1L);
+        doNothing().when(service).delete(1L,"cleanup");
 
-        mockMvc.perform(delete("/api/control-families/1"))
+        mockMvc.perform(delete("/api/control-families/1")
+                .param("reason","cleanup"))
                 .andExpect(status().isNoContent());
     }
 
@@ -157,7 +159,6 @@ class ControlFamilyControllerTest {
                 .build();
 
         when(service.toggleStatus(1L)).thenReturn(res);
-
         mockMvc.perform(patch("/api/control-families/1/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INACTIVE"));
