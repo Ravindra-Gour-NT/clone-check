@@ -14,8 +14,12 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import org.springframework.mock.web.MockMultipartFile;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -53,6 +57,20 @@ class PolicyControllerTest {
     }
 
     @Test
+    void getPolicyFile() throws Exception {
+        Path tempFile = Files.createTempFile("policy", ".pdf");
+
+        Policy policy = new Policy();
+        policy.setPolicyId(1L);
+        policy.setFilePath(tempFile.toString());
+
+        when(service.getById(1L)).thenReturn(policy);
+
+        mockMvc.perform(get("/api/policies/1/file"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("Should return policy by id")
     void getPolicyById() throws Exception {
         Policy policy = new Policy();
@@ -87,5 +105,59 @@ class PolicyControllerTest {
 
         mockMvc.perform(delete("/api/policies/1"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void updatePolicy() throws Exception {
+        Policy policy = new Policy();
+        policy.setPolicyId(1L);
+        policy.setName("Updated");
+
+        when(service.update(eq(1L), any())).thenReturn(policy);
+
+        mockMvc.perform(put("/api/policies/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(policy)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Updated"));
+    }
+
+    @Test
+    void updatePolicyStatus() throws Exception {
+        Policy policy = new Policy();
+        policy.setPolicyId(1L);
+        policy.setStatus(Policy.Status.ACTIVE);
+
+        when(service.getById(1L)).thenReturn(policy);
+        when(service.update(eq(1L),any())).thenReturn(policy);
+
+        mockMvc.perform(patch("/api/policies/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("\"ACTIVE\""))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void uploadPolicyFile() throws Exception {
+        MockMultipartFile file =
+                new MockMultipartFile(
+                        "file",
+                        "policy.pdf",
+                        "application/pdf",
+                        "data".getBytes()
+                );
+
+        Policy policy = new Policy();
+        policy.setPolicyId(1L);
+
+        when(fileStorageService.savePolicyFile(any()))
+                .thenReturn("path");
+
+        when(service.getById(1L)).thenReturn(policy);
+        when(service.update(eq(1L),any())).thenReturn(policy);
+
+        mockMvc.perform(multipart("/api/policies/1/upload")
+                        .file(file))
+                .andExpect(status().isOk());
     }
 }
