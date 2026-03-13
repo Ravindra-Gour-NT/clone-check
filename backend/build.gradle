@@ -50,6 +50,10 @@ dependencies {
 }
 
 
+bootRun {
+	workingDir = file("${project.projectDir}")
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
 

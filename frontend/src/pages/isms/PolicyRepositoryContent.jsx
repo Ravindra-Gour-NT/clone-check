@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/policy-repository.css"
 import { Button } from "../../components/button/Button.jsx"
+import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { CreatePolicyDrawer } from "../../components/create-policy-drawer/CreatePolicyDrawer.jsx"
 import { EditPolicyDrawer } from "../../components/edit-policy-drawer/EditPolicyDrawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
@@ -27,6 +28,10 @@ export function PolicyRepositoryContent() {
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingPolicy, setEditingPolicy] = useState(null)
+  const [deleteDrawerOpen, setDeleteDrawerOpen] = useState(false)
+  const [policyToDelete, setPolicyToDelete] = useState(null)
+  const [deleteForm, setDeleteForm] = useState({ confirmName: "", reasonForDeletion: "" })
+  const [deleteFormErrors, setDeleteFormErrors] = useState({})
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
 
@@ -113,6 +118,58 @@ export function PolicyRepositoryContent() {
     setEditDrawerOpen(false)
     setEditingPolicy(null)
   }
+
+  const openDeleteDrawer = (policy) => {
+    setPolicyToDelete(policy)
+    setDeleteForm({ confirmName: "", reasonForDeletion: "" })
+    setDeleteFormErrors({})
+    setDeleteDrawerOpen(true)
+  }
+
+  const closeDeleteDrawer = () => {
+    setDeleteDrawerOpen(false)
+    setPolicyToDelete(null)
+    setDeleteForm({ confirmName: "", reasonForDeletion: "" })
+    setDeleteFormErrors({})
+  }
+
+  const handleDeleteFormChange = (field, value) => {
+    setDeleteForm((prev) => ({ ...prev, [field]: value }))
+    if (deleteFormErrors[field]) setDeleteFormErrors((prev) => ({ ...prev, [field]: null }))
+  }
+
+  const deleteVerificationMatch =
+    policyToDelete && (deleteForm.confirmName.trim() === (policyToDelete.name || "").trim())
+  const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
+  const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
+
+  const validateDeleteForm = () => {
+    const err = {}
+    if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
+    if (!deleteVerificationMatch && (deleteForm.confirmName || "").trim()) err.confirmName = "Title must match exactly"
+    setDeleteFormErrors(err)
+    return Object.keys(err).length === 0
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!validateDeleteForm() || !policyToDelete) return
+    try {
+      await deletePolicy(policyToDelete.id)
+      await loadPolicies()
+      closeDeleteDrawer()
+      setToastMessage("Policy deleted successfully.")
+      setToastVisible(true)
+    } catch (err) {
+      console.error(err)
+      const message =
+        err?.response?.data?.message ||
+        err?.response?.data ||
+        "Delete failed"
+      setToastMessage(message)
+      setToastVisible(true)
+    }
+  }
+
   // patch version
     const incrementVersion = (version) => {
         if (!version) return "v1.0"
@@ -152,23 +209,6 @@ export function PolicyRepositoryContent() {
           setToastVisible(true)
       }
   }
-    const deletePolicyHandler = async (id) => {
-        try {
-            await deletePolicy(id)
-            await loadPolicies()
-            setToastMessage("Policy deleted successfully.")
-            setToastVisible(true)
-        } catch (err) {
-            console.error(err)
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data ||
-                "Delete failed"
-            setToastMessage(message)
-            setToastVisible(true)
-        }
-    }
-
   return (
     <div className="tsc-content policy-repository">
       <div className="policy-repository-header">
@@ -202,6 +242,74 @@ export function PolicyRepositoryContent() {
         existingNames={policiesList.map((p) => p.name)}
         onSubmit={handleEditPolicy}
       />
+
+      <Drawer
+        open={deleteDrawerOpen}
+        onClose={closeDeleteDrawer}
+        title="Delete Policy"
+        variant="danger"
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeDeleteDrawer}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleConfirmDelete} disabled={!canConfirmDelete}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        {policyToDelete && (
+          <>
+            <div className="drawer-danger-alert" role="alert">
+              {(policyToDelete.mappedControlCount ?? 0) > 0
+                ? `This policy is Active and mapped to ${policyToDelete.mappedControlCount} Control${policyToDelete.mappedControlCount !== 1 ? "s" : ""}. Deleting will unmap it from ${policyToDelete.mappedControlCount !== 1 ? "controls" : "control"}.`
+                : "Deleting this policy will remove it permanently."}
+            </div>
+
+            <div className="drawer-field-group-label">Type policy title to confirm</div>
+            <div className="drawer-field">
+              <input
+                type="text"
+                id="policy-delete-confirm"
+                className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
+                value={deleteForm.confirmName}
+                onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
+                placeholder="Type the policy name exactly"
+                aria-invalid={!!deleteFormErrors.confirmName}
+                aria-describedby={deleteFormErrors.confirmName ? "policy-delete-confirm-error" : undefined}
+              />
+              {deleteFormErrors.confirmName && (
+                <span id="policy-delete-confirm-error" className="drawer-field-error">
+                  {deleteFormErrors.confirmName}
+                </span>
+              )}
+            </div>
+
+            <div className={`drawer-field ${deleteForm.reasonForDeletion ? "drawer-field--float" : ""}`}>
+              <label className="drawer-field-label" htmlFor="policy-delete-reason">
+                Reason for Deletion <span className="modal-required">*</span>
+              </label>
+              <textarea
+                id="policy-delete-reason"
+                className={`drawer-input drawer-textarea ${deleteFormErrors.reasonForDeletion ? "drawer-field--error" : ""}`}
+                value={deleteForm.reasonForDeletion}
+                onChange={(e) => handleDeleteFormChange("reasonForDeletion", e.target.value)}
+                placeholder=" "
+                rows={3}
+                aria-required="true"
+                aria-invalid={!!deleteFormErrors.reasonForDeletion}
+                aria-describedby={deleteFormErrors.reasonForDeletion ? "policy-delete-reason-error" : undefined}
+              />
+              {deleteFormErrors.reasonForDeletion && (
+                <span id="policy-delete-reason-error" className="drawer-field-error">
+                  {deleteFormErrors.reasonForDeletion}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </Drawer>
 
       <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
 
@@ -261,9 +369,8 @@ export function PolicyRepositoryContent() {
                   variant="icon"
                   icon={iconTrash}
                   aria-label="Delete Policy"
-                  onClick={() => deletePolicyHandler(policy.id)}
-                  disabled={isDeleteDisabled(policy)}
-                  title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : undefined}
+                  onClick={() => openDeleteDrawer(policy)}
+                  title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : "Delete policy"}
                 />
               </div>
             </div>

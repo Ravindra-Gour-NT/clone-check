@@ -12,7 +12,7 @@ const UNIQUE_NAME_ERROR = "This name is already in use."
  *
  * @param {boolean} open
  * @param {() => void} onClose
- * @param {{ id: string, name: string, description: string, status: string }} policy - Policy being edited
+ * @param {{ id: string, name: string, description: string, status: string | boolean }} policy - Policy being edited
  * @param {string[]} existingNames - Other policy names (exclude current) for unique validation
  * @param {(data: { name: string, description: string, status: boolean }) => void} onSubmit
  */
@@ -23,7 +23,10 @@ export function EditPolicyDrawer({
   existingNames = [],
   onSubmit,
 }) {
-  const isActive = policy?.status === "Active" || policy?.status === "Required"
+  const isActive =
+    policy?.status === true ||
+    policy?.status === "ACTIVE" ||
+    policy?.status === "Active"
   const [form, setForm] = useState({
     name: policy?.name ?? "",
     description: policy?.description ?? "",
@@ -34,7 +37,10 @@ export function EditPolicyDrawer({
 
   useEffect(() => {
     if (open && policy) {
-      const active = policy.status === "Active" || policy.status === "Required"
+      const active =
+        policy.status === true ||
+        policy.status === "ACTIVE" ||
+        policy.status === "Active"
       setForm({
         name: policy.name ?? "",
         description: policy.description ?? "",

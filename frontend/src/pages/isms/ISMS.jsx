@@ -86,7 +86,7 @@ function ISMS() {
           ) : activeSidebarKey === "reports" ? (
             <>
               <h2 className="isms-main-title">ISMS Reports</h2>
-              <div className="isms-content-placeholder">Reports functinoality coming soon...</div>
+              <div className="isms-content-placeholder">Reports functionality coming soon...</div>
             </>
           ) : (
             <>

@@ -431,7 +431,7 @@ export function TrustServiceCriteriaContent() {
                 : "Deleting this Criteria will remove it permanently."}
             </div>
 
-            <div className="drawer-field-group-label">Type the title to confirm</div>
+            <div className="drawer-field-group-label">Type TSC title to confirm</div>
             <div className="drawer-field">
               <input
                 type="text"

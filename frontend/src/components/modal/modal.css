@@ -9,7 +9,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: calc(var(--z-dropdown) + 2);
+  /* Raise above drawers and other overlays */
+  z-index: calc(var(--z-dropdown) + 100);
   padding: var(--space-24);
 }
 

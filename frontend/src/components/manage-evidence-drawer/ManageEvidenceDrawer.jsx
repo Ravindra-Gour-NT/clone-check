@@ -61,6 +61,9 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const evidencePoints = control?.evidencePoints ?? []
   const primary = evidencePoints.filter((e) => (e.type || "").toUpperCase() !== "SUPPLEMENTARY")
   const supplementary = evidencePoints.filter((e) => (e.type || "").toUpperCase() === "SUPPLEMENTARY")
+  const isUploadingAny = actionLoading != null && String(actionLoading).startsWith("upload-")
+  const isDeletingAny = actionLoading != null && String(actionLoading).startsWith("delete-")
+  const isBusyOverlay = isUploadingAny || isDeletingAny
 
   const handleAttachClick = (evidenceId) => {
     setError(null)
@@ -182,6 +185,14 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
         )}
         {!loading && control && (
             <div className="manage-evidence-layout">
+              {isBusyOverlay && (
+                <div className="manage-evidence-upload-overlay" aria-live="polite" aria-busy="true">
+                  <div className="manage-evidence-upload-loader">
+                    <span className="manage-evidence-upload-spinner" aria-hidden="true" />
+                    <span>{isUploadingAny ? "Uploading file..." : "Deleting file..."}</span>
+                  </div>
+                </div>
+              )}
               <aside className="manage-evidence-guide">
                 <h3 className="manage-evidence-guide-title">GUIDE</h3>
                 <div className="manage-evidence-guide-box">
