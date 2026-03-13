@@ -1,0 +1,30 @@
+/* ====================================
+   Controls tab
+   ==================================== */
+
+.controls-content {
+  font-family: var(--font-family-primary);
+}
+
+.controls-content .tsc-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.controls-status-filter {
+  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xl);
+  font-family: var(--font-family-primary);
+  background: var(--color-white);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.controls-status-filter:focus {
+  outline: none;
+  border-color: var(--color-primary-110);
+}

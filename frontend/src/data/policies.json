@@ -1,0 +1,12 @@
+[
+  { "id": "P1", "name": "Information Security Policy", "description": "Overall framework for managing and protecting organisational information assets.", "status": "Active", "uploadedDate": "2024-01-15", "mappedControlCount": 12 },
+  { "id": "P2", "name": "Access Control Policy", "description": "Rules for granting, reviewing and revoking access to systems and data.", "status": "Active", "uploadedDate": "2024-02-20", "mappedControlCount": 8 },
+  { "id": "P3", "name": "Acceptable Use Policy", "description": "Acceptable use of IT systems, email and internet (Required for all staff).", "status": "Required", "lastUpdated": "2024-05-20", "mappedControlCount": 5 },
+  { "id": "P4", "name": "Data Classification and Handling", "description": "How to classify, label and handle data by sensitivity and retention.", "status": "Active", "lastUpdated": "2024-04-10", "mappedControlCount": 6 },
+  { "id": "P5", "name": "Incident Response Policy", "description": "Process for detecting, reporting and responding to security incidents.", "status": "Active", "uploadedDate": "2024-03-05", "mappedControlCount": 4 },
+  { "id": "P6", "name": "Business Continuity and Disaster Recovery", "description": "Requirements for backup, recovery and continuity of critical services.", "status": "Active", "lastUpdated": "2024-06-01", "mappedControlCount": 7 },
+  { "id": "P7", "name": "Risk Management Policy", "description": "Methodology for identifying, assessing and treating information security risks.", "status": "Active", "uploadedDate": "2024-02-12", "mappedControlCount": 9 },
+  { "id": "P8", "name": "Change Management Policy", "description": "Procedures for approving and implementing changes to systems and services.", "status": "Active", "lastUpdated": "2024-05-08", "mappedControlCount": 3 },
+  { "id": "P9", "name": "Password and Authentication Policy", "description": "Requirements for passwords, MFA and account management.", "status": "Active", "uploadedDate": "2024-01-22", "mappedControlCount": 5 },
+  { "id": "P10", "name": "Remote Access and Mobile Working", "description": "Security requirements for remote access and use of mobile devices.", "status": "Active", "lastUpdated": "2024-04-18", "mappedControlCount": 4 }
+]

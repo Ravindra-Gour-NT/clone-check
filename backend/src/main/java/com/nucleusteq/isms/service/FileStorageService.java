@@ -1,0 +1,157 @@
+package com.nucleusteq.isms.service;
+
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.UUID;
+
+@Service
+public class FileStorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
+
+    @Autowired(required = false)
+    private SupabaseStorageService supabaseStorageService;
+
+    private final String uploadDir =
+            System.getProperty("user.dir") + File.separator +
+                    "uploads" + File.separator +
+                    "policies" + File.separator;
+
+    public String savePolicyFile(MultipartFile file) throws IOException {
+
+        if (file == null || file.isEmpty())
+            throw new RuntimeException("File is empty");
+
+        if(file.getSize()>10_000_000)
+            throw new RuntimeException("Too large");
+
+        String uploadDir =
+                System.getProperty("user.dir")
+                        + "/uploads/policies/";
+
+        File dir = new File(uploadDir);
+
+        if (!dir.exists())
+            dir.mkdirs();
+
+        String filename =
+                UUID.randomUUID()
+                        + "_"
+                        + file.getOriginalFilename();
+
+        if(!(filename.endsWith(".pdf") || filename.endsWith(".docx")))
+            throw new ResourceNotFoundException("Only PDF/DOCX allowed");
+
+        String path = uploadDir + filename;
+        file.transferTo(new File(path));
+
+        return "uploads/policies/" + filename;
+
+    }
+
+    /**
+     * Save evidence attachment. If Supabase Storage is configured, uploads there and returns object path.
+     * Otherwise saves to local disk and returns "uploads/evidence/...". Path is stored in control_evidence.attachment_file_key.
+     */
+    public String saveEvidenceFile(MultipartFile file, Long controlId, Long evidenceId) throws IOException {
+        if (file == null || file.isEmpty())
+            throw new ResourceNotFoundException("File is empty");
+        if (file.getSize() > 10_000_000)
+            throw new ResourceNotFoundException("File too large (max 10MB)");
+        log.info("FileStorageService.saveEvidenceFile: controlId={} evidenceId={} originalFilename={} contentType={} size={}",
+                controlId, evidenceId, file.getOriginalFilename(), file.getContentType(), file.getSize());
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured()) {
+            log.info("FileStorageService.saveEvidenceFile: using SupabaseStorageService");
+            return supabaseStorageService.upload(file, controlId, evidenceId);
+        }
+        log.info("FileStorageService.saveEvidenceFile: Supabase not configured, saving to local disk");
+        String baseDir = System.getProperty("user.dir") + File.separator + "uploads" + File.separator + "evidence" + File.separator;
+        File dir = new File(baseDir);
+        if (!dir.exists())
+            dir.mkdirs();
+        String originalName = file.getOriginalFilename();
+        if (originalName != null) {
+            int lastSlash = Math.max(originalName.lastIndexOf('/'), originalName.lastIndexOf('\\'));
+            if (lastSlash >= 0)
+                originalName = originalName.substring(lastSlash + 1);
+            originalName = originalName.trim();
+        }
+        if (originalName == null || originalName.isEmpty())
+            originalName = "attachment";
+        String ext = "";
+        int dot = originalName.lastIndexOf('.');
+        if (dot > 0 && dot < originalName.length() - 1) {
+            ext = originalName.substring(dot).toLowerCase();
+        }
+        if (!ext.equals(".pdf") && !ext.equals(".docx") && !ext.equals(".png") && !ext.equals(".jpg") && !ext.equals(".jpeg")) {
+            String contentType = file.getContentType();
+            if (contentType != null && contentType.toLowerCase().contains("pdf"))
+                ext = ".pdf";
+            else
+                throw new ResourceNotFoundException("Only PDF, DOCX, PNG, JPG allowed");
+        }
+        String safeName = originalName;
+        if (!ext.isEmpty() && !originalName.toLowerCase().endsWith(ext))
+            safeName = originalName + ext;
+        String filename = UUID.randomUUID() + "_" + safeName;
+        File dest = new File(baseDir + filename);
+        file.transferTo(dest);
+        return "uploads/evidence/" + filename;
+    }
+
+    /**
+     * Load evidence file as a Resource by key (value from attachment_file_key).
+     * Key is either "uploads/evidence/..." (local) or "evidence/controlId/evidenceId/..." (Supabase).
+     */
+    public Resource getEvidenceFileResource(String key) throws IOException {
+        if (key == null || key.trim().isEmpty())
+            throw new ResourceNotFoundException("Evidence file not found");
+        if (key.startsWith("uploads/")) {
+            Path path = Paths.get(System.getProperty("user.dir")).resolve(key);
+            UrlResource resource = new UrlResource(path.toUri());
+            if (!resource.exists())
+                throw new ResourceNotFoundException("Evidence file not found");
+            return resource;
+        }
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured())
+            return supabaseStorageService.download(key);
+        throw new ResourceNotFoundException("Evidence file not found");
+    }
+
+    /**
+     * Delete an evidence file from storage (Supabase or local disk) by key.
+     * Key is either "uploads/evidence/..." (local) or a Supabase object path. No-op if key is blank.
+     */
+    public void deleteEvidenceFile(String key) {
+        if (key == null || key.trim().isEmpty()) return;
+        String k = key.trim();
+        if (k.startsWith("uploads/")) {
+            Path path = Paths.get(System.getProperty("user.dir")).resolve(k);
+            File file = path.toFile();
+            if (file.exists() && file.isFile()) {
+                if (file.delete()) {
+                    log.info("FileStorageService.deleteEvidenceFile: deleted local file key={}", k);
+                } else {
+                    log.warn("FileStorageService.deleteEvidenceFile: failed to delete local file key={}", k);
+                }
+            } else {
+                log.debug("FileStorageService.deleteEvidenceFile: local file not found key={}", k);
+            }
+            return;
+        }
+        if (supabaseStorageService != null && supabaseStorageService.isConfigured()) {
+            supabaseStorageService.delete(k);
+        }
+    }
+}

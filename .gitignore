@@ -1,7 +1,9 @@
 HELP.md
 .gradle
 build/
-
+/backend/uploads/evidence
+/backend/uploads/frameworks
+/backend/uploads/policies
 ### STS ###
 .apt_generated
 .classpath
@@ -11,8 +13,6 @@ build/
 .springBeans
 .sts4-cache
 bin/
-
-
 ### IntelliJ IDEA ###
 .idea
 *.iws
@@ -30,3 +30,24 @@ out/
 
 ### VS Code ###
 .vscode/
+
+application-env.properties
+backend/application-env.properties
+backend/application.properties
+
+# Dependencies
+node_modules
+
+# Build
+dist
+dist-ssr
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor
+.vscode
+.idea
+.cursor

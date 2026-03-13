@@ -1,0 +1,8 @@
+[
+  { "id": "TS1", "title": "Common Criteria", "description": "Common security and availability criteria.", "createdDate": "2024-01-05", "lastUpdated": "2024-01-15", "mappedControlCount": 2 },
+  { "id": "TS2", "title": "Security", "description": "Security controls and policies.", "createdDate": "2024-01-08", "lastUpdated": "2024-01-20", "mappedControlCount": 4 },
+  { "id": "TS3", "title": "Processing Integrity", "description": "Processing integrity and quality criteria.", "createdDate": "2024-02-01", "lastUpdated": "2024-08-12" },
+  { "id": "TS4", "title": "Confidentiality", "description": "Confidentiality and data protection.", "createdDate": "2024-03-10", "lastUpdated": "2024-07-22", "mappedControlCount": 1 },
+  { "id": "TS5", "title": "Privacy", "description": "Privacy and personal data handling.", "createdDate": "2024-04-02", "lastUpdated": "2024-07-18" },
+  { "id": "TS6", "title": "Availability", "description": "Availability and resilience criteria.", "createdDate": "2024-05-14", "lastUpdated": "2024-09-03" }
+]

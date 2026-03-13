@@ -1,0 +1,15 @@
+[
+  { "id": "CF1", "title": "Control Environment", "description": "Control Environment", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15", "mappedControlCount": 3 },
+  { "id": "CF2", "title": "Communication and Information", "description": "Communication and Information", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15", "mappedControlCount": 5 },
+  { "id": "CF3", "title": "Risk Assessment", "description": "Risk Assessment", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15", "mappedControlCount": 0 },
+  { "id": "CF4", "title": "Monitoring Activities", "description": "Monitoring Activities", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15", "mappedControlCount": 2 },
+  { "id": "CF5", "title": "Control Activities", "description": "Control Activities", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF6", "title": "Logical and Physical Access Controls", "description": "Logical and Physical Access Controls", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF7", "title": "System Operations", "description": "System Operations", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF8", "title": "Change Management", "description": "Change Management", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF9", "title": "Risk Mitigation", "description": "Risk Mitigation", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF10", "title": "Additional Criteria for Availability", "description": "Additional Criteria for Availability", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF11", "title": "Additional Criteria for Processing Integrity", "description": "Additional Criteria for Processing Integrity", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF12", "title": "Additional Criteria for Confidentiality", "description": "Additional Criteria for Confidentiality", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" },
+  { "id": "CF13", "title": "Additional Criteria for Privacy", "description": "Additional Criteria for Privacy", "createdDate": "2024-01-01", "lastUpdated": "2024-01-15" }
+]

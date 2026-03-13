@@ -1,0 +1,12 @@
+[
+  { "id": "P1", "name": "Information Security Policy" },
+  { "id": "P2", "name": "Access Control Policy" },
+  { "id": "P3", "name": "Acceptable Use Policy" },
+  { "id": "P4", "name": "Data Classification and Handling" },
+  { "id": "P5", "name": "Incident Response Policy" },
+  { "id": "P6", "name": "Business Continuity and Disaster Recovery" },
+  { "id": "P7", "name": "Risk Management Policy" },
+  { "id": "P8", "name": "Change Management Policy" },
+  { "id": "P9", "name": "Password and Authentication Policy" },
+  { "id": "P10", "name": "Remote Access and Mobile Working" }
+]
