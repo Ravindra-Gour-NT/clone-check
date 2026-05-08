@@ -1,0 +1,107 @@
+package com.nucleusteq.isms.repository;
+
+import com.nucleusteq.isms.model.Control;
+import com.nucleusteq.isms.model.ControlFamilies;
+import com.nucleusteq.isms.model.TrustServicesCriteria;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface ControlRepository extends JpaRepository<Control, Long> {
+
+    Optional<Control> findByControlCode(String controlCode);
+
+    List<Control> findByStatus(Control.ControlStatus status);
+
+    List<Control> findByPolicyPolicyId(Long policyId);
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId = :policyId")
+    List<Control> findByPolicyPolicyIdWithAssociations(@Param("policyId") Long policyId);
+
+    List<Control> findByTrustServicesCriteria(
+            TrustServicesCriteria trustServicesCriteria);
+
+    List<Control> findByControlFamilies(
+            ControlFamilies controlFamilies);
+
+    List<Control> findByIsActive(Boolean isActive);
+
+    // Filter by policy + status
+    List<Control> findByPolicyPolicyIdAndStatus(Long policyId, Control.ControlStatus status);
+
+    // Filter by family
+    List<Control> findByControlFamiliesControlFamilyId(Long familyId);
+
+    // Filter by criteria
+    List<Control> findByTrustServicesCriteriaTrustServicesCriteriaId(Long criteriaId);
+
+    // Filter by active + policy
+    List<Control> findByPolicyPolicyIdAndIsActive(Long policyId, Boolean isActive);
+
+    @Query("""
+        SELECT c
+        FROM Control c
+        WHERE c.policy.policyId = :policyId
+        AND c.isActive = true
+    """)
+    List<Control> findActiveControlsByPolicy(
+            @Param("policyId") Long policyId
+    );
+
+    // Search API
+    @Query("""
+        SELECT c
+        FROM Control c
+        WHERE LOWER(c.controlCode)
+        LIKE LOWER(CONCAT('%', :keyword, '%'))
+        OR LOWER(c.controlStatement)
+        LIKE LOWER(CONCAT('%', :keyword, '%'))
+    """)
+    List<Control> searchControls(
+            @Param("keyword") String keyword
+    );
+
+    @Query("""
+        SELECT DISTINCT c FROM Control c
+        LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria
+        WHERE LOWER(c.controlCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        OR LOWER(c.controlStatement) LIKE LOWER(CONCAT('%', :keyword, '%'))
+    """)
+    List<Control> searchControlsWithAssociations(@Param("keyword") String keyword);
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.status = :status")
+    List<Control> findByStatusWithAssociations(@Param("status") Control.ControlStatus status);
+
+    /** Load all controls with policy, family and TSC fetched in one query to avoid N+1. */
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria")
+    List<Control> findAllWithAssociations();
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.controlId = :id")
+    Optional<Control> findByIdWithAssociations(@Param("id") Long id);
+
+    boolean existsByTrustServicesCriteria_TrustServicesCriteriaId(Long trustServicesCriteriaId);
+
+    long countByTrustServicesCriteria_TrustServicesCriteriaId(Long trustServicesCriteriaId);
+
+    @Query("""
+SELECT DISTINCT c FROM Control c
+LEFT JOIN FETCH c.policy
+LEFT JOIN FETCH c.controlFamilies
+LEFT JOIN FETCH c.trustServicesCriteria
+WHERE (:policyId IS NULL OR c.policy.policyId = :policyId)
+AND (:familyId IS NULL OR c.controlFamilies.controlFamilyId = :familyId)
+AND (:criteriaId IS NULL OR c.trustServicesCriteria.trustServicesCriteriaId = :criteriaId)
+AND (:status IS NULL OR c.status = :status)
+AND (:isActive IS NULL OR c.isActive = :isActive)
+""")
+    List<Control> findControlsWithFilters(
+            Long policyId,
+            Long familyId,
+            Long criteriaId,
+            Control.ControlStatus status,
+            Boolean isActive
+    );
+}

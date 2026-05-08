@@ -1,0 +1,216 @@
+/* Create Project Template Drawer Styles */
+
+/* Multi-select wrapper and dropdown container */
+.drawer-multiselect-wrapper {
+  position: relative;
+  margin-bottom: var(--space-20);
+}
+
+/* Input wrapper with search field and count badge */
+.drawer-multiselect-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.drawer-multiselect-input {
+  width: 100%;
+  padding: var(--space-12) var(--space-14);
+  padding-right: var(--space-36);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xl);
+  font-family: var(--font-family-primary);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.drawer-multiselect-input:focus {
+  outline: none;
+  border-color: var(--color-primary-110);
+  background: var(--color-white);
+}
+
+.drawer-multiselect-input:invalid {
+  border-color: var(--color-text-error);
+}
+
+/* Count badge showing number of selected controls */
+.drawer-multiselect-count {
+  position: absolute;
+  right: var(--space-12);
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.drawer-multiselect-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--space-6);
+  background: var(--color-primary-110);
+  color: var(--color-white);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  pointer-events: none;
+}
+
+/* Dropdown menu */
+.drawer-multiselect-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: var(--space-8);
+  background: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  z-index: var(--z-dropdown);
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+/* Dropdown list container */
+.drawer-multiselect-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* Individual control item in dropdown */
+.drawer-multiselect-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-14);
+  border-bottom: 1px solid var(--color-border-muted);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.drawer-multiselect-item:last-child {
+  border-bottom: none;
+}
+
+.drawer-multiselect-item:hover {
+  background-color: var(--color-secondary-05);
+}
+
+.drawer-multiselect-item input[type="checkbox"]:focus {
+  outline: 2px solid var(--color-primary-110);
+  outline-offset: 2px;
+}
+
+/* Checkbox styling */
+.drawer-multiselect-checkbox {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  margin-top: var(--space-2);
+  accent-color: var(--color-primary-110);
+  cursor: pointer;
+}
+
+/* Item content wrapper */
+.drawer-multiselect-item-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+}
+
+/* Control code (e.g., AC-1) */
+.drawer-multiselect-code {
+  display: block;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Control title */
+.drawer-multiselect-title {
+  display: block;
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-primary);
+  word-break: break-word;
+}
+
+/* Empty/Loading states */
+.drawer-multiselect-empty,
+.drawer-multiselect-loading {
+  padding: var(--space-20) var(--space-14);
+  text-align: center;
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-muted);
+}
+
+.drawer-multiselect-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+}
+
+/* Selected controls summary */
+.drawer-selected-controls-summary {
+  margin-top: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  background: #ecfdf5;
+  border-left: 3px solid var(--color-primary-110);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-2xl);
+  color: #166534;
+}
+
+.drawer-selected-controls-summary strong {
+  font-weight: var(--font-weight-medium);
+}
+
+/* Required indicator (asterisk) */
+.modal-required {
+  color: var(--color-text-error);
+  margin-left: var(--space-2);
+}
+
+/* Media queries for responsive design */
+@media (max-width: 768px) {
+  .drawer-multiselect-dropdown {
+    position: fixed;
+    top: auto;
+    left: var(--space-16);
+    right: var(--space-16);
+    bottom: var(--space-16);
+    border-radius: var(--radius-lg);
+    max-height: 60vh;
+  }
+
+  .drawer-multiselect-item {
+    padding: var(--space-14) var(--space-16);
+  }
+}
+
+/* Scrollbar styling for dropdown */
+.drawer-multiselect-dropdown::-webkit-scrollbar {
+  width: 8px;
+}
+
+.drawer-multiselect-dropdown::-webkit-scrollbar-track {
+  background: var(--color-secondary-05);
+  border-radius: 4px;
+}
+
+.drawer-multiselect-dropdown::-webkit-scrollbar-thumb {
+  background: var(--color-border-light);
+  border-radius: 4px;
+}
+
+.drawer-multiselect-dropdown::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-muted);
+}

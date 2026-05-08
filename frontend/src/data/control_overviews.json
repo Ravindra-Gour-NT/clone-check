@@ -1,0 +1,34 @@
+{
+  "ui": {
+    "controlNotFound": "Control Not Found.",
+    "backToControls": "Back to Controls",
+    "onThisPage": "On This Page",
+    "primaryEvidence": "Primary Evidence",
+    "supplementaryEvidence": "Supplementary Evidence"
+  },
+  "default": {
+    "sectionLabels": {
+      "simpleDefinition": "Simple Definition",
+      "purpose": "Purpose / Why It Matters",
+      "keyComponents": "Key Components / Elements",
+      "implementationExamples": "Common Implementation Examples",
+      "evidence": "Evidence Examples",
+      "faq": "FAQ",
+      "relationshipToOther": "Relationship To Other Controls / Criteria",
+      "actionableSteps": "Actionable Steps / Checklist",
+      "pitfalls": "Potential Pitfalls / Common Mistakes"
+    },
+    "sections": {
+      "simpleDefinition": "No detailed overview available for this control. Use the control title and description above as reference.",
+      "purpose": "",
+      "keyComponents": "",
+      "implementationExamples": "",
+      "evidencePrimary": [],
+      "evidenceSupplementary": [],
+      "faq": [],
+      "relationshipToOther": "",
+      "actionableSteps": [],
+      "pitfalls": []
+    }
+  }
+}

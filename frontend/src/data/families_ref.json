@@ -1,0 +1,15 @@
+[
+  { "id": "CF1", "title": "Control Environment" },
+  { "id": "CF2", "title": "Communication and Information" },
+  { "id": "CF3", "title": "Risk Assessment" },
+  { "id": "CF4", "title": "Monitoring Activities" },
+  { "id": "CF5", "title": "Control Activities" },
+  { "id": "CF6", "title": "Logical and Physical Access Controls" },
+  { "id": "CF7", "title": "System Operations" },
+  { "id": "CF8", "title": "Change Management" },
+  { "id": "CF9", "title": "Risk Mitigation" },
+  { "id": "CF10", "title": "Additional Criteria for Availability" },
+  { "id": "CF11", "title": "Additional Criteria for Processing Integrity" },
+  { "id": "CF12", "title": "Additional Criteria for Confidentiality" },
+  { "id": "CF13", "title": "Additional Criteria for Privacy" }
+]

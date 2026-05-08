@@ -1,0 +1,114 @@
+/* ====================================
+   Modal component
+   ==================================== */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Raise above drawers and other overlays */
+  z-index: calc(var(--z-dropdown) + 100);
+  padding: var(--space-24);
+}
+
+.modal {
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-light);
+  box-shadow: 0 var(--space-8) var(--space-32) var(--shadow-dark);
+  max-width: 32rem;
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-20) var(--space-24);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.modal-title {
+  font-size: var(--font-size-5xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-dark);
+  margin: 0;
+}
+
+.modal-body {
+  padding: var(--space-24);
+  overflow: auto;
+}
+
+.modal-footer {
+  padding: var(--space-20) var(--space-24);
+  border-top: 1px solid var(--color-border-light);
+}
+
+/* Form styles (for content inside modal body) */
+.modal-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-24);
+}
+
+.modal-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.modal-label {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.modal-required {
+  color: var(--color-primary-110);
+}
+
+.modal-input {
+  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xl);
+  font-family: var(--font-family-primary);
+}
+
+.modal-input:focus {
+  outline: none;
+  border-color: var(--color-primary-110);
+}
+
+.modal-input--error {
+  border-color: var(--color-text-error);
+}
+
+.modal-textarea {
+  resize: vertical;
+  min-height: 4rem;
+}
+
+.modal-select {
+  cursor: pointer;
+  appearance: auto;
+}
+
+.modal-error {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-error);
+  margin-top: calc(-1 * var(--space-8));
+}
+
+@media (max-width: 768px) {
+  .modal-form {
+    grid-template-columns: 1fr;
+  }
+}
