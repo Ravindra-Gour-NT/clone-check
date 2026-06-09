@@ -3,11 +3,13 @@ package com.nucleusteq.isms.dto;
 import com.nucleusteq.isms.model.Control;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
 import lombok.Data;
 
 import java.util.List;
 
 @Data
+@Builder
 public class ProjectTemplateRequest {
 
     @NotBlank(message = "Name is required")

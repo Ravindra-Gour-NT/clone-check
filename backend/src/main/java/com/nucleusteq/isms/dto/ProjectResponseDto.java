@@ -25,4 +25,6 @@ public class ProjectResponseDto {
 
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+
+    private Integer projectControlCount;
 }

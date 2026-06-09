@@ -162,39 +162,48 @@ public class ProjectService {
         projectRepository.delete(project);
     }
 
-    private ProjectResponseDto mapToDto(
-            Project project
-    ) {
-
+    private ProjectResponseDto mapToDto(Project project) {
         return ProjectResponseDto.builder()
                 .id(project.getId())
-
-                .organizationId(
-                        project.getOrganization().getId()
-                )
-                .organizationName(
-                        project.getOrganization().getName()
-                )
-
-                .templateId(
-                        project.getTemplate().getId()
-                )
-                .templateName(
-                        project.getTemplate().getName()
-                )
-
                 .name(project.getName())
                 .status(project.getStatus())
-
+                .organizationId(
+                        project.getOrganization() != null
+                                ? project.getOrganization().getId()
+                                : null
+                )
+                .organizationName(
+                        project.getOrganization() != null
+                                ? project.getOrganization().getName()
+                                : null
+                )
+                .templateId(
+                        project.getTemplate() != null
+                                ? project.getTemplate().getId()
+                                : null
+                )
+                .templateName(
+                        project.getTemplate() != null
+                                ? project.getTemplate().getName()
+                                : null
+                )
                 .createdByUserId(
-                        project.getCreatedBy().getUserId()
+                        project.getCreatedBy() != null
+                                ? project.getCreatedBy().getUserId()
+                                : null
                 )
                 .createdByUserName(
-                        project.getCreatedBy().getFullName()
+                        project.getCreatedBy() != null
+                                ? project.getCreatedBy().getFullName()
+                                : null
                 )
-
                 .createdAt(project.getCreatedAt())
                 .updatedAt(project.getUpdatedAt())
+                .projectControlCount(
+                        project.getProjectControls() != null
+                                ? project.getProjectControls().size()
+                                : 0
+                )
                 .build();
     }
 }
