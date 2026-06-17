@@ -5,7 +5,6 @@ import com.nucleusteq.isms.dto.ControlDTO;
 import com.nucleusteq.isms.dto.ControlDeleteRequest;
 import com.nucleusteq.isms.dto.ControlStatusUpdateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
-import com.nucleusteq.isms.model.EvidenceFile;
 import com.nucleusteq.isms.service.ControlService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
