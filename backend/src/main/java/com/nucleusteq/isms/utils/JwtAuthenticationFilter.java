@@ -1,6 +1,10 @@
 package com.nucleusteq.isms.utils;
 
 import com.nucleusteq.isms.enums.UserRole;
+import com.nucleusteq.isms.model.RolePermissionRepository;
+import com.nucleusteq.isms.model.UserRoleType;
+import com.nucleusteq.isms.security.AuthorizationContext;
+import com.nucleusteq.isms.security.AuthorizationContextHolder;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -31,7 +36,8 @@ import java.util.Collections;
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtTokenProvider tokenProvider;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final RolePermissionRepository rolePermissionRepository;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request)
@@ -51,35 +57,63 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String token = getJwtFromRequest(request);
+        try {
+            String token = jwtTokenProvider.getTokenFromRequest(request);
 
-        if (StringUtils.hasText(token)
-                && tokenProvider.validateToken(token)) {
+            if (token != null && jwtTokenProvider.validateToken(token)) {
 
-            String email = tokenProvider.getEmailFromToken(token);
+                // Extract user information from JWT
+                Long userId = jwtTokenProvider.getUserIdFromToken(token);
+                String email = jwtTokenProvider.getEmailFromToken(token);
+                UserRoleType roleType = jwtTokenProvider.getRoleTypeFromToken(token);
+                Long organizationId = jwtTokenProvider.getOrganizationIdFromToken(token);
+                Long departmentId = jwtTokenProvider.getDepartmentIdFromToken(token);
+                String firstName = jwtTokenProvider.getFirstNameFromToken(token);
+                String lastName = jwtTokenProvider.getLastNameFromToken(token);
 
-            UserRole role = tokenProvider.getRoleFromToken(token);
+                // Get permissions for this role
+                var permissions = rolePermissionRepository.findByRoleType(roleType)
+                        .stream()
+                        .map(rp -> rp.getPermission())
+                        .collect(java.util.stream.Collectors.toSet());
 
-            GrantedAuthority authority =
-                    new SimpleGrantedAuthority("ROLE_" + role.name());
+                // Build AuthorizationContext
+                AuthorizationContext authContext = AuthorizationContext.builder()
+                        .userId(userId)
+                        .email(email)
+                        .roleType(roleType)
+                        .organizationId(organizationId)
+                        .departmentId(departmentId)
+                        .firstName(firstName)
+                        .lastName(lastName)
+                        .permissions(permissions)
+                        .active(true)
+                        .build();
 
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            email,
-                            null,
-                            Collections.singletonList(authority)
-                    );
+                // Set AuthorizationContext in ThreadLocal
+                AuthorizationContextHolder.setContext(authContext);
 
-            authentication.setDetails(
-                    new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-            );
+                // Create Spring Authentication
+                Authentication authentication = new UsernamePasswordAuthenticationToken(
+                        email,
+                        null,
+                        authContext.getAuthorities()
+                );
 
-            SecurityContextHolder.getContext()
-                    .setAuthentication(authentication);
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+
+                log.debug("User {} authenticated with role {}", email, roleType);
+            }
+
+            filterChain.doFilter(request, response);
+
+        } catch (Exception exception) {
+            log.error("Could not set user authentication in security context", exception);
+            filterChain.doFilter(request, response);
+        } finally {
+            // Clean up ThreadLocal
+            AuthorizationContextHolder.clearContext();
         }
-
-        filterChain.doFilter(request, response);
     }
 
     private String getJwtFromRequest(HttpServletRequest request) {

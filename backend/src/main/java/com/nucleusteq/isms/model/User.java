@@ -44,6 +44,14 @@ public class User {
     @JoinColumn(name = "organization_id")
     private Organization organization;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "primary_department_id")
+    private Department primaryDepartment;
+
+    @Column(name = "role_type", nullable = false)
+    @Enumerated(EnumType.STRING)
+    private UserRoleType roleType;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
