@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.utils;
 
 import com.nucleusteq.isms.enums.UserRole;
+import com.nucleusteq.isms.model.UserRoleType;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.JwtException;
@@ -29,12 +30,16 @@ public class JwtTokenProvider {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(Long userId, String email, UserRole role, String firstName, String lastName) {
+    public String generateToken(Long userId, String email, UserRole role, String firstName, String lastName, UserRoleType roleType,
+                                Long organizationId, Long departmentId) {
 
         return Jwts.builder()
                 .subject(email)
                 .claim("userId", userId)
                 .claim("role", role.name())
+                .claim("roleType", roleType.name())
+                .claim("organizationId", organizationId)
+                .claim("departmentId", departmentId)
                 .claim("firstName", firstName)
                 .claim("lastName", lastName)
                 .issuedAt(new Date())
@@ -112,5 +117,53 @@ public class JwtTokenProvider {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /**     * Generate token with extended claims including roleType, organization, and department     */
+    public String generateToken(
+            Long userId,
+            String email,
+            UserRoleType roleType,
+            Long organizationId,
+            Long departmentId,
+            String firstName,
+            String lastName) {
+
+        return Jwts.builder()
+                .subject(email)
+                .claim("userId", userId)
+                .claim("roleType", roleType != null ? roleType.name() : null)
+                .claim("organizationId", organizationId)
+                .claim("departmentId", departmentId)
+                .claim("firstName", firstName)
+                .claim("lastName", lastName)
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    /**     * Extract UserRoleType from token     */
+    public UserRoleType getRoleTypeFromToken(String token) {
+        String roleTypeStr = getClaims(token).get("roleType", String.class);
+        if (roleTypeStr == null) {
+            return null;
+        }
+        try {
+            return UserRoleType.valueOf(roleTypeStr);
+        } catch (IllegalArgumentException e) {
+            log.error("Invalid role type in token: {}", roleTypeStr);
+            return null;
+        }
+    }
+
+    /**     * Extract organization ID from token     */
+    public Long getOrganizationIdFromToken(String token) {
+        return getClaims(token).get("organizationId", Long.class);
+    }
+
+    /**     * Extract department ID from token     */
+    public Long getDepartmentIdFromToken(String token) {
+        return getClaims(token).get("departmentId", Long.class);
     }
 }

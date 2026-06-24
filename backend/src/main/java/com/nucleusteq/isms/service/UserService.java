@@ -50,7 +50,10 @@ public class UserService {
                 user.getEmail(),
                 user.getRole(),
                 user.getFirstName(),
-                user.getLastName()
+                user.getLastName(),
+                user.getRoleType(),
+                user.getOrganization().getId(),
+                user.getPrimaryDepartment().getId()
         );
 
         log.info("User authenticated successfully: {}", user.getEmail());

@@ -101,6 +101,7 @@ class PolicyControllerTest {
     @Test
     @DisplayName("Should delete policy successfully")
     void deletePolicy() throws Exception {
+
         doNothing().when(service).delete(1L,"For testing");
 
         mockMvc.perform(delete("/api/policies/1"))

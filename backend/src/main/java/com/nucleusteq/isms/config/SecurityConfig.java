@@ -82,13 +82,36 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
-
+                        // Public endpoints
                         .requestMatchers("/auth/**").permitAll()
-
                         .requestMatchers("/api/health").permitAll()
-
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
+                        // Protected endpoints - Portal Admin only
+                        .requestMatchers("/api/policies/create").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/controls/create").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/template/**").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
+
+                        // Organization Admin endpoints
+                        .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORGANIZATION_ADMIN")
+                        .requestMatchers("/api/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORGANIZATION_ADMIN")
+                        .requestMatchers("/api/projects/*/scope-controls").hasAnyRole("PORTAL_ADMIN", "ORGANIZATION_ADMIN")
+
+                        // Department Head endpoints
+                        .requestMatchers("/api/departments/*/overview").hasAnyRole("DEPARTMENT_HEAD", "ORGANIZATION_ADMIN", "PORTAL_ADMIN")
+                        .requestMatchers("/api/departments/*/controls").hasAnyRole("DEPARTMENT_HEAD", "ORGANIZATION_ADMIN", "PORTAL_ADMIN")
+
+                        // Evidence Collector endpoints
+                        .requestMatchers("/api/evidence/upload").hasAnyRole("EVIDENCE_COLLECTOR", "DEPARTMENT_HEAD", "ORGANIZATION_ADMIN", "PORTAL_ADMIN")
+                        .requestMatchers("/api/evidence/*/download").hasAnyRole("EVIDENCE_COLLECTOR", "DEPARTMENT_INTERNAL_AUDITOR", "ORGANIZATION_INTERNAL_AUDITOR", "EXTERNAL_AUDITOR", "ORGANIZATION_ADMIN", "PORTAL_ADMIN")
+
+                        // Auditor endpoints
+                        .requestMatchers("/api/audit/**").hasAnyRole("DEPARTMENT_INTERNAL_AUDITOR", "ORGANIZATION_INTERNAL_AUDITOR", "EXTERNAL_AUDITOR", "ORGANIZATION_ADMIN", "PORTAL_ADMIN")
+                        .requestMatchers("/api/evidence/approve").hasAnyRole("DEPARTMENT_INTERNAL_AUDITOR", "ORGANIZATION_INTERNAL_AUDITOR", "EXTERNAL_AUDITOR", "ORGANIZATION_ADMIN", "PORTAL_ADMIN")
+
+                        // All other authenticated endpoints
                         .anyRequest().authenticated()
                 )
 
