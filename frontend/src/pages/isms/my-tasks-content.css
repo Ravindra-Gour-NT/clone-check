@@ -1,0 +1,26 @@
+/* ====================================
+   My Tasks (Evidence Collector)
+   ==================================== */
+
+.my-tasks-content .tsc-subtitle {
+  max-width: 42rem;
+}
+
+.my-tasks-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-16);
+  margin-bottom: var(--space-20);
+}
+
+@media (max-width: 768px) {
+  .my-tasks-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+.my-tasks-note {
+  font-size: var(--font-size-lg);
+  color: var(--color-text-muted);
+  font-style: italic;
+}

@@ -9,6 +9,9 @@ import { ControlsContent } from "./ControlsContent.jsx"
 import { ISMSDashboardContent } from "./ISMSDashboardContent.jsx"
 import { PolicyRepositoryContent } from "./PolicyRepositoryContent.jsx"
 import { ProjectTemplatesContent } from "./ProjectTemplatesContent.jsx"
+import { ProjectScopingContent } from "./ProjectScopingContent.jsx"
+import { MyTasksContent } from "./MyTasksContent.jsx"
+import { ReviewQueueContent } from "./ReviewQueueContent.jsx"
 import "../../assets/css/custom-css/Dashboard.css"
 import "../../assets/css/custom-css/ISMS.css"
 import iconDashboard from "../../assets/icons/dashboard.svg"
@@ -18,11 +21,17 @@ import iconTrust from "../../assets/icons/trust.svg"
 import iconFamilies from "../../assets/icons/families.svg"
 import iconBook from "../../assets/icons/book.svg"
 import iconReports from "../../assets/icons/reports.svg"
+import iconScoping from "../../assets/icons/scoping.svg"
+import iconTasks from "../../assets/icons/tasks.svg"
+import iconReviewQueue from "../../assets/icons/review-queue.svg"
 
 const SIDEBAR_ITEMS = [
   { key: "isms-dashboard", label: "ISMS Dashboard", path: "/isms", icon: "dashboard" },
   { key: "project-templates", label: "Project Templates", path: "/isms/project-templates", icon: "template" },
+  { key: "project-scoping", label: "Project Scoping", path: "/isms/project-scoping", icon: "scoping" },
   { key: "controls", label: "Controls", path: "/isms/controls", icon: "document" },
+  { key: "my-tasks", label: "My Tasks", path: "/isms/my-tasks", icon: "tasks" },
+  { key: "review-queue", label: "Review Queue", path: "/isms/review-queue", icon: "reviewQueue" },
   { key: "trust-service-criteria", label: "Trust Service Criteria", path: "/isms/trust-service-criteria", icon: "trust" },
   { key: "control-families", label: "Control Families", path: "/isms/control-families", icon: "families" },
   { key: "policy-repository", label: "Policy Repository", path: "/isms/policy-repository", icon: "book" },
@@ -37,6 +46,9 @@ const ICON_MAP = {
   families: iconFamilies,
   book: iconBook,
   reports: iconReports,
+  scoping: iconScoping,
+  tasks: iconTasks,
+  reviewQueue: iconReviewQueue,
 }
 
 function ISMS() {
@@ -79,6 +91,12 @@ function ISMS() {
             <ControlDetailView controlId={controlIdFromUrl} />
           ) : activeSidebarKey === "project-templates" ? (
             <ProjectTemplatesContent />
+          ) : activeSidebarKey === "project-scoping" ? (
+            <ProjectScopingContent />
+          ) : activeSidebarKey === "my-tasks" ? (
+            <MyTasksContent />
+          ) : activeSidebarKey === "review-queue" ? (
+            <ReviewQueueContent />
           ) : activeSidebarKey === "trust-service-criteria" ? (
             <TrustServiceCriteriaContent />
           ) : activeSidebarKey === "control-families" ? (
