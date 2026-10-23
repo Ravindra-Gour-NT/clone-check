@@ -37,10 +37,12 @@ public class Policy {
     @Column(name = "file_path")
     private String filePath;
 
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
 
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "updated_by", nullable = false)
     private User updatedBy;
