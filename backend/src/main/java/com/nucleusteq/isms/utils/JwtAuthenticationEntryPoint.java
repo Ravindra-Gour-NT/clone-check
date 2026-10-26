@@ -28,9 +28,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
         log.error("Authentication error: {}", authException.getMessage());
 
         response.setContentType("application/json;charset=UTF-8");
-
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-
         ApiResponse<Object> apiResponse = ApiResponse.builder()
                 .success(false)
                 .error("UNAUTHORIZED")

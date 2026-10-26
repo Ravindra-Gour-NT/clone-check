@@ -6,5 +6,4 @@ public enum UserRole {
     INTERNAL_AUDITOR,
     CONTRIBUTOR,
     EXTERNAL_AUDITOR
-
 }

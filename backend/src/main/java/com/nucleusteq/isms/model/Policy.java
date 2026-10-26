@@ -6,6 +6,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 @Entity
 @Table(name = "policies",
@@ -37,12 +38,17 @@ public class Policy {
     @Column(name = "file_path")
     private String filePath;
 
+    // Replace lines 40-46 in Policy.java with this:
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "password", "department", "organization", "roles"})
     private User createdBy;
 
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "updated_by", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "password", "department", "organization", "roles"})
     private User updatedBy;
 
     @Column(name = "created_at", updatable = false, nullable = false)

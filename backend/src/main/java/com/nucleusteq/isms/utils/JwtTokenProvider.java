@@ -67,7 +67,6 @@ public class JwtTokenProvider {
     }
 
     public Long getUserIdFromToken(String token) {
-
         return getClaims(token).get("userId", Long.class);
     }
 

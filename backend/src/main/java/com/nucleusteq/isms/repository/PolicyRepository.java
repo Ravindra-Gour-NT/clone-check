@@ -11,9 +11,9 @@ import java.util.Optional;
 public interface PolicyRepository extends JpaRepository<Policy, Long> {
     Optional<Policy> findByNameAndVersion(String name, String version);
 
-    @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.createdBy LEFT JOIN FETCH p.updatedBy")
+    @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.createdBy LEFT JOIN FETCH p.updatedBy LEFT JOIN FETCH p.controls")
     List<Policy> findAllWithAssociations();
 
-    @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.createdBy LEFT JOIN FETCH p.updatedBy WHERE p.policyId = :id")
+    @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.createdBy LEFT JOIN FETCH p.updatedBy LEFT JOIN FETCH p.controls WHERE p.policyId = :id")
     Optional<Policy> findByIdWithAssociations(@Param("id") Long id);
 }

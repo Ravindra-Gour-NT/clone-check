@@ -31,7 +31,7 @@ public class PolicyService {
     @Autowired
     private AuditService auditService;
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheConfig.CACHE_POLICIES, key = "'all'")
+    //@Cacheable(cacheNames = CacheConfig.CACHE_POLICIES, key = "'all'")
     public List<Policy> getAll() {
         List<Policy> policies = repo.findAllWithAssociations();
 
