@@ -371,13 +371,13 @@ DO $$ BEGIN
 END $$;
 
 -- Validate user belongs to organization for role assignment
-DO $$ BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'check_user_org_match'
-    ) THEN
-        ALTER TABLE user_role_mapping ADD CONSTRAINT check_user_org_match CHECK ((SELECT organization_id FROM users WHERE user_id = user_role_mapping.user_id) = organization_id);
-    END IF;
-END $$;
+-- DO $$ BEGIN
+--    IF NOT EXISTS (
+--         SELECT 1 FROM pg_constraint WHERE conname = 'check_user_org_match'
+--     ) THEN
+--         ALTER TABLE user_role_mapping ADD CONSTRAINT check_user_org_match CHECK ((SELECT organization_id FROM users WHERE user_id = user_role_mapping.user_id) = organization_id);
+--     END IF;
+-- END $$;
 
 -- =====================================================
 -- PHASE 7: SUPABASE ROLS PREPARATION
