@@ -1,3 +1,7 @@
+
+
+
+
 -- Separate table for evidence file storage; one or more files per evidence point.
 CREATE TABLE IF NOT EXISTS evidence_files (
     id                  BIGSERIAL PRIMARY KEY,
