@@ -50,4 +50,10 @@ public class Organization {
 
     @OneToMany(mappedBy = "organization", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Project> projects = new ArrayList<>();
+
+    @OneToOne(mappedBy = "organization", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Address address;
+
+    @OneToOne(mappedBy = "organization", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Contact contact;
 }
