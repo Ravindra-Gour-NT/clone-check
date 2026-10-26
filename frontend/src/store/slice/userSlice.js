@@ -19,9 +19,28 @@ export const googleLoginUser = createAsyncThunk(
   }
 )
 
+// Helper to read initial state from localStorage safely
+const getInitialUserState = () => {
+  try {
+    const savedUser = localStorage.getItem("user")
+    const token = localStorage.getItem("accessToken")
+    if (savedUser && token) {
+      const parsed = JSON.parse(savedUser)
+      return {
+        userObj: parsed,
+        role: parsed.role || null
+      }
+    }
+  } catch (e) {
+    console.error("Failed to parse user from localStorage", e)
+  }
+  return { userObj: null, role: null }
+}
+const initialAuth = getInitialUserState()
+
 const initialState = {
-  userObj: null,
-  role: null,
+  userObj: initialAuth.userObj,
+  role: initialAuth.role,
   error: null,
   loading: false,
 }
@@ -40,6 +59,8 @@ const userSlice = createSlice({
       state.role = null
       state.error = null
       state.loading = false
+      localStorage.removeItem("user")
+      localStorage.removeItem("accessToken")
     },
     clearError: (state) => {
       state.error = null
@@ -57,6 +78,7 @@ const userSlice = createSlice({
         const data = payload?.data ?? payload
         state.userObj = data?.user ?? data?.userObj ?? data ?? payload
         state.role = data?.role ?? payload?.role ?? null
+        localStorage.setItem("user", JSON.stringify(state.userObj))
       })
       .addCase(loginUser.rejected, (state, { payload }) => {
         state.loading = false
@@ -72,6 +94,7 @@ const userSlice = createSlice({
         const data = payload?.data ?? payload
         state.userObj = data?.user ?? data?.userObj ?? data
         state.role = data?.role ?? payload?.role ?? null
+        localStorage.setItem("user", JSON.stringify(state.userObj))
       })
       .addCase(googleLoginUser.rejected, (state, { payload }) => {
         state.loading = false

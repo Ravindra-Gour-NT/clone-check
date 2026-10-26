@@ -12,7 +12,11 @@ const STORAGE_REFRESH = "refreshToken"
 function storeTokensFromResponse(response) {
   const body = response.data
   const data = body?.data
-  if (data?.token) localStorage.setItem(STORAGE_ACCESS, data.token)
+  if (data?.token) {
+    localStorage.setItem(STORAGE_ACCESS, data.token)
+    // Save user profile details returned by your backend
+   localStorage.setItem("user", JSON.stringify(data))
+  }
   if (body?.accessToken) localStorage.setItem(STORAGE_ACCESS, body.accessToken)
   if (body?.refreshToken) localStorage.setItem(STORAGE_REFRESH, body.refreshToken)
 }
