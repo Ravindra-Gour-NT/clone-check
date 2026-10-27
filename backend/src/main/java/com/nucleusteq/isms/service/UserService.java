@@ -3,6 +3,7 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserDto;
 import com.nucleusteq.isms.dto.UserLoginRequest;
+import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
@@ -15,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -44,11 +47,15 @@ public class UserService {
             throw new IllegalArgumentException("Invalid email or password");
         }
 
+        Organization organization= user.getOrganization();
+        Long organizationId = organization != null ? organization.getId(): null;
+        List<String> roles = List.of(user.getRole().name());
         // generate JWT
         String token = jwtTokenProvider.generateToken(
                 user.getUserId(),
                 user.getEmail(),
-                user.getRole(),
+                organizationId,
+                roles,
                 user.getFirstName(),
                 user.getLastName()
         );
