@@ -1,0 +1,360 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react"
+import "../../assets/css/custom-css/trust-services.css"
+import { Button } from "../../components/button/Button.jsx"
+import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
+import { Table } from "../../components/table/Table.jsx"
+import { Toast } from "../../components/toast/Toast.jsx"
+import {
+  createOrganization,
+  getOrganizations,
+  getOrganizationSummary,
+  getOrganizationById,
+  updateOrganization,
+  deactivateOrganization,
+  organizationApiUsesMockData,
+} from "../../service/OrganizationApi.js"
+import "./organizations-content.css"
+
+const EMPTY_FORM = {
+  name: "",
+  planType: "STARTER",
+  addressLine: "",
+  city: "",
+  state: "",
+  country: "",
+  zipPinCode: "",
+  contactName: "",
+  contactEmail: "",
+  contactPhone: "",
+  adminFirstName: "",
+  adminMiddleName: "",
+  adminLastName: "",
+  adminEmail: "",
+  adminPassword: "",
+}
+
+function StatusBadge({ status }) {
+  const value = String(status || "UNKNOWN").toUpperCase()
+  return <span className={`org-list-status org-list-status--${value.toLowerCase()}`}>{value}</span>
+}
+
+const COLUMNS = [
+  { id: "id", label: "ID" },
+  { id: "name", label: "Organization" },
+  { id: "planType", label: "Plan" },
+  { id: "contactEmail", label: "Organization POC" },
+  { id: "orgAdminEmail", label: "Org Admin" },
+  { id: "status", label: "Status", renderCell: (_, row) => <StatusBadge status={row.status} /> },
+  { id: "_action", label: "Actions", type: "action" },
+]
+
+function formFromOrganization(org) {
+  return {
+    ...EMPTY_FORM,
+    name: org?.name ?? org?.organization?.name ?? "",
+    planType: org?.planType ?? org?.organization?.planType ?? "STARTER",
+    addressLine: org?.address?.addressLine ?? org?.addressLine ?? "",
+    city: org?.address?.city ?? org?.city ?? "",
+    state: org?.address?.state ?? org?.state ?? "",
+    country: org?.address?.country ?? org?.country ?? "",
+    zipPinCode: org?.address?.zipPinCode ?? org?.zipPinCode ?? "",
+    contactName: org?.contact?.name ?? org?.contactName ?? "",
+    contactEmail: org?.contact?.email ?? org?.contactEmail ?? "",
+    contactPhone: org?.contact?.phone ?? org?.contactPhone ?? "",
+  }
+}
+
+function organizationPayloadFromForm(form) {
+  return {
+    organization: {
+      name: form.name.trim(),
+      planType: form.planType,
+    },
+    address: {
+      addressLine: form.addressLine.trim(),
+      city: form.city.trim(),
+      state: form.state.trim(),
+      country: form.country.trim(),
+      zipPinCode: form.zipPinCode.trim(),
+    },
+    contact: {
+      name: form.contactName.trim(),
+      email: form.contactEmail.trim(),
+      phone: form.contactPhone.trim(),
+    },
+  }
+}
+
+export function OrganizationsContent() {
+  const [organizations, setOrganizations] = useState([])
+  const [summary, setSummary] = useState({ total: 0, active: 0, inactive: 0 })
+  const [searchQuery, setSearchQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState("ALL")
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [form, setForm] = useState({ ...EMPTY_FORM })
+  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [toastVisible, setToastVisible] = useState(false)
+  const [toastMessage, setToastMessage] = useState("")
+  const mockMode = organizationApiUsesMockData()
+
+  const showToast = (message) => {
+    setToastMessage(message)
+    setToastVisible(true)
+  }
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [result, totals] = await Promise.all([
+        getOrganizations({ page: 0, size: 1000, search: searchQuery, status: statusFilter }),
+        getOrganizationSummary(),
+      ])
+      setOrganizations(result.content || [])
+      setSummary(totals)
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
+    } finally {
+      setLoading(false)
+    }
+  }, [searchQuery, statusFilter])
+
+  useEffect(() => { loadData() }, [loadData])
+
+  const tableRows = useMemo(() => organizations.map((org) => ({
+    ...org,
+    contactEmail: org.contact?.email ?? org.contactEmail ?? "—",
+    orgAdminEmail: org.orgAdmin?.email ?? org.admin?.email ?? org.orgAdminEmail ?? "—",
+  })), [organizations])
+
+  const updateField = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }))
+    setErrors((current) => ({ ...current, [key]: undefined }))
+  }
+
+  const openCreate = () => {
+    setEditingId(null)
+    setForm({ ...EMPTY_FORM })
+    setErrors({})
+    setFormOpen(true)
+  }
+
+  const openEdit = async (row) => {
+    try {
+      const org = await getOrganizationById(row.id)
+      setEditingId(row.id)
+      setForm(formFromOrganization(org))
+      setErrors({})
+      setFormOpen(true)
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Unable to load organization.")
+    }
+  }
+
+  const validate = () => {
+    const next = {}
+    if (!form.name.trim()) next.name = "Organization name is required."
+    if (form.contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
+      next.contactEmail = "Enter a valid POC email address."
+    }
+    if (!editingId && !form.adminFirstName.trim()) next.adminFirstName = "First name is required."
+    if (!editingId && !form.adminLastName.trim()) next.adminLastName = "Last name is required."
+    if (!editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) next.adminEmail = "Enter a valid Org Admin email."
+    if (!editingId && form.adminPassword.length < 8) next.adminPassword = "Password must contain at least 8 characters."
+    setErrors(next)
+    return Object.keys(next).length === 0
+  }
+
+  const handleSave = async () => {
+    if (!validate()) return
+    setSubmitting(true)
+    try {
+      const basePayload = organizationPayloadFromForm(form)
+      if (editingId) {
+        // Update sends the same organization/address/contact sections as create.
+        await updateOrganization(editingId, basePayload)
+        showToast("Organization updated successfully.")
+      } else {
+        await createOrganization({
+          ...basePayload,
+          admin: {
+            firstName: form.adminFirstName.trim(),
+            middleName: form.adminMiddleName.trim(),
+            lastName: form.adminLastName.trim(),
+            email: form.adminEmail.trim(),
+            password: form.adminPassword,
+          },
+        })
+        showToast("Organization, POC, address, and initial Org Admin created.")
+      }
+      setFormOpen(false)
+      setForm({ ...EMPTY_FORM })
+      await loadData()
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Could not save organization.")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleView = async (row) => {
+    try {
+      setSelected(await getOrganizationById(row.id))
+      setDetailsOpen(true)
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Unable to load organization details.")
+    }
+  }
+
+  const handleDeactivate = async (row) => {
+    if (row.status === "INACTIVE") return
+    if (!window.confirm(`Mark "${row.name}" as inactive? Its records will be retained.`)) return
+    try {
+      await deactivateOrganization(row.id)
+      showToast(`${row.name} marked inactive.`)
+      await loadData()
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Could not deactivate organization.")
+    }
+  }
+
+  const summaryCards = [
+    { key: "ALL", label: "Total organizations", value: summary.total },
+    { key: "ACTIVE", label: "Active", value: summary.active },
+    { key: "INACTIVE", label: "Inactive", value: summary.inactive },
+  ]
+
+  return (
+    <div className="organizations-content">
+      <div className="organizations-heading-row">
+        <div>
+          <h2 className="tsc-title">Organizations</h2>
+          <p className="organizations-subtitle">Create, view, update, and deactivate organizations.</p>
+        </div>
+        <Button variant="primary" onClick={openCreate}>+ Add Organization</Button>
+      </div>
+
+      {mockMode && <div className="organizations-demo-note">Demo mode: changes are saved in this browser and are not sent to the backend.</div>}
+
+      <div className="organizations-summary-grid organizations-summary-grid--three" aria-label="Organization summary">
+        {summaryCards.map((card) => (
+          <button key={card.key} type="button" className={`organizations-summary-card ${statusFilter === card.key ? "is-selected" : ""}`} onClick={() => setStatusFilter(card.key)} aria-pressed={statusFilter === card.key}>
+            <span>{card.label}</span><strong>{card.value}</strong>
+          </button>
+        ))}
+      </div>
+
+      <div className="organizations-toolbar">
+        <Searchbar placeholder="Search organizations, POC, or Org Admin" value={searchQuery} onChange={setSearchQuery} ariaLabel="Search organizations" />
+        <label className="organizations-filter">Status
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+          </select>
+        </label>
+      </div>
+
+      {loading ? <div className="organizations-state">Loading organizations…</div> : tableRows.length ? (
+        <Table columns={COLUMNS} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
+          <div className="organizations-row-actions">
+            <Button variant="secondary" onClick={() => handleView(row)}>View</Button>
+            <Button variant="ghost" onClick={() => openEdit(row)}>Edit</Button>
+            {row.status !== "INACTIVE" && <Button variant="danger" onClick={() => handleDeactivate(row)}>Deactivate</Button>}
+          </div>
+        )} />
+      ) : <div className="organizations-state"><strong>No organizations found.</strong><p>Try another search/status or add an organization.</p></div>}
+
+      <Drawer open={formOpen} onClose={() => setFormOpen(false)} title={editingId ? "Edit Organization" : "Add Organization"} panelClassName="drawer-panel--wide" footer={(
+        <><Button variant="ghost" onClick={() => setFormOpen(false)}>Cancel</Button><Button variant="primary" disabled={submitting} onClick={handleSave}>{submitting ? "Saving…" : editingId ? "Save Changes" : "Create Organization"}</Button></>
+      )}>
+        <div className="organizations-form-section">
+          <h3>Organization Details</h3>
+          <div className="organizations-form-grid">
+            <Field label="Organization Name *" value={form.name} error={errors.name} onChange={(value) => updateField("name", value)} />
+            <label className="organizations-field"><span>Plan Type</span><select value={form.planType} onChange={(event) => updateField("planType", event.target.value)}><option value="STARTER">STARTER</option><option value="PROFESSIONAL">PROFESSIONAL</option><option value="ENTERPRISE">ENTERPRISE</option></select></label>
+          </div>
+        </div>
+
+        <div className="organizations-form-section">
+          <h3>Organization POC Details</h3>
+          <div className="organizations-form-grid">
+            <Field label="POC Name" value={form.contactName} onChange={(value) => updateField("contactName", value)} />
+            <Field label="POC Email" type="email" value={form.contactEmail} error={errors.contactEmail} onChange={(value) => updateField("contactEmail", value)} />
+            <Field label="POC Phone" type="tel" value={form.contactPhone} onChange={(value) => updateField("contactPhone", value)} />
+          </div>
+        </div>
+
+        <div className="organizations-form-section">
+          <h3>Headquarters Address</h3>
+          <div className="organizations-form-grid">
+            <Field label="Address Line" value={form.addressLine} onChange={(value) => updateField("addressLine", value)} />
+            <Field label="City" value={form.city} onChange={(value) => updateField("city", value)} />
+            <Field label="State" value={form.state} onChange={(value) => updateField("state", value)} />
+            <Field label="Country" value={form.country} onChange={(value) => updateField("country", value)} />
+            <Field label="ZIP/PIN Code" value={form.zipPinCode} onChange={(value) => updateField("zipPinCode", value)} />
+          </div>
+        </div>
+
+        {!editingId && <div className="organizations-form-section">
+          <h3>Initial Org Admin Details</h3>
+          <p>One Org Admin account is created with this organization. The password is used only for account creation.</p>
+          <div className="organizations-form-grid">
+            <Field label="First Name *" value={form.adminFirstName} error={errors.adminFirstName} onChange={(value) => updateField("adminFirstName", value)} />
+            <Field label="Middle Name" value={form.adminMiddleName} onChange={(value) => updateField("adminMiddleName", value)} />
+            <Field label="Last Name *" value={form.adminLastName} error={errors.adminLastName} onChange={(value) => updateField("adminLastName", value)} />
+            <Field label="Org Admin Email *" type="email" value={form.adminEmail} error={errors.adminEmail} onChange={(value) => updateField("adminEmail", value)} />
+            <Field label="Password *" type="password" value={form.adminPassword} error={errors.adminPassword} onChange={(value) => updateField("adminPassword", value)} autoComplete="new-password" />
+          </div>
+        </div>}
+      </Drawer>
+
+      <Drawer open={detailsOpen} onClose={() => setDetailsOpen(false)} title={selected?.name || "Organization Details"} panelClassName="drawer-panel--wide" footer={<Button variant="primary" onClick={() => setDetailsOpen(false)}>Close</Button>}>
+        {selected && <div className="organizations-details">
+          <div className="organizations-details-top"><StatusBadge status={selected.status} /><span>{selected.planType || selected.organization?.planType || "—"} plan</span><span>Organization ID: {selected.id}</span></div>
+          <section><h3>Organization Details</h3>
+            <Detail label="Name" value={selected.name ?? selected.organization?.name} />
+            <Detail label="Plan Type" value={selected.planType ?? selected.organization?.planType} />
+            <Detail label="Created" value={selected.createdAt ? new Date(selected.createdAt).toLocaleString() : "—"} />
+            <Detail label="Last Updated" value={selected.updatedAt ? new Date(selected.updatedAt).toLocaleString() : "—"} />
+          </section>
+          <section><h3>Organization POC Details</h3>
+            <Detail label="Name" value={selected.contact?.name ?? selected.contactName} />
+            <Detail label="Email" value={selected.contact?.email ?? selected.contactEmail} />
+            <Detail label="Phone" value={selected.contact?.phone ?? selected.contactPhone} />
+          </section>
+          <section><h3>Headquarters Address</h3>
+            <Detail label="Address Line" value={selected.address?.addressLine ?? selected.addressLine} />
+            <Detail label="City" value={selected.address?.city ?? selected.city} />
+            <Detail label="State" value={selected.address?.state ?? selected.state} />
+            <Detail label="Country" value={selected.address?.country ?? selected.country} />
+            <Detail label="ZIP/PIN Code" value={selected.address?.zipPinCode ?? selected.zipPinCode} />
+          </section>
+          <section><h3>Initial Org Admin</h3>
+            <Detail label="Name" value={[selected.orgAdmin?.firstName ?? selected.admin?.firstName, selected.orgAdmin?.middleName ?? selected.admin?.middleName, selected.orgAdmin?.lastName ?? selected.admin?.lastName].filter(Boolean).join(" ")} />
+            <Detail label="Email" value={selected.orgAdmin?.email ?? selected.admin?.email ?? selected.orgAdminEmail} />
+            <Detail label="Role" value={selected.orgAdmin?.role ?? selected.admin?.role ?? "ORG_ADMIN"} />
+            <p className="organizations-password-note">Password is not displayed or retrieved after creation.</p>
+          </section>
+          <section><h3>Organization Statistics</h3>
+            <Detail label="Departments" value={selected.stats?.departments ?? selected.departmentCount ?? 0} />
+            <Detail label="Users" value={selected.stats?.users ?? selected.userCount ?? 0} />
+          </section>
+        </div>}
+      </Drawer>
+
+      <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
+    </div>
+  )
+}
+
+function Field({ label, value, onChange, error, type = "text", autoComplete }) {
+  return <label className="organizations-field"><span>{label}</span><input type={type} value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={!!error} autoComplete={autoComplete} />{error && <small className="organizations-field-error">{error}</small>}</label>
+}
+
+function Detail({ label, value }) {
+  return <div className="organizations-detail-row"><span>{label}</span><strong>{value || "—"}</strong></div>
+}

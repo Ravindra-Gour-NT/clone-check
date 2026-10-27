@@ -1,3 +1,97 @@
+// import React, { useMemo, useState } from "react"
+// import { Link, useLocation, useNavigate } from "react-router-dom"
+// import { useDispatch } from "react-redux"
+// import { logout } from "../store/slice/userSlice.js"
+// import { showSuccessMessage } from "../service/messageService.js"
+// import { clearAll as clearApiCache } from "../service/apiCache.js"
+// import "../assets/css/custom-css/header.css"
+
+// const NAV_TABS = [
+//   { key: "dashboard", label: "Dashboard", path: "/dashboard" },
+//   { key: "account", label: "Account", path: "/account" },
+//   { key: "isms", label: "ISMS", path: "/isms" },
+// ]
+
+// function Header() {
+//   const dispatch = useDispatch()
+//   const navigate = useNavigate()
+//   const location = useLocation()
+//   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+//   const activeItem = useMemo(() => {
+//     const current = NAV_TABS.find((item) => location.pathname.startsWith(item.path))
+//     return current ? current.label : "Dashboard"
+//   }, [location.pathname])
+
+//   const handleNavClick = () => {
+//     setMobileMenuOpen(false)
+//   }
+
+//   const toggleMobileMenu = () => {
+//     setMobileMenuOpen((prev) => !prev)
+//   }
+
+//   const handleLogout = () => {
+//     clearApiCache()
+//     dispatch(logout())
+//     localStorage.clear()
+//     showSuccessMessage("Successfully Logged Out.")
+//     navigate("/login", { replace: true })
+//   }
+
+//   return (
+//     <header className="header">
+//       <div className="container">
+//         <div className="logo">
+//           <div className="logo-icon">ISMS</div>
+//         </div>
+
+//         <nav className="nav">
+//           <ul className={`nav-list ${mobileMenuOpen ? "mobile-open" : ""}`}>
+//             {NAV_TABS.map((item) => (
+//               <li key={item.key} className={`nav-item ${activeItem === item.label ? "active" : ""}`}>
+//                 <Link to={item.path} className="nav-link" onClick={handleNavClick}>
+//                   {item.label}
+//                 </Link>
+//               </li>
+//             ))}
+
+//             <li className="nav-item cta-item">
+//               <button className="hamburger-menu" onClick={toggleMobileMenu} aria-label="Toggle menu">
+//                 <div className={`hamburger-icon ${mobileMenuOpen ? "open" : ""}`}>
+//                   <span />
+//                   <span />
+//                   <span />
+//                 </div>
+//               </button>
+
+//               {mobileMenuOpen && (
+//                 <ul className="ham-menus">
+//                   <li>
+//                     <Link to="/profile" className="dropdowns-link" onClick={handleNavClick}>
+//                       Profile
+//                     </Link>
+//                   </li>
+//                   <li>
+//                     <button className="logout-hdr-btn" onClick={handleLogout}>
+//                       Logout
+//                     </button>
+//                   </li>
+//                 </ul>
+//               )}
+//             </li>
+//           </ul>
+//         </nav>
+//       </div>
+//     </header>
+//   )
+// }
+
+// export default Header
+
+
+
+
 import React, { useMemo, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { useDispatch } from "react-redux"
@@ -19,7 +113,10 @@ function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const activeItem = useMemo(() => {
-    const current = NAV_TABS.find((item) => location.pathname.startsWith(item.path))
+    const current = NAV_TABS.find((item) =>
+      location.pathname.startsWith(item.path)
+    )
+
     return current ? current.label : "Dashboard"
   }, [location.pathname])
 
@@ -49,15 +146,28 @@ function Header() {
         <nav className="nav">
           <ul className={`nav-list ${mobileMenuOpen ? "mobile-open" : ""}`}>
             {NAV_TABS.map((item) => (
-              <li key={item.key} className={`nav-item ${activeItem === item.label ? "active" : ""}`}>
-                <Link to={item.path} className="nav-link" onClick={handleNavClick}>
+              <li
+                key={item.key}
+                className={`nav-item ${
+                  activeItem === item.label ? "active" : ""
+                }`}
+              >
+                <Link
+                  to={item.path}
+                  className="nav-link"
+                  onClick={handleNavClick}
+                >
                   {item.label}
                 </Link>
               </li>
             ))}
 
             <li className="nav-item cta-item">
-              <button className="hamburger-menu" onClick={toggleMobileMenu} aria-label="Toggle menu">
+              <button
+                className="hamburger-menu"
+                onClick={toggleMobileMenu}
+                aria-label="Toggle menu"
+              >
                 <div className={`hamburger-icon ${mobileMenuOpen ? "open" : ""}`}>
                   <span />
                   <span />
@@ -68,12 +178,19 @@ function Header() {
               {mobileMenuOpen && (
                 <ul className="ham-menus">
                   <li>
-                    <Link to="/profile" className="dropdowns-link" onClick={handleNavClick}>
+                    <Link
+                      to="/profile"
+                      className="dropdowns-link"
+                      onClick={handleNavClick}
+                    >
                       Profile
                     </Link>
                   </li>
                   <li>
-                    <button className="logout-hdr-btn" onClick={handleLogout}>
+                    <button
+                      className="logout-hdr-btn"
+                      onClick={handleLogout}
+                    >
                       Logout
                     </button>
                   </li>
