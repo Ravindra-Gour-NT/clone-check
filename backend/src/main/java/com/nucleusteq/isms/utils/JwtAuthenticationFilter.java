@@ -25,6 +25,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -51,35 +52,38 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String token = getJwtFromRequest(request);
+        TenantContext.clear();
 
-        if (StringUtils.hasText(token)
-                && tokenProvider.validateToken(token)) {
+        try {
+            String token = getJwtFromRequest(request);
 
-            String email = tokenProvider.getEmailFromToken(token);
+            if (StringUtils.hasText(token) && tokenProvider.validateToken(token)) {
+                String email = tokenProvider.getEmailFromToken(token);
+                Long organizationId = tokenProvider.getOrganizationIdFromToken(token);
+                List<String> roles = tokenProvider.getRolesFromToken(token);
 
-            UserRole role = tokenProvider.getRoleFromToken(token);
+                List<GrantedAuthority> authorities = roles.stream()
+                        .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                        .toList();
 
-            GrantedAuthority authority =
-                    new SimpleGrantedAuthority("ROLE_" + role.name());
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(email, null, authorities);
 
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            email,
-                            null,
-                            Collections.singletonList(authority)
-                    );
+                authentication.setDetails(
+                        new WebAuthenticationDetailsSource().buildDetails(request)
+                );
 
-            authentication.setDetails(
-                    new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-            );
+                SecurityContextHolder.getContext().setAuthentication(authentication);
 
-            SecurityContextHolder.getContext()
-                    .setAuthentication(authentication);
+                if (organizationId != null) {
+                    TenantContext.setOrganizationId(organizationId);
+                }
+            }
+
+            filterChain.doFilter(request, response);
+        } finally {
+            TenantContext.clear();
         }
-
-        filterChain.doFilter(request, response);
     }
 
     private String getJwtFromRequest(HttpServletRequest request) {
