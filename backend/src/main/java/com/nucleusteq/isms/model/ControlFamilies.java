@@ -30,6 +30,10 @@ public class ControlFamilies {
     @JoinColumn(name = "trust_services_criteria_id")
     private TrustServicesCriteria trustServicesCriteria;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 

@@ -61,6 +61,10 @@ public class Policy {
     @OneToMany(mappedBy = "policy")
     private List<Control> controls;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     public enum Status {
         ACTIVE,
         INACTIVE

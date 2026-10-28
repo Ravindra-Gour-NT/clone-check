@@ -31,6 +31,10 @@ public class Control {
     @JoinColumn(name = "control_family_id",nullable = false)
     private ControlFamilies controlFamilies;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     @Column(name = "control_code", nullable = false, length = 50, unique = true)
     private String controlCode; // e.g., "CC1.1.1"
 
