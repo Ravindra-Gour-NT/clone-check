@@ -1,5 +1,7 @@
 package com.nucleusteq.isms.model;
 
+import com.nucleusteq.isms.enums.PlanType;
+import com.nucleusteq.isms.enums.Status;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -28,11 +30,13 @@ public class Organization {
     @Column(name = "name", nullable = false, unique = true, length = 255)
     private String name;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "plan_type", nullable = false, length = 50)
-    private String planType = "STARTER";
+    private PlanType planType = PlanType.STARTER;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 50)
-    private String status = "ACTIVE";
+    private Status status = Status.ACTIVE;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

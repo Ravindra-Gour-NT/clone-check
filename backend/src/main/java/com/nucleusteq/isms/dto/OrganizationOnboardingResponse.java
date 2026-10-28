@@ -1,0 +1,67 @@
+package com.nucleusteq.isms.dto;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class OrganizationOnboardingResponse {
+    private String message;
+    private OrganizationInfo organization;
+    private AddressInfo address;
+    private ContactInfo contact;
+    private AdminInfo admin;
+
+    // Organization Details
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class OrganizationInfo {
+        private Long id;
+        private String name;
+        private String planType;
+        private String status;
+    }
+
+    // Organization Address
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AddressInfo {
+        private Long id;
+        private String addressLine;
+        private String city;
+        private String state;
+        private String country;
+        private String zipPinCode;
+    }
+
+    // Point of Contact
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ContactInfo {
+        private Long id;
+        private String name;
+        private String email;
+        private String phone;
+    }
+    
+    // Organization Admin
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AdminInfo {
+        private Long userId;
+        private String firstName;
+        private String lastName;
+        private String email;
+        private String role;
+    }
+}
