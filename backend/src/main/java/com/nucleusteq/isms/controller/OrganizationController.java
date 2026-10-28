@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.controller;
 
 import com.nucleusteq.isms.dto.*;
+import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.service.OrganizationOnboardingService;
 
 import jakarta.validation.Valid;
@@ -105,5 +106,16 @@ public class OrganizationController {
                 );
 
         return ResponseEntity.ok(response);
+    }
+
+    // Update Organization Status
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<OrganizationSummaryResponse>> updateOrganizationStatus(
+            @PathVariable Long id,
+            @RequestBody Status status
+    ) {
+        return ResponseEntity.ok(
+                organizationOnboardingService.updateOrganizationStatus(id, status)
+        );
     }
 }

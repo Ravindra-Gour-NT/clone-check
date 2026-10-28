@@ -15,6 +15,7 @@ import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.validation.OrganizationOnboardingValidation;
 import com.nucleusteq.isms.exceptionhandler.*;
+import com.nucleusteq.isms.enums.Status;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -51,7 +52,7 @@ public class OrganizationOnboardingService {
         Organization organization = Organization.builder()
                 .name(orgRequest.getName().trim())
                 .planType(orgRequest.getPlanType())
-                .status("ACTIVE")
+                .status(Status.ACTIVE)
                 .build();
         organization = organizationRepository.save(organization);
         Address address = Address.builder()
@@ -106,7 +107,7 @@ public class OrganizationOnboardingService {
                                 .id(organization.getId())
                                 .name(organization.getName())
                                 .planType(organization.getPlanType().name())
-                                .status(organization.getStatus())
+                                .status(organization.getStatus().name())
                                 .createdAt(organization.getCreatedAt())
                                 .build())
                         .toList();
@@ -239,7 +240,7 @@ public class OrganizationOnboardingService {
                                 .id(organization.getId())
                                 .name(organization.getName())
                                 .planType(organization.getPlanType().name())
-                                .status(organization.getStatus())
+                                .status(organization.getStatus().name())
                                 .build()
                 )
                 .address(
@@ -356,5 +357,39 @@ public class OrganizationOnboardingService {
                 .message("Organization Admin updated successfully")
                 .admin(response)
                 .build();
+    }
+
+    @Transactional
+    public ApiResponse<OrganizationSummaryResponse> updateOrganizationStatus(
+            Long id,
+            Status status
+    ) {
+        Organization organization = organizationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Organization not found with ID: " + id
+                ));
+
+        organization.setStatus(status);
+        organization = organizationRepository.save(organization);
+
+        OrganizationSummaryResponse response =
+                OrganizationSummaryResponse.builder()
+                        .id(organization.getId())
+                        .name(organization.getName())
+                        .planType(organization.getPlanType().name())
+                        .status(organization.getStatus().name())
+                        .createdAt(organization.getCreatedAt())
+                        .build();
+
+        log.info(
+                "Organization status updated successfully. organizationId={}, status={}",
+                id,
+                status
+        );
+
+        return ApiResponse.success(
+                "Organization status updated successfully",
+                response
+        );
     }
 }
