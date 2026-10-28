@@ -8,9 +8,9 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import {
   createOrganization,
   getOrganizations,
-  getOrganizationSummary,
   getOrganizationById,
   updateOrganization,
+  activateOrganization,
   deactivateOrganization,
   organizationApiUsesMockData,
 } from "../../service/OrganizationApi.js"
@@ -43,8 +43,6 @@ const COLUMNS = [
   { id: "id", label: "ID" },
   { id: "name", label: "Organization" },
   { id: "planType", label: "Plan" },
-  { id: "contactEmail", label: "Organization POC" },
-  { id: "orgAdminEmail", label: "Org Admin" },
   { id: "status", label: "Status", renderCell: (_, row) => <StatusBadge status={row.status} /> },
   { id: "_action", label: "Actions", type: "action" },
 ]
@@ -88,7 +86,6 @@ function organizationPayloadFromForm(form) {
 
 export function OrganizationsContent() {
   const [organizations, setOrganizations] = useState([])
-  const [summary, setSummary] = useState({ total: 0, active: 0, inactive: 0 })
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
   const [formOpen, setFormOpen] = useState(false)
@@ -111,26 +108,61 @@ export function OrganizationsContent() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [result, totals] = await Promise.all([
-        getOrganizations({ page: 0, size: 1000, search: searchQuery, status: statusFilter }),
-        getOrganizationSummary(),
-      ])
+      const result = await getOrganizations({ page: 0, size: 10000 })
       setOrganizations(result.content || [])
-      setSummary(totals)
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
     } finally {
       setLoading(false)
     }
-  }, [searchQuery, statusFilter])
+  }, [])
 
   useEffect(() => { loadData() }, [loadData])
 
-  const tableRows = useMemo(() => organizations.map((org) => ({
-    ...org,
-    contactEmail: org.contact?.email ?? org.contactEmail ?? "—",
-    orgAdminEmail: org.orgAdmin?.email ?? org.admin?.email ?? org.orgAdminEmail ?? "—",
-  })), [organizations])
+  const summary = useMemo(() => organizations.reduce((totals, org) => {
+    totals.total += 1
+    if (String(org.status || "").toUpperCase() === "INACTIVE") {
+      totals.inactive += 1
+    } else {
+      totals.active += 1
+    }
+    return totals
+  }, { total: 0, active: 0, inactive: 0 }), [organizations])
+
+  const tableRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+
+    return organizations.filter((org) => {
+      const status = String(org.status || "").toUpperCase()
+      const matchesStatus = statusFilter === "ALL" || status === statusFilter
+      const adminName = [
+        org.orgAdmin?.firstName ?? org.admin?.firstName,
+        org.orgAdmin?.middleName ?? org.admin?.middleName,
+        org.orgAdmin?.lastName ?? org.admin?.lastName,
+      ].filter(Boolean).join(" ")
+      const searchableValues = [
+        org.id,
+        org.name ?? org.organization?.name,
+        org.planType ?? org.organization?.planType,
+        org.status,
+        org.contact?.name ?? org.contactName,
+        org.contact?.email ?? org.contactEmail,
+        org.orgAdmin?.email ?? org.admin?.email ?? org.orgAdminEmail,
+        adminName,
+      ]
+      const matchesSearch = !query || searchableValues.some((value) =>
+        String(value ?? "").toLowerCase().includes(query)
+      )
+
+      return matchesStatus && matchesSearch
+    })
+  }, [organizations, searchQuery, statusFilter])
+
+  const setOrganizationStatus = (id, status) => {
+    setOrganizations((current) => current.map((org) =>
+      String(org.id) === String(id) ? { ...org, status } : org
+    ))
+  }
 
   const updateField = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }))
@@ -216,10 +248,22 @@ export function OrganizationsContent() {
     if (!window.confirm(`Mark "${row.name}" as inactive? Its records will be retained.`)) return
     try {
       await deactivateOrganization(row.id)
+      setOrganizationStatus(row.id, "INACTIVE")
       showToast(`${row.name} marked inactive.`)
-      await loadData()
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || "Could not deactivate organization.")
+    }
+  }
+
+  const handleActivate = async (row) => {
+    if (row.status === "ACTIVE") return
+    if (!window.confirm(`Reactivate "${row.name}"?`)) return
+    try {
+      await activateOrganization(row.id)
+      setOrganizationStatus(row.id, "ACTIVE")
+      showToast(`${row.name} is now active.`)
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Could not activate organization.")
     }
   }
 
@@ -250,7 +294,7 @@ export function OrganizationsContent() {
       </div>
 
       <div className="organizations-toolbar">
-        <Searchbar placeholder="Search organizations, POC, or Org Admin" value={searchQuery} onChange={setSearchQuery} ariaLabel="Search organizations" />
+        <Searchbar placeholder="Search organizations" value={searchQuery} onChange={setSearchQuery} ariaLabel="Search organizations" />
         <label className="organizations-filter">Status
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
             <option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
@@ -259,10 +303,11 @@ export function OrganizationsContent() {
       </div>
 
       {loading ? <div className="organizations-state">Loading organizations…</div> : tableRows.length ? (
-        <Table columns={COLUMNS} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
+        <Table key={`${statusFilter}:${searchQuery}`} columns={COLUMNS} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
           <div className="organizations-row-actions">
             <Button variant="secondary" onClick={() => handleView(row)}>View</Button>
             <Button variant="ghost" onClick={() => openEdit(row)}>Edit</Button>
+            {row.status === "INACTIVE" && <Button variant="success" onClick={() => handleActivate(row)}>Activate</Button>}
             {row.status !== "INACTIVE" && <Button variant="danger" onClick={() => handleDeactivate(row)}>Deactivate</Button>}
           </div>
         )} />
@@ -318,8 +363,8 @@ export function OrganizationsContent() {
           <section><h3>Organization Details</h3>
             <Detail label="Name" value={selected.name ?? selected.organization?.name} />
             <Detail label="Plan Type" value={selected.planType ?? selected.organization?.planType} />
-            <Detail label="Created" value={selected.createdAt ? new Date(selected.createdAt).toLocaleString() : "—"} />
-            <Detail label="Last Updated" value={selected.updatedAt ? new Date(selected.updatedAt).toLocaleString() : "—"} />
+            <Detail label="Created At" value={formatOrganizationDate(selected.createdAt ?? selected.organization?.createdAt)} />
+            <Detail label="Updated At" value={formatOrganizationDate(selected.updatedAt ?? selected.organization?.updatedAt)} />
           </section>
           <section><h3>Organization POC Details</h3>
             <Detail label="Name" value={selected.contact?.name ?? selected.contactName} />
@@ -357,4 +402,10 @@ function Field({ label, value, onChange, error, type = "text", autoComplete }) {
 
 function Detail({ label, value }) {
   return <div className="organizations-detail-row"><span>{label}</span><strong>{value || "—"}</strong></div>
+}
+
+function formatOrganizationDate(value) {
+  if (!value) return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString()
 }

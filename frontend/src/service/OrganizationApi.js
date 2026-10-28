@@ -2,7 +2,7 @@
 import api from "./service.js"
 
 const USE_MOCK_DATA =
-  import.meta.env.VITE_USE_MOCK_ORGANIZATIONS !== "false"
+  import.meta.env.VITE_USE_MOCK_ORGANIZATIONS === "true"
 
 const STORAGE_KEY = "isms_mock_organizations_v1"
 
@@ -276,7 +276,7 @@ export async function getOrganizationById(id) {
  */
 export async function createOrganization(payload) {
   if (!USE_MOCK_DATA) {
-    const { data } = await api.post("/api/organizations", payload)
+    const { data } = await api.post("/api/organizations/onboard", payload)
     return unwrapResponse(data)
   }
 
@@ -385,9 +385,15 @@ export async function createOrganization(payload) {
  */
 export async function updateOrganization(id, payload) {
   if (!USE_MOCK_DATA) {
+    const backendPayload = {
+      name: payload.organization.name,
+      planType: payload.organization.planType,
+      address: payload.address,
+      contact: payload.contact
+    }
     const { data } = await api.put(
       `/api/organizations/${id}`,
-      payload
+      backendPayload
     )
     return unwrapResponse(data)
   }
@@ -446,28 +452,43 @@ export async function deactivateOrganization(id) {
   if (!USE_MOCK_DATA) {
     const { data } = await api.patch(
       `/api/organizations/${id}/status`,
-      { status: "INACTIVE" }
+      '"INACTIVE"',
+      { headers: { "Content-Type": "application/json" } }
     )
-
     return unwrapResponse(data)
   }
 
   await delay()
 
   const organizations = readMockOrganizations()
-  const index = organizations.findIndex(
-    (org) => String(org.id) === String(id)
-  )
 
-  if (index === -1) {
-    throw new Error("Organization not found.")
+  const index = organizations.findIndex((org) => String(org.id) === String(id))
+
+  organizations[index].status = "INACTIVE"
+
+  writeMockOrganizations(organizations)
+
+  return organizations[index]
+}
+
+export async function activateOrganization(id) {
+  if (!USE_MOCK_DATA) {
+    const { data } = await api.patch(
+      `/api/organizations/${id}/status`,
+      '"ACTIVE"',
+      { headers: { "Content-Type": "application/json" } }
+    )
+    return unwrapResponse(data)
   }
 
-  organizations[index] = {
-    ...organizations[index],
-    status: "INACTIVE",
-    updatedAt: new Date().toISOString(),
-  }
+  // Mock logic
+  await delay()
+
+  const organizations = readMockOrganizations()
+
+  const index = organizations.findIndex((org) => String(org.id) === String(id))
+
+  organizations[index].status = "ACTIVE"
 
   writeMockOrganizations(organizations)
 
