@@ -16,6 +16,7 @@ import {
 } from "../../service/OrganizationApi.js"
 import "./organizations-content.css"
 
+
 const EMPTY_FORM = {
   name: "",
   planType: "STARTER",
