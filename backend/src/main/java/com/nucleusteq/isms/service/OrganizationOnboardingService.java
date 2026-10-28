@@ -1,0 +1,360 @@
+package com.nucleusteq.isms.service;
+import com.nucleusteq.isms.dto.*;
+import com.nucleusteq.isms.enums.UserRole;
+import com.nucleusteq.isms.model.Address;
+import com.nucleusteq.isms.model.Contact;
+import com.nucleusteq.isms.model.Organization;
+import com.nucleusteq.isms.model.Role;
+import com.nucleusteq.isms.model.User;
+import com.nucleusteq.isms.model.UserRoleMapping;
+import com.nucleusteq.isms.repository.AddressRepository;
+import com.nucleusteq.isms.repository.ContactRepository;
+import com.nucleusteq.isms.repository.OrganizationRepository;
+import com.nucleusteq.isms.repository.RoleRepository;
+import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.repository.UserRoleMappingRepository;
+import com.nucleusteq.isms.validation.OrganizationOnboardingValidation;
+import com.nucleusteq.isms.exceptionhandler.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+import java.util.Locale;
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class OrganizationOnboardingService {
+    private final OrganizationOnboardingValidation validation;
+    private final OrganizationRepository organizationRepository;
+    private final AddressRepository addressRepository;
+    private final ContactRepository contactRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final UserRoleMappingRepository userRoleMappingRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    // Onboard organization and create its admin
+    @Transactional
+    public OrganizationOnboardingResponse onboardOrganization(
+            OrganizationOnboardingRequest request) {
+        validation.validate(request);
+        var orgRequest = request.getOrganization();
+        var addressRequest = request.getAddress();
+        var contactRequest = request.getContact();
+        var adminRequest = request.getAdmin();
+        Role orgAdminRole = roleRepository.findByName("ORG_ADMIN")
+                .orElseThrow(() -> new IllegalStateException(
+                        "ORG_ADMIN role not found in database"
+                ));
+        Organization organization = Organization.builder()
+                .name(orgRequest.getName().trim())
+                .planType(orgRequest.getPlanType())
+                .status("ACTIVE")
+                .build();
+        organization = organizationRepository.save(organization);
+        Address address = Address.builder()
+                .organization(organization)
+                .addressLine(addressRequest.getAddressLine().trim())
+                .city(addressRequest.getCity().trim())
+                .state(normalizeOptional(addressRequest.getState()))
+                .country(addressRequest.getCountry().trim())
+                .zipPinCode(normalizeOptional(addressRequest.getZipPinCode()))
+                .build();
+        address = addressRepository.save(address);
+        Contact contact = Contact.builder()
+                .organization(organization)
+                .name(contactRequest.getName().trim())
+                .email(normalizeEmail(contactRequest.getEmail()))
+                .phone(normalizeOptional(contactRequest.getPhone()))
+                .build();
+        contact = contactRepository.save(contact);
+        User admin = User.builder()
+                .firstName(adminRequest.getFirstName().trim())
+                .middleName(normalizeOptional(adminRequest.getMiddleName()))
+                .lastName(adminRequest.getLastName().trim())
+                .email(normalizeEmail(adminRequest.getEmail()))
+                .password(passwordEncoder.encode(adminRequest.getPassword()))
+                .role(UserRole.ORG_ADMIN)
+                .organization(organization)
+                .isActive(true)
+                .build();
+        admin = userRepository.save(admin);
+        UserRoleMapping mapping = UserRoleMapping.builder()
+                .user(admin)
+                .role(orgAdminRole)
+                .organization(organization)
+                .department(null)
+                .build();
+        userRoleMappingRepository.save(mapping);
+        log.info("Organization onboarded successfully. organizationId={}",
+                organization.getId());
+        return buildResponse(organization, address, contact, admin, "Organization onboarding successful");
+    }
+
+    // Get all organizations
+    @Transactional(readOnly = true)
+    public List<OrganizationSummaryResponse> getAllOrganizations() {
+
+        log.info("Fetching all organizations");
+
+        List<OrganizationSummaryResponse> organizations =
+                organizationRepository.findAll()
+                        .stream()
+                        .map(organization -> OrganizationSummaryResponse.builder()
+                                .id(organization.getId())
+                                .name(organization.getName())
+                                .planType(organization.getPlanType().name())
+                                .status(organization.getStatus())
+                                .createdAt(organization.getCreatedAt())
+                                .build())
+                        .toList();
+
+        log.info("Successfully fetched {} organizations", organizations.size());
+
+        return organizations;
+    }
+
+    // Get organization by ID
+    @Transactional(readOnly = true)
+    public OrganizationOnboardingResponse getOrganizationById(Long id) {
+        Organization organization = findOrganization(id);
+        return buildResponseForOrganization(organization);
+    }
+
+    // Update organization name, plan, address and contact
+    @Transactional
+    public OrganizationOnboardingResponse updateOrganization(
+            Long id,
+            OrganizationUpdateRequest request) {
+        Organization organization = findOrganization(id);
+        String name = request.getName().trim();
+        if (organizationRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            throw new DuplicateResourceException(
+                    "Another organization already uses this name"
+            );
+        }
+        organization.setName(name);
+        organization.setPlanType(request.getPlanType());
+        organization = organizationRepository.save(organization);
+        Address address = addressRepository
+                .findAll()
+                .stream()
+                .filter(a -> a.getOrganization().getId().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Organization address not found"
+                ));
+        var addressRequest = request.getAddress();
+        address.setAddressLine(addressRequest.getAddressLine().trim());
+        address.setCity(addressRequest.getCity().trim());
+        address.setState(normalizeOptional(addressRequest.getState()));
+        address.setCountry(addressRequest.getCountry().trim());
+        address.setZipPinCode(normalizeOptional(addressRequest.getZipPinCode()));
+        addressRepository.save(address);
+        Contact contact = contactRepository
+                .findAll()
+                .stream()
+                .filter(c -> c.getOrganization().getId().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Organization contact not found"
+                ));
+        var contactRequest = request.getContact();
+        contact.setName(contactRequest.getName().trim());
+        contact.setEmail(normalizeEmail(contactRequest.getEmail()));
+        contact.setPhone(normalizeOptional(contactRequest.getPhone()));
+        contactRepository.save(contact);
+        User admin = findOrganizationAdmin(id);
+        log.info("Organization updated successfully. organizationId={}", id);
+        return buildResponse(organization, address, contact, admin, "Organization updated successfully");
+    }
+
+    // Delete organization
+    @Transactional
+    public void deleteOrganization(Long id) {
+        Organization organization = findOrganization(id);
+        /*
+         * Check database foreign-key relationships before enabling
+         * deletion in production. Organization may be referenced by
+         * departments, projects, policies, audits or other records.
+         */
+        organizationRepository.delete(organization);
+        log.info("Organization deleted. organizationId={}", id);
+    }
+    // Find organization or return an error
+    private Organization findOrganization(Long id) {
+        return organizationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Organization not found: " + id
+                ));
+    }
+    // Find the organization's admin
+    private User findOrganizationAdmin(Long organizationId) {
+        return userRepository.findByOrganization_IdAndRole(
+                        organizationId,
+                        UserRole.ORG_ADMIN
+                )
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Organization admin not found for organization: "
+                                + organizationId
+                ));
+    }
+    // Build response for an existing organization
+    private OrganizationOnboardingResponse buildResponseForOrganization(
+            Organization organization) {
+        Address address = addressRepository.findAll()
+                .stream()
+                .filter(a -> a.getOrganization().getId()
+                        .equals(organization.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Address not found for organization: "
+                                + organization.getId()
+                ));
+        Contact contact = contactRepository.findAll()
+                .stream()
+                .filter(c -> c.getOrganization().getId()
+                        .equals(organization.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Contact not found for organization: "
+                                + organization.getId()
+                ));
+        User admin = findOrganizationAdmin(organization.getId());
+        return buildResponse(organization, address, contact, admin, "Organization fetched successfully");
+    }
+    // Map entities to response DTO
+    private OrganizationOnboardingResponse buildResponse(
+            Organization organization,
+            Address address,
+            Contact contact,
+            User admin,
+            String message) {
+        return OrganizationOnboardingResponse.builder()
+                .message(message)
+                .organization(
+                        OrganizationOnboardingResponse.OrganizationInfo.builder()
+                                .id(organization.getId())
+                                .name(organization.getName())
+                                .planType(organization.getPlanType().name())
+                                .status(organization.getStatus())
+                                .build()
+                )
+                .address(
+                        OrganizationOnboardingResponse.AddressInfo.builder()
+                                .id(address.getId())
+                                .addressLine(address.getAddressLine())
+                                .city(address.getCity())
+                                .state(address.getState())
+                                .country(address.getCountry())
+                                .zipPinCode(address.getZipPinCode())
+                                .build()
+                )
+                .contact(
+                        OrganizationOnboardingResponse.ContactInfo.builder()
+                                .id(contact.getId())
+                                .name(contact.getName())
+                                .email(contact.getEmail())
+                                .phone(contact.getPhone())
+                                .build()
+                )
+                .admin(
+                        OrganizationOnboardingResponse.AdminInfo.builder()
+                                .userId(admin.getUserId())
+                                .firstName(admin.getFirstName())
+                                .lastName(admin.getLastName())
+                                .email(admin.getEmail())
+                                .role(admin.getRole().name())
+                                .build()
+                )
+                .build();
+    }
+    private String normalizeOptional(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+    private String normalizeEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    @Transactional
+    public OrganizationAdminUpdateResponse updateOrganizationAdmin(
+            Long organizationId,
+            OrganizationAdminUpdateRequest request) {
+
+        log.info(
+                "Updating Org Admin for organization ID: {}",
+                organizationId
+        );
+
+        // Find organization
+        Organization organization = organizationRepository.findById(organizationId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Organization not found with ID: " + organizationId
+                        ));
+
+        // Find the existing Org Admin
+        User admin = userRepository
+                .findByOrganization_IdAndRole(organizationId, UserRole.ORG_ADMIN)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Org Admin not found for organization ID: "
+                                        + organizationId
+                        ));
+
+        // Normalize and validate email uniqueness
+        String updatedEmail = normalizeEmail(request.getEmail());
+
+        userRepository.findByEmail(updatedEmail)
+                .filter(existingUser ->
+                        !existingUser.getUserId().equals(admin.getUserId()))
+                .ifPresent(existingUser -> {
+                    throw new DuplicateResourceException(
+                            "Email is already registered: " + updatedEmail
+                    );
+                });
+
+        // Update admin details
+        admin.setFirstName(request.getFirstName().trim());
+        admin.setMiddleName(normalizeOptional(request.getMiddleName()));
+        admin.setLastName(request.getLastName().trim());
+        admin.setEmail(updatedEmail);
+
+        // Update password only if provided
+        if (request.getPassword() != null
+                && !request.getPassword().isBlank()) {
+
+            admin.setPassword(passwordEncoder.encode(request.getPassword()));
+        }
+
+        User savedAdmin = userRepository.save(admin);
+
+        log.info(
+                "Successfully updated Org Admin for organization ID: {}",
+                organizationId
+        );
+
+        // Return response without password
+        OrganizationOnboardingResponse.AdminInfo response =
+                new OrganizationOnboardingResponse.AdminInfo();
+
+        response.setUserId(savedAdmin.getUserId());
+        response.setFirstName(savedAdmin.getFirstName());
+        response.setLastName(savedAdmin.getLastName());
+        response.setEmail(savedAdmin.getEmail());
+        response.setRole(savedAdmin.getRole().name());
+
+        return OrganizationAdminUpdateResponse.builder()
+                .message("Organization Admin updated successfully")
+                .admin(response)
+                .build();
+    }
+}
