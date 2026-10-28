@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.stream.Collectors;
@@ -86,6 +89,52 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.error("NOT_FOUND", ex.getMessage()));
+    }
+
+    /**
+     * Handles duplicate resource errors, such as duplicate organization names.
+     * or email addresses..
+     * Returns 409 Conflict..
+     */
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<ApiResponse<Object>> handleDuplicateResource(
+            DuplicateResourceException ex
+    ) {
+        log.warn("Duplicate resource: {}", ex.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(
+                        "DUPLICATE_RESOURCE",
+                        ex.getMessage()
+                ));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex
+    ) {
+        String message = "Invalid value for parameter: " + ex.getName();
+
+        log.warn("Invalid request parameter: {}", message);
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("BAD_REQUEST", message));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Object>> handleInvalidRequestBody(
+            HttpMessageNotReadableException ex
+    ) {
+        log.warn("Invalid request body", ex);
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(
+                        "INVALID_REQUEST_BODY",
+                        "Invalid request body. Please check the values and data types."
+                ));
     }
 
     /**
