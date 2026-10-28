@@ -241,6 +241,8 @@ public class OrganizationOnboardingService {
                                 .name(organization.getName())
                                 .planType(organization.getPlanType().name())
                                 .status(organization.getStatus().name())
+                                .createdAt(organization.getCreatedAt())
+                                .updatedAt(organization.getUpdatedAt())
                                 .build()
                 )
                 .address(

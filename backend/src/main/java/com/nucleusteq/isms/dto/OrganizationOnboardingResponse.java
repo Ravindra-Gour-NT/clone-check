@@ -1,4 +1,7 @@
 package com.nucleusteq.isms.dto;
+
+import java.time.OffsetDateTime;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,6 +27,8 @@ public class OrganizationOnboardingResponse {
         private String name;
         private String planType;
         private String status;
+        private OffsetDateTime createdAt;
+        private OffsetDateTime updatedAt;
     }
 
     // Organization Address
