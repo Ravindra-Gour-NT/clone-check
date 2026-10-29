@@ -7,6 +7,7 @@ import Dashboard from "../pages/dashboard/Dashboard.jsx"
 import ForgetPassword from "../pages/forget-password/ForgetPassword.jsx"
 import Account from "../pages/account/Account.jsx"
 import ISMS from "../pages/isms/ISMS.jsx"
+import Users from "../pages/users/Users.jsx"
 
 export function AppRouter() {
   return (
@@ -35,6 +36,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute>
               <ISMS />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/users/*"
+          element={
+            <ProtectedRoute>
+              <Users />
             </ProtectedRoute>
           }
         />
