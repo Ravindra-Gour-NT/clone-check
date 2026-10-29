@@ -3,9 +3,12 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserDto;
 import com.nucleusteq.isms.dto.UserLoginRequest;
-import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.model.User;
+import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.repository.UserRoleMappingRepository;
+import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
 
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,8 @@ public class UserService {
 
     private final JwtTokenProvider jwtTokenProvider;
 
+    private final UserRoleMappingRepository userRoleMappingRepository;
+
     @Transactional(readOnly = true)
     public AuthResponse authenticateUser(UserLoginRequest request) {
 
@@ -47,15 +52,45 @@ public class UserService {
             throw new IllegalArgumentException("Invalid email or password");
         }
 
-        Organization organization= user.getOrganization();
-        Long organizationId = organization != null ? organization.getId(): null;
-        List<String> roles = List.of(user.getRole().name());
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new IllegalArgumentException("Invalid email or password");
+        }
+
+        List<UserRoleMapping> roleMappings = userRoleMappingRepository
+                .findByUser_UserId(user.getUserId());
+        if (roleMappings.isEmpty()) {
+            throw new AccessDeniedException("User is not assigned to an organization");
+        }
+
+        List<Long> organizationIds = roleMappings.stream()
+                .map(mapping -> mapping.getOrganization().getId())
+                .distinct()
+                .toList();
+        if (organizationIds.size() != 1) {
+            log.error("User {} has role mappings across multiple organizations", user.getUserId());
+            throw new AccessDeniedException(
+                    "User must be assigned to exactly one organization");
+        }
+        Long organizationId = organizationIds.get(0);
+
+        List<String> roles = roleMappings.stream()
+                .map(mapping -> UserRoleType.valueOf(mapping.getRole().getName()).name())
+                .distinct()
+                .toList();
+        List<Long> departmentIds = roleMappings.stream()
+                .map(UserRoleMapping::getDepartment)
+                .filter(java.util.Objects::nonNull)
+                .map(department -> department.getId())
+                .distinct()
+                .toList();
+
         // generate JWT
         String token = jwtTokenProvider.generateToken(
                 user.getUserId(),
                 user.getEmail(),
                 organizationId,
                 roles,
+                departmentIds,
                 user.getFirstName(),
                 user.getLastName()
         );

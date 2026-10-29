@@ -82,13 +82,25 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
-
+                        // Public endpoints
                         .requestMatchers("/auth/**").permitAll()
-
                         .requestMatchers("/api/health").permitAll()
-
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
+                        // Protected endpoints - Portal Admin only
+                        .requestMatchers("/api/policies/create").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/controls/create").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/template/**").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
+
+                        // Organization Admin endpoints
+                        .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers("/api/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers("/api/projects/*/scope-controls").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+
+
+                        // All other authenticated endpoints
                         .anyRequest().authenticated()
                 )
 
