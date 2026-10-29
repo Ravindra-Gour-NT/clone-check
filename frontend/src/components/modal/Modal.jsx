@@ -9,21 +9,22 @@ import "./modal.css"
  * @param {string} [titleId] - For aria-labelledby (should match id on the title element)
  * @param {React.ReactNode} [children] - Modal body content
  * @param {React.ReactNode} [footer] - Footer content (e.g. Save button)
+ * @param {string} [className] - Optional custom class name for the modal dialog
  */
-export function Modal({ open, onClose, title, titleId, children, footer }) {
+export function Modal({ open, onClose, title, titleId, children, footer, className = "" }) {
   if (!open) return null
 
   const id = titleId ?? "modal-title"
 
   return (
     <div
-      className="modal-overlay"
+      className={`modal-overlay ${className ? `${className}-overlay` : ""}`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby={id}
     >
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className={`modal ${className}`.trim()} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 id={id} className="modal-title">
             {title}

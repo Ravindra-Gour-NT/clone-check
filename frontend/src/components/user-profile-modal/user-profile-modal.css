@@ -1,0 +1,165 @@
+/* ==========================================================================
+   User Profile Modal Component Styles (ISMS Design System)
+   ========================================================================== */
+
+.modal.user-profile-modal {
+  max-width: 38rem;
+  width: 100%;
+}
+
+.user-profile-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding-bottom: var(--space-20);
+  border-bottom: 1px solid var(--color-border-light);
+  margin-bottom: var(--space-20);
+}
+
+.user-profile-avatar {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--color-primary-110);
+  color: var(--color-white);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.user-profile-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-width: 0;
+}
+
+.user-profile-name {
+  font-size: var(--font-size-5xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-dark);
+  margin: 0;
+  word-break: break-word;
+}
+
+.user-profile-email {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-muted);
+  word-break: break-all;
+}
+
+.user-profile-badges-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin-top: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.user-profile-role-count-badge {
+  display: inline-block;
+  padding: 2px var(--space-10);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-base, 0.75rem);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-secondary-05);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-light);
+}
+
+/* ── Role & Department breakdown section ───────────────────────────────── */
+.user-profile-roles-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.user-profile-section-title {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-dark);
+  margin: 0 0 var(--space-4) 0;
+}
+
+.user-profile-roles-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.user-profile-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-light);
+  background: var(--color-white);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.user-profile-role-card:hover {
+  border-color: var(--color-secondary-30);
+  box-shadow: 0 2px 8px var(--shadow-light);
+}
+
+.user-profile-role-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+/* Role pill matching ISMS badge theme (maroon/burgundy) */
+.user-profile-role-pill {
+  display: inline-block;
+  padding: 3px var(--space-10);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-primary-05);
+  color: var(--color-primary-110);
+  border: 1px solid var(--color-secondary-30);
+}
+
+.user-profile-role-count {
+  font-size: var(--font-size-base, 0.75rem);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.user-profile-depts-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.user-profile-dept-pill {
+  display: inline-block;
+  padding: 3px var(--space-10);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-secondary-05);
+  color: var(--color-text-dark);
+  border: 1px solid var(--color-border-light);
+}
+
+/* ── Responsive adjustments ────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .user-profile-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .user-profile-name {
+    font-size: var(--font-size-4xl);
+  }
+}
