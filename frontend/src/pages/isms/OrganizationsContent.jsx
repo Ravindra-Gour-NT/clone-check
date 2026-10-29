@@ -5,6 +5,9 @@ import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import { Toggle } from "../../components/toggle/Toggle.jsx"
+import iconEye from "../../assets/icons/eye.svg"
+import iconPencil from "../../assets/icons/pencil.svg"
 import {
   createOrganization,
   getOrganizations,
@@ -39,14 +42,6 @@ function StatusBadge({ status }) {
   const value = String(status || "UNKNOWN").toUpperCase()
   return <span className={`org-list-status org-list-status--${value.toLowerCase()}`}>{value}</span>
 }
-
-const COLUMNS = [
-  { id: "id", label: "ID" },
-  { id: "name", label: "Organization" },
-  { id: "planType", label: "Plan" },
-  { id: "status", label: "Status", renderCell: (_, row) => <StatusBadge status={row.status} /> },
-  { id: "_action", label: "Actions", type: "action" },
-]
 
 function formFromOrganization(org) {
   return {
@@ -106,15 +101,15 @@ export function OrganizationsContent() {
     setToastVisible(true)
   }
 
-  const loadData = useCallback(async () => {
-    setLoading(true)
+  const loadData = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) setLoading(true)
     try {
       const result = await getOrganizations({ page: 0, size: 10000 })
       setOrganizations(result.content || [])
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [])
 
@@ -227,7 +222,7 @@ export function OrganizationsContent() {
       }
       setFormOpen(false)
       setForm({ ...EMPTY_FORM })
-      await loadData()
+      await loadData({ showLoading: false })
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || "Could not save organization.")
     } finally {
@@ -244,29 +239,55 @@ export function OrganizationsContent() {
     }
   }
 
-  const handleDeactivate = async (row) => {
-    if (row.status === "INACTIVE") return
-    if (!window.confirm(`Mark "${row.name}" as inactive? Its records will be retained.`)) return
+  const handleStatusChange = async (row, isActive) => {
+    const name = row.name ?? row.organization?.name ?? "this organization"
+    const nextStatus = isActive ? "ACTIVE" : "INACTIVE"
+    const confirmed = window.confirm(
+      isActive
+        ? `Reactivate "${name}"?`
+        : `Mark "${name}" as inactive? Its records will be retained.`
+    )
+    if (!confirmed) return
+
     try {
-      await deactivateOrganization(row.id)
-      setOrganizationStatus(row.id, "INACTIVE")
-      showToast(`${row.name} marked inactive.`)
+      if (isActive) {
+        await activateOrganization(row.id)
+        showToast(`${name} is now active.`)
+      } else {
+        await deactivateOrganization(row.id)
+        showToast(`${name} marked inactive.`)
+      }
+      setOrganizationStatus(row.id, nextStatus)
     } catch (error) {
-      showToast(error?.response?.data?.message || error?.message || "Could not deactivate organization.")
+      showToast(error?.response?.data?.message || error?.message || `Could not ${isActive ? "activate" : "deactivate"} organization.`)
     }
   }
 
-  const handleActivate = async (row) => {
-    if (row.status === "ACTIVE") return
-    if (!window.confirm(`Reactivate "${row.name}"?`)) return
-    try {
-      await activateOrganization(row.id)
-      setOrganizationStatus(row.id, "ACTIVE")
-      showToast(`${row.name} is now active.`)
-    } catch (error) {
-      showToast(error?.response?.data?.message || error?.message || "Could not activate organization.")
-    }
-  }
+  const columns = [
+    { id: "id", label: "ID" },
+    { id: "name", label: "Organization" },
+    { id: "planType", label: "Plan" },
+    {
+      id: "status",
+      label: "Status",
+      renderCell: (_, row) => {
+        const isActive = String(row.status || "").toUpperCase() === "ACTIVE"
+        return (
+          <div className="organizations-status-control">
+            <Toggle
+              checked={isActive}
+              onChange={(active) => handleStatusChange(row, active)}
+              ariaLabel={`${isActive ? "Deactivate" : "Activate"} ${row.name ?? row.organization?.name ?? "organization"}`}
+            />
+            <span className={isActive ? "organizations-status-label is-active" : "organizations-status-label"}>
+              {isActive ? "Active" : "Inactive"}
+            </span>
+          </div>
+        )
+      },
+    },
+    { id: "_action", label: "Actions", type: "action" },
+  ]
 
   const summaryCards = [
     { key: "ALL", label: "Total organizations", value: summary.total },
@@ -304,14 +325,14 @@ export function OrganizationsContent() {
       </div>
 
       {loading ? <div className="organizations-state">Loading organizations…</div> : tableRows.length ? (
-        <Table key={`${statusFilter}:${searchQuery}`} columns={COLUMNS} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
+        <div className="organizations-table-wrap">
+        <Table key={`${statusFilter}:${searchQuery}`} columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
           <div className="organizations-row-actions">
-            <Button variant="secondary" onClick={() => handleView(row)}>View</Button>
-            <Button variant="ghost" onClick={() => openEdit(row)}>Edit</Button>
-            {row.status === "INACTIVE" && <Button variant="success" onClick={() => handleActivate(row)}>Activate</Button>}
-            {row.status !== "INACTIVE" && <Button variant="danger" onClick={() => handleDeactivate(row)}>Deactivate</Button>}
+            <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
+            <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
           </div>
         )} />
+        </div>
       ) : <div className="organizations-state"><strong>No organizations found.</strong><p>Try another search/status or add an organization.</p></div>}
 
       <Drawer open={formOpen} onClose={() => setFormOpen(false)} title={editingId ? "Edit Organization" : "Add Organization"} panelClassName="drawer-panel--wide" footer={(
