@@ -33,10 +33,6 @@ public class TrustServicesCriteria {
     @JoinColumn(name = "policy_id", nullable = false)
     private Policy policy;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "organization_id")
-    private Organization organization;
-
     @Column(name = "name", nullable = false, length = 100)
     private String name; // e.g., "Security", "Availability", "Confidentiality"
 

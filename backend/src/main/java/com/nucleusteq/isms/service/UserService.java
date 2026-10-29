@@ -3,11 +3,11 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserDto;
 import com.nucleusteq.isms.dto.UserLoginRequest;
+import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
-import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
 
@@ -62,21 +62,36 @@ public class UserService {
             throw new AccessDeniedException("User is not assigned to an organization");
         }
 
-        List<Long> organizationIds = roleMappings.stream()
-                .map(mapping -> mapping.getOrganization().getId())
-                .distinct()
-                .toList();
-        if (organizationIds.size() != 1) {
-            log.error("User {} has role mappings across multiple organizations", user.getUserId());
-            throw new AccessDeniedException(
-                    "User must be assigned to exactly one organization");
-        }
-        Long organizationId = organizationIds.get(0);
-
         List<String> roles = roleMappings.stream()
                 .map(mapping -> UserRoleType.valueOf(mapping.getRole().getName()).name())
                 .distinct()
                 .toList();
+        boolean portalAdmin = roles.contains(UserRoleType.PORTAL_ADMIN.name());
+
+        List<Long> organizationIds = roleMappings.stream()
+                .map(UserRoleMapping::getOrganization)
+                .filter(java.util.Objects::nonNull)
+                .map(organization -> organization.getId())
+                .distinct()
+                .toList();
+        boolean hasUnassignedMapping = roleMappings.stream()
+                .anyMatch(mapping -> mapping.getOrganization() == null);
+
+        Long organizationId;
+        if (portalAdmin) {
+            if (!organizationIds.isEmpty()) {
+                throw new AccessDeniedException(
+                        "Portal admin role mappings must not be assigned to an organization");
+            }
+            organizationId = null;
+        } else if (hasUnassignedMapping || organizationIds.size() != 1) {
+            log.error("User {} has role mappings across multiple organizations", user.getUserId());
+            throw new AccessDeniedException(
+                    "User must be assigned to exactly one organization");
+        } else {
+            organizationId = organizationIds.get(0);
+        }
+
         List<Long> departmentIds = roleMappings.stream()
                 .map(UserRoleMapping::getDepartment)
                 .filter(java.util.Objects::nonNull)

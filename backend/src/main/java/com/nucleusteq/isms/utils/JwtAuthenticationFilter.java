@@ -94,8 +94,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         Long organizationId = jwtTokenProvider.getOrganizationIdFromToken(token);
         List<String> roleClaims = jwtTokenProvider.getRolesFromToken(token);
 
-        if (userId == null || email == null || organizationId == null || roleClaims.isEmpty()) {
-            log.warn("JWT is missing required user, organization, or role claims");
+        if (userId == null || email == null || roleClaims.isEmpty()) {
+            log.warn("JWT is missing required user or role claims");
             return null;
         }
 
@@ -106,6 +106,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .collect(Collectors.toCollection(() -> EnumSet.noneOf(UserRoleType.class)));
         } catch (IllegalArgumentException exception) {
             log.warn("JWT contains an unrecognized role claim");
+            return null;
+        }
+
+        if (organizationId == null && !roles.contains(UserRoleType.PORTAL_ADMIN)) {
+            log.warn("JWT without an organization claim is only valid for PORTAL_ADMIN");
             return null;
         }
 
