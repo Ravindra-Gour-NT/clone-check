@@ -1,121 +1,314 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.AuthResponse;
-import com.nucleusteq.isms.dto.UserDto;
 import com.nucleusteq.isms.dto.UserLoginRequest;
+import com.nucleusteq.isms.dto.users.AssignUserRoleRequest;
+import com.nucleusteq.isms.dto.users.CreateUserRequest;
+import com.nucleusteq.isms.dto.users.UserAssignmentResponse;
+import com.nucleusteq.isms.dto.users.UserResponse;
+import com.nucleusteq.isms.dto.users.UpdateUserRequest;
+import com.nucleusteq.isms.dto.users.UpdateUserStatusRequest;
+import com.nucleusteq.isms.enums.Status;
+import com.nucleusteq.isms.enums.UserRole;
 import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
+import com.nucleusteq.isms.exceptionhandler.InvalidAssignmentException;
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import com.nucleusteq.isms.model.Department;
+import com.nucleusteq.isms.model.Organization;
+import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
+import com.nucleusteq.isms.repository.DepartmentRepository;
+import com.nucleusteq.isms.repository.OrganizationRepository;
+import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
-import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
+import com.nucleusteq.isms.security.AuthorizationContext;
+import com.nucleusteq.isms.security.AuthorizationContextHolder;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
-
+import com.nucleusteq.isms.validation.UserOnboardingValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
 import org.springframework.stereotype.Service;
-
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class UserService {
 
+    private static final Set<UserRoleType> ASSIGNABLE_ROLES = Set.of(
+            UserRoleType.DEPT_HEAD,
+            UserRoleType.EVIDENCE_COLLECTOR,
+            UserRoleType.DEPT_INTERNAL_AUDITOR,
+            UserRoleType.ORG_INTERNAL_AUDITOR,
+            UserRoleType.EXTERNAL_AUDITOR
+    );
+    private static final Set<String> ALLOWED_SORT_PROPERTIES = Set.of(
+            "userId", "firstName", "lastName", "email", "createdAt"
+    );
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final UserRepository userRepository;
-
+    private final RoleRepository roleRepository;
+    private final DepartmentRepository departmentRepository;
+    private final OrganizationRepository organizationRepository;
+    private final UserRoleMappingRepository mappingRepository;
     private final PasswordEncoder passwordEncoder;
-
     private final JwtTokenProvider jwtTokenProvider;
+    private final UserOnboardingValidator userOnboardingValidator;
 
-    private final UserRoleMappingRepository userRoleMappingRepository;
+    @Transactional
+    public UserResponse createUser(CreateUserRequest request) {
+        return createUser(null, request);
+    }
+
+    @Transactional
+    public UserResponse createUser(Long requestedOrganizationId, CreateUserRequest request) {
+        userOnboardingValidator.validate(request);
+        Long organizationId = getOrganizationId(requestedOrganizationId);
+        Organization organization = getOrganization(organizationId);
+        Role role = findAssignableRole(request.getRoleId(), request.getRoleName());
+        Department department = findDepartment(request.getDepartmentId(), organizationId);
+
+        String email = normalizeEmail(request.getEmail());
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .map(existing -> validateExistingUser(existing, organizationId))
+                .orElseGet(() -> createNewUser(request, email, organization, role));
+
+        createAssignment(user, role, department, organization);
+        log.info("User onboarding completed. operation=createUser userId={} organizationId={}",
+                user.getUserId(), organizationId);
+        return buildResponse(user, organizationId);
+    }
+
+    @Transactional
+    public UserResponse assignRole(Long userId, AssignUserRoleRequest request) {
+        return assignRole(null, userId, request);
+    }
+
+    @Transactional
+    public UserResponse assignRole(
+            Long requestedOrganizationId,
+            Long userId,
+            AssignUserRoleRequest request) {
+        Long organizationId = getOrganizationId(requestedOrganizationId);
+        User user = userRepository.findByUserIdAndOrganization_Id(userId, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found in this organization"));
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new InvalidAssignmentException("Cannot assign a role to an inactive user");
+        }
+
+        Role role = findAssignableRole(request.getRoleId(), request.getRoleName());
+        Department department = findDepartment(request.getDepartmentId(), organizationId);
+        Organization organization = getOrganization(organizationId);
+        createAssignment(user, role, department, organization);
+
+        log.info("Role assignment created. operation=assignRole userId={} organizationId={}",
+                userId, organizationId);
+        return buildResponse(user, organizationId);
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getUserById(Long userId) {
+        return getUserById(null, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getUserById(Long requestedOrganizationId, Long userId) {
+        Long organizationId = getOrganizationId(requestedOrganizationId);
+        User user = userRepository.findByUserIdAndOrganization_Id(userId, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found in this organization"));
+        log.info("User retrieval completed. operation=getUserById userId={} organizationId={}",
+                userId, organizationId);
+        return buildResponse(user, organizationId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserResponse> getUsers(
+            Long requestedOrganizationId,
+            Long departmentId,
+            Long roleId,
+            Pageable pageable) {
+        Long organizationId = getOrganizationId(requestedOrganizationId);
+        if (departmentId != null) {
+            findDepartment(departmentId, organizationId);
+        }
+        if (roleId != null && !roleRepository.existsById(roleId)) {
+            throw new ResourceNotFoundException("Role not found");
+        }
+
+        Pageable safePageable = validatePageable(pageable);
+        Page<User> users;
+        if (roleId != null && departmentId != null) {
+            users = userRepository
+                    .findDistinctByOrganization_IdAndRoleMappings_Role_IdAndRoleMappings_Department_Id(
+                            organizationId, roleId, departmentId, safePageable);
+        } else if (roleId != null) {
+            users = userRepository.findDistinctByOrganization_IdAndRoleMappings_Role_Id(
+                    organizationId, roleId, safePageable);
+        } else if (departmentId != null) {
+            users = userRepository.findDistinctByOrganization_IdAndRoleMappings_Department_Id(
+                    organizationId, departmentId, safePageable);
+        } else {
+            users = userRepository.findByOrganization_Id(organizationId, safePageable);
+        }
+        log.info("User list retrieval completed. operation=getUsers organizationId={} "
+                        + "page={} resultCount={}",
+                organizationId, safePageable.getPageNumber(), users.getNumberOfElements());
+        if (users.isEmpty()) {
+            return users.map(user -> buildResponse(user, List.of()));
+        }
+
+        List<Long> userIds = users.getContent().stream().map(User::getUserId).toList();
+        Map<Long, List<UserRoleMapping>> assignmentsByUser =
+                mappingRepository.findByUser_UserIdInAndOrganization_Id(
+                                userIds, organizationId)
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                mapping -> mapping.getUser().getUserId(),
+                                HashMap::new,
+                                Collectors.toList()
+                        ));
+        return users.map(user -> buildResponse(
+                user,
+                assignmentsByUser.getOrDefault(user.getUserId(), List.of())
+        ));
+    }
+
+    @Transactional
+    public UserResponse updateUser(
+            Long requestedOrganizationId,
+            Long userId,
+            UpdateUserRequest request) {
+        Long organizationId = getOrganizationId(requestedOrganizationId);
+        User user = userRepository.findByUserIdAndOrganization_Id(userId, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found in this organization"));
+        String email = normalizeEmail(request.getEmail());
+        if (!email.equalsIgnoreCase(user.getEmail())
+                && userRepository.existsByEmailIgnoreCaseAndUserIdNot(email, userId)) {
+            throw new DuplicateResourceException(
+                    "Email is already registered with another user");
+        }
+        user.setFirstName(request.getFirstName().trim());
+        user.setMiddleName(normalize(request.getMiddleName()));
+        user.setLastName(request.getLastName().trim());
+        user.setEmail(email);
+        userRepository.save(user);
+        log.info("User profile updated. operation=updateUser userId={} organizationId={}",
+                userId, organizationId);
+        return buildResponse(user, organizationId);
+    }
+
+    @Transactional
+    public UserResponse updateUserStatus(
+            Long requestedOrganizationId,
+            Long userId,
+            UpdateUserStatusRequest request) {
+        Long organizationId = getOrganizationId(requestedOrganizationId);
+        User user = userRepository.findByUserIdAndOrganization_Id(userId, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found in this organization"));
+        user.setIsActive(request.getStatus() == Status.ACTIVE);
+        userRepository.save(user);
+        log.info("User status updated. operation=updateUserStatus userId={} "
+                        + "organizationId={} active={}",
+                userId, organizationId, user.getIsActive());
+        return buildResponse(user, organizationId);
+    }
 
     @Transactional(readOnly = true)
     public AuthResponse authenticateUser(UserLoginRequest request) {
+        String email = normalizeEmail(request.getEmail());
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
 
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Invalid email or password")
-                );
-
-        // verify password
-        if (!passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword()
-        )) {
-
+        if (!Boolean.TRUE.equals(user.getIsActive())
+                || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new IllegalArgumentException("Invalid email or password");
         }
 
-        if (!Boolean.TRUE.equals(user.getIsActive())) {
-            throw new IllegalArgumentException("Invalid email or password");
-        }
+        List<UserRoleMapping> mappings =
+                mappingRepository.findByUser_UserId(user.getUserId());
+        Set<UserRoleType> roles = EnumSet.noneOf(UserRoleType.class);
+        Set<Long> departmentIds = new java.util.HashSet<>();
+        Long organizationId = user.getOrganization() == null
+                ? null
+                : user.getOrganization().getId();
 
-        List<UserRoleMapping> roleMappings = userRoleMappingRepository
-                .findByUser_UserId(user.getUserId());
-        if (roleMappings.isEmpty()) {
-            throw new AccessDeniedException("User is not assigned to an organization");
-        }
+        try {
+            for (UserRoleMapping mapping : mappings) {
+                if (organizationId == null) {
+                    if (!"PORTAL_ADMIN".equals(mapping.getRole().getName())) {
+                        throw new IllegalArgumentException("Invalid account assignments");
+                    }
+                } else if (mapping.getOrganization() == null
+                        || !organizationId.equals(mapping.getOrganization().getId())) {
+                    throw new IllegalArgumentException("Invalid account assignments");
+                }
+                if (mapping.getDepartment() != null
+                        && (organizationId == null
+                        || mapping.getDepartment().getOrganization() == null
+                        || !organizationId.equals(
+                                mapping.getDepartment().getOrganization().getId()))) {
+                    throw new IllegalArgumentException("Invalid account assignments");
+                }
 
-        List<String> roles = roleMappings.stream()
-                .map(mapping -> UserRoleType.valueOf(mapping.getRole().getName()).name())
-                .distinct()
-                .toList();
-        boolean portalAdmin = roles.contains(UserRoleType.PORTAL_ADMIN.name());
-
-        List<Long> organizationIds = roleMappings.stream()
-                .map(UserRoleMapping::getOrganization)
-                .filter(java.util.Objects::nonNull)
-                .map(organization -> organization.getId())
-                .distinct()
-                .toList();
-        boolean hasUnassignedMapping = roleMappings.stream()
-                .anyMatch(mapping -> mapping.getOrganization() == null);
-
-        Long organizationId;
-        if (portalAdmin) {
-            if (!organizationIds.isEmpty()) {
-                throw new AccessDeniedException(
-                        "Portal admin role mappings must not be assigned to an organization");
+                UserRoleType role = toRoleType(mapping.getRole().getName());
+                roles.add(role);
+                if (mapping.getDepartment() != null) {
+                    departmentIds.add(mapping.getDepartment().getId());
+                }
             }
-            organizationId = null;
-        } else if (hasUnassignedMapping || organizationIds.size() != 1) {
-            log.error("User {} has role mappings across multiple organizations", user.getUserId());
-            throw new AccessDeniedException(
-                    "User must be assigned to exactly one organization");
-        } else {
-            organizationId = organizationIds.get(0);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid email or password");
         }
 
-        List<Long> departmentIds = roleMappings.stream()
-                .map(UserRoleMapping::getDepartment)
-                .filter(java.util.Objects::nonNull)
-                .map(department -> department.getId())
-                .distinct()
-                .toList();
+        if (roles.isEmpty() || (organizationId == null
+                && !roles.equals(EnumSet.of(UserRoleType.PORTAL_ADMIN)))) {
+            throw new IllegalArgumentException("Invalid email or password");
+        }
 
-        // generate JWT
+        List<String> roleNames = roles.stream().map(Enum::name).toList();
         String token = jwtTokenProvider.generateToken(
                 user.getUserId(),
                 user.getEmail(),
                 organizationId,
-                roles,
-                departmentIds,
+                roleNames,
+                departmentIds.stream().sorted().toList(),
                 user.getFirstName(),
                 user.getLastName()
         );
 
-        log.info("User authenticated successfully: {}", user.getEmail());
-
+        log.info("User authenticated. operation=login userId={} organizationId={}",
+                user.getUserId(), organizationId);
         return AuthResponse.builder()
                 .token(token)
                 .expiresIn(jwtTokenProvider.getExpirationTimeMs())
                 .userId(user.getUserId())
+                .organizationId(organizationId)
                 .email(user.getEmail())
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
@@ -123,38 +316,258 @@ public class UserService {
                 .build();
     }
 
-    @Transactional(readOnly = true)
-    public UserDto getUserById(Long userId) {
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("User not found")
-                );
-
-        return mapToUserDto(user);
+    private User createNewUser(
+            CreateUserRequest request,
+            String email,
+            Organization organization,
+            Role role) {
+        UserRoleType roleType = toRoleType(role.getName());
+        User user = User.builder()
+                .firstName(request.getFirstName().trim())
+                .middleName(normalize(request.getMiddleName()))
+                .lastName(request.getLastName().trim())
+                .email(email)
+                .password(passwordEncoder.encode(UUID.randomUUID().toString()))
+                .role(toLegacyRole(roleType))
+                .organization(organization)
+                .isActive(true)
+                .build();
+        return userRepository.saveAndFlush(user);
     }
 
-    @Transactional(readOnly = true)
-    public UserDto getUserByEmail(String email) {
-
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("User not found")
-                );
-
-        return mapToUserDto(user);
+    private User validateExistingUser(User user, Long organizationId) {
+        if (user.getOrganization() == null
+                || !organizationId.equals(user.getOrganization().getId())) {
+            throw new DuplicateResourceException(
+                    "Email is already registered with another organization");
+        }
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new InvalidAssignmentException("User is inactive");
+        }
+        return user;
     }
 
-    private UserDto mapToUserDto(User user) {
+    private void createAssignment(
+            User user,
+            Role role,
+            Department department,
+            Organization organization) {
+        Long departmentId = department == null ? null : department.getId();
+        boolean exists = departmentId == null
+                ? mappingRepository
+                        .existsByUser_UserIdAndRole_IdAndOrganization_IdAndDepartmentIsNull(
+                                user.getUserId(), role.getId(), organization.getId())
+                : mappingRepository
+                        .existsByUser_UserIdAndRole_IdAndOrganization_IdAndDepartment_Id(
+                                user.getUserId(), role.getId(), organization.getId(), departmentId);
+        if (exists) {
+            log.warn("Duplicate role assignment rejected. operation=createAssignment "
+                    + "userId={} organizationId={} roleId={} departmentId={}",
+                    user.getUserId(), organization.getId(), role.getId(), departmentId);
+            throw new DuplicateResourceException(
+                    "User already has this role assigned to this department");
+        }
 
-        return UserDto.builder()
+        UserRoleMapping mapping = UserRoleMapping.builder()
+                .user(user)
+                .role(role)
+                .organization(organization)
+                .department(department)
+                .build();
+        mappingRepository.saveAndFlush(mapping);
+        log.info("Role assignment persisted. operation=createAssignment userId={} "
+                        + "organizationId={} roleId={} departmentId={} assignmentId={}",
+                user.getUserId(), organization.getId(), role.getId(), departmentId,
+                mapping.getId());
+    }
+
+    private Role findAssignableRole(Long roleId, String roleName) {
+        Role role;
+        if (roleId != null) {
+            role = roleRepository.findById(roleId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+            if (roleName != null && !roleName.isBlank()
+                    && !normalizeRoleName(roleName).equals(normalizeRoleName(role.getName()))) {
+                throw new InvalidAssignmentException(
+                        "roleId and roleName identify different roles");
+            }
+        } else {
+            role = roleRepository.findByNameIgnoreCase(normalizeRoleName(roleName))
+                    .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+        }
+        UserRoleType roleType;
+        try {
+            roleType = toRoleType(role.getName());
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidAssignmentException("Selected role cannot be assigned");
+        }
+        if (!ASSIGNABLE_ROLES.contains(roleType)) {
+            log.warn("Unauthorized role assignment rejected. operation=findAssignableRole roleId={}",
+                    role.getId());
+            throw new InvalidAssignmentException(
+                    "Selected role cannot be assigned through this API");
+        }
+        return role;
+    }
+
+    private Department findDepartment(Long departmentId, Long organizationId) {
+        if (departmentId == null) {
+            return null;
+        }
+        return departmentRepository.findByIdAndOrganization_Id(departmentId, organizationId)
+                .orElseThrow(() -> {
+                    log.warn("Invalid department assignment. organizationId={} departmentId={}",
+                            organizationId, departmentId);
+                    return new ResourceNotFoundException(
+                            "Department not found in this organization");
+                });
+    }
+
+    private Organization getOrganization(Long organizationId) {
+        return organizationRepository.findById(organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
+    }
+
+    private Long getOrganizationId(Long requestedOrganizationId) {
+        AuthorizationContext context = AuthorizationContextHolder.getContextOrNull();
+        if (context == null || !context.isAuthorized()
+                || !context.hasRole(UserRoleType.ORG_ADMIN)
+                || context.getOrganizationId() == null) {
+            log.warn("Unauthorized user-management operation. operation=getOrganizationId");
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "Only organization administrators can manage users");
+        }
+        Long authenticatedOrganizationId = context.getOrganizationId();
+        if (requestedOrganizationId != null
+                && !authenticatedOrganizationId.equals(requestedOrganizationId)) {
+            log.warn("Cross-tenant user-management request rejected. userId={} "
+                            + "authenticatedOrganizationId={} requestedOrganizationId={}",
+                    context.getUserId(), authenticatedOrganizationId, requestedOrganizationId);
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "You do not have access to this organization");
+        }
+        return authenticatedOrganizationId;
+    }
+
+    private Pageable validatePageable(Pageable pageable) {
+        if (pageable == null) {
+            return PageRequest.of(0, 20, Sort.by("userId").ascending());
+        }
+        if (pageable.getPageNumber() < 0 || pageable.getPageSize() < 1) {
+            throw new IllegalArgumentException("Invalid pagination values");
+        }
+        boolean validSort = pageable.getSort().stream()
+                .allMatch(order -> ALLOWED_SORT_PROPERTIES.contains(order.getProperty()));
+        if (!validSort) {
+            throw new IllegalArgumentException("Unsupported user sort property");
+        }
+        return PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), MAX_PAGE_SIZE),
+                pageable.getSort().isSorted()
+                        ? pageable.getSort()
+                        : Sort.by("userId").ascending()
+        );
+    }
+
+    private UserResponse buildResponse(User user, Long organizationId) {
+        return buildResponse(
+                user,
+                mappingRepository.findByUser_UserIdAndOrganization_Id(
+                        user.getUserId(), organizationId)
+        );
+    }
+
+    private UserResponse buildResponse(
+            User user,
+            Collection<UserRoleMapping> mappings) {
+        List<UserAssignmentResponse> assignments = mappings.stream()
+                .map(mapping -> UserAssignmentResponse.builder()
+                        .mappingId(mapping.getId())
+                        .roleId(mapping.getRole().getId())
+                        .roleName(mapping.getRole().getName())
+                        .departmentId(mapping.getDepartment() == null
+                                ? null
+                                : mapping.getDepartment().getId())
+                        .departmentName(mapping.getDepartment() == null
+                                ? null
+                                : mapping.getDepartment().getName())
+                        .build())
+                .toList();
+        Map<Long, String> roleNames = new LinkedHashMap<>();
+        Map<Long, List<UserResponse.DepartmentAssignmentResponse>> departmentsByRole =
+                new LinkedHashMap<>();
+        for (UserRoleMapping mapping : mappings) {
+            Long roleId = mapping.getRole().getId();
+            roleNames.putIfAbsent(roleId, mapping.getRole().getName());
+            List<UserResponse.DepartmentAssignmentResponse> departments =
+                    departmentsByRole.computeIfAbsent(roleId, ignored -> new ArrayList<>());
+            if (mapping.getDepartment() != null) {
+                departments.add(
+                        UserResponse.DepartmentAssignmentResponse.builder()
+                                .id(mapping.getDepartment().getId())
+                                .name(mapping.getDepartment().getName())
+                                .build());
+            }
+        }
+        List<UserResponse.RoleAssignmentResponse> roleAssignments = roleNames.entrySet().stream()
+                .map(entry -> UserResponse.RoleAssignmentResponse.builder()
+                        .roleId(entry.getKey())
+                        .roleName(entry.getValue())
+                        .departments(departmentsByRole.get(entry.getKey()))
+                        .build())
+                .toList();
+        List<String> roles = roleAssignments.stream()
+                .map(UserResponse.RoleAssignmentResponse::getRoleName)
+                .toList();
+        Boolean isActive = user.getIsActive();
+        return UserResponse.builder()
                 .userId(user.getUserId())
                 .firstName(user.getFirstName())
                 .middleName(user.getMiddleName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
-                .role(user.getRole())
-                .createdAt(user.getCreatedAt())
+                .organizationId(user.getOrganization() == null
+                        ? null
+                        : user.getOrganization().getId())
+                .isActive(isActive)
+                .status(isActive == null ? null : isActive ? "ACTIVE" : "INACTIVE")
+                .roles(roles)
+                .assignments(assignments)
+                .roleAssignments(roleAssignments)
                 .build();
+    }
+
+    private UserRoleType toRoleType(String roleName) {
+        String normalizedRole = normalizeRoleName(roleName);
+        return switch (normalizedRole) {
+            case "DEPARTMENT_HEAD" -> UserRoleType.DEPT_HEAD;
+            case "INTERNAL_AUDITOR" -> UserRoleType.ORG_INTERNAL_AUDITOR;
+            default -> UserRoleType.valueOf(normalizedRole);
+        };
+    }
+
+    private UserRole toLegacyRole(UserRoleType roleType) {
+        return switch (roleType) {
+            case DEPT_HEAD -> UserRole.DEPARTMENT_HEAD;
+            case PORTAL_ADMIN -> UserRole.PORTAL_ADMIN;
+            case ORG_ADMIN -> UserRole.ORG_ADMIN;
+            case DEPT_INTERNAL_AUDITOR -> UserRole.DEPT_INTERNAL_AUDITOR;
+            case ORG_INTERNAL_AUDITOR -> UserRole.ORG_INTERNAL_AUDITOR;
+            case EVIDENCE_COLLECTOR -> UserRole.EVIDENCE_COLLECTOR;
+            case EXTERNAL_AUDITOR -> UserRole.EXTERNAL_AUDITOR;
+        };
+    }
+
+    private String normalizeRoleName(String roleName) {
+        return roleName == null ? "" : roleName.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String normalize(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }
