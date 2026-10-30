@@ -1,6 +1,5 @@
 package com.nucleusteq.isms.utils;
 
-import com.nucleusteq.isms.enums.UserRole;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.JwtException;
@@ -12,8 +11,9 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.function.Function;
+import java.util.List;
 
 @Component
 @Slf4j
@@ -29,12 +29,21 @@ public class JwtTokenProvider {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(Long userId, String email, UserRole role, String firstName, String lastName) {
+    public String generateToken(
+            Long userId,
+            String email,
+            Long organizationId,
+            List<String> roles,
+            List<Long> departmentIds,
+            String firstName,
+            String lastName) {
 
         return Jwts.builder()
                 .subject(email)
                 .claim("userId", userId)
-                .claim("role", role.name())
+                .claim("organization_id", organizationId)
+                .claim("roles", roles)
+                .claim("department_ids", departmentIds)
                 .claim("firstName", firstName)
                 .claim("lastName", lastName)
                 .issuedAt(new Date())
@@ -67,14 +76,8 @@ public class JwtTokenProvider {
     }
 
     public Long getUserIdFromToken(String token) {
+
         return getClaims(token).get("userId", Long.class);
-    }
-
-    public UserRole getRoleFromToken(String token) {
-
-        String role = getClaims(token).get("role", String.class);
-
-        return UserRole.valueOf(role);
     }
 
     public String getFirstNameFromToken(String token) {
@@ -111,5 +114,41 @@ public class JwtTokenProvider {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    public Long getOrganizationIdFromToken(String token) {
+        return getClaims(token).get("organization_id", Long.class);
+    }
+
+    public List<String> getRolesFromToken(String token) {
+        Object roles = getClaims(token).get("roles");
+        if (!(roles instanceof List<?> roleClaims)) {
+            return List.of();
+        }
+
+        List<String> parsedRoles = new ArrayList<>();
+        for (Object role : roleClaims) {
+            if (!(role instanceof String roleName)) {
+                return List.of();
+            }
+            parsedRoles.add(roleName);
+        }
+        return List.copyOf(parsedRoles);
+    }
+
+    public List<Long> getDepartmentIdsFromToken(String token) {
+        Object departmentIds = getClaims(token).get("department_ids");
+        if (!(departmentIds instanceof List<?> departmentClaims)) {
+            return List.of();
+        }
+
+        List<Long> parsedDepartmentIds = new ArrayList<>();
+        for (Object departmentId : departmentClaims) {
+            if (!(departmentId instanceof Number number)) {
+                return List.of();
+            }
+            parsedDepartmentIds.add(number.longValue());
+        }
+        return List.copyOf(parsedDepartmentIds);
     }
 }

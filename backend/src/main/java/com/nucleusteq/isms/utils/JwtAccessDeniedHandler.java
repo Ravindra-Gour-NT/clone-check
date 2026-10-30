@@ -2,6 +2,7 @@ package com.nucleusteq.isms.utils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nucleusteq.isms.dto.ApiResponse;
+import com.nucleusteq.isms.dto.ErrorDetails;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -26,6 +27,11 @@ public class JwtAccessDeniedHandler implements AccessDeniedHandler {
             AccessDeniedException accessDeniedException
     ) throws IOException {
 
+        ErrorDetails errorDetails = ErrorDetails.builder()
+                .errorCode("FORBIDDEN")
+                .message("You do not have permission to perform this action")
+                .build();
+
         log.error("Access denied: {}", accessDeniedException.getMessage());
 
         response.setContentType("application/json;charset=UTF-8");
@@ -34,8 +40,7 @@ public class JwtAccessDeniedHandler implements AccessDeniedHandler {
 
         ApiResponse<Object> apiResponse = ApiResponse.builder()
                 .success(false)
-                .error("FORBIDDEN")
-                .message("You do not have permission to perform this action")
+                .error(errorDetails)
                 .timestamp(Instant.now())
                 .build();
 
