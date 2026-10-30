@@ -1,0 +1,11 @@
+package com.nucleusteq.isms.repository;
+
+import com.nucleusteq.isms.model.Department;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Optional;
+
+public interface DepartmentRepository extends JpaRepository<Department, Long> {
+
+    Optional<Department> findByIdAndOrganization_Id(Long id, Long organizationId);
+}
