@@ -48,6 +48,22 @@ export function getUserRoles(user) {
  * @returns {number[]}
  */
 export function getUserDepartmentIds(user) {
+  if (Array.isArray(user?.roleAssignments)) {
+    return [...new Set(user.roleAssignments
+      .flatMap((assignment) => assignment.departments || [])
+      .map((department) =>
+        Number(typeof department === "object" && department !== null
+          ? department.id
+          : department)
+      )
+      .filter((id) => !isNaN(id) && id > 0))]
+  }
+  if (Array.isArray(user?.assignments)) {
+    return [...new Set(user.assignments
+      .map((assignment) => Number(assignment.departmentId))
+      .filter((id) => !isNaN(id) && id > 0))]
+  }
+
   // Check departments array with { id, name } objects
   if (Array.isArray(user?.role?.departments)) {
     return user.role.departments
@@ -95,6 +111,17 @@ export function getDepartmentDisplay(user, departments = []) {
     if (directNames.length > 0) {
       return directNames.join(", ")
     }
+  }
+  if (Array.isArray(user?.roleAssignments)) {
+    const directNames = [...new Set(user.roleAssignments
+      .flatMap((assignment) => assignment.departments || [])
+      .map((department) =>
+        typeof department === "object" && department !== null
+          ? department.name
+          : null
+      )
+      .filter(Boolean))]
+    if (directNames.length > 0) return directNames.join(", ")
   }
 
   // 2. Lookup by IDs against fetched departments list
@@ -177,10 +204,9 @@ export function resolveCurrentRole(userObj, role) {
 }
 
 /**
- * Resolves the organization ID from the Redux user object.
- * Falls back to 10 (the dummy org) so the page works in dummy mode.
+ * Resolves the organization ID returned by the authentication API.
  * @param {object} userObj
- * @returns {number}
+ * @returns {number|null}
  */
 export function resolveOrgId(userObj) {
   return (
@@ -188,6 +214,6 @@ export function resolveOrgId(userObj) {
     userObj?.data?.organizationId ??
     userObj?.orgId ??
     userObj?.data?.orgId ??
-    10
+    null
   )
 }

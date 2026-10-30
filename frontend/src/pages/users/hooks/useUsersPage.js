@@ -3,22 +3,20 @@
  * Custom React hook — all state, data-fetching, and handler logic for the Users page.
  * UsersContent.jsx imports ONLY this hook and renders the result.
  *
- * ── Switch to real backend ────────────────────────────────────────────────────
- * Change USE_DUMMY_DATA to false. No other file needs changing.
- * ─────────────────────────────────────────────────────────────────────────────
+ * User data and actions are loaded from the organization user APIs.
  */
 import { useState, useCallback, useMemo, useEffect } from "react"
 import { useSelector } from "react-redux"
 
-import { DUMMY_USERS, getDummyUsersPage } from "../../../data/dummy-users.js"
-import { DUMMY_DEPARTMENTS } from "../../../data/dummy-departments.js"
-
 import {
   getOrganizationUsers,
+  getAllOrganizationUsers,
+  getOrganizationUser,
   getOrganizationDepartments,
   onboardUser,
   updateUserStatus,
   assignUserRole,
+  filterOrganizationUsers,
 } from "../../../service/usersApi.js"
 
 import {
@@ -39,9 +37,6 @@ import {
   validateName,
   validateEmail,
 } from "../utils/usersHelpers.js"
-
-//  Feature flag 
-const USE_DUMMY_DATA = true
 
 export function useUsersPage() {
   //  Current user from Redux 
@@ -77,6 +72,7 @@ export function useUsersPage() {
   const [assignForm, setAssignForm] = useState(ASSIGN_EMPTY)
   const [assignErrors, setAssignErrors] = useState(ASSIGN_ERRORS_EMPTY)
   const [assignLoading, setAssignLoading] = useState(false)
+  const [assignableUsers, setAssignableUsers] = useState([])
 
   // ── Profile modal state (opened by double-clicking table row) ────────────
   const [profileModalOpen, setProfileModalOpen] = useState(false)
@@ -106,7 +102,8 @@ export function useUsersPage() {
   // ── Dept Head users list (scoped by logged in role) ──────────────────────
   // ORG_ADMIN sees all Dept Heads; DEPT_HEAD sees only Dept Heads from their department
   const deptHeadUsers = useMemo(() => {
-    return DUMMY_USERS.filter((u) => {
+    return assignableUsers.filter((u) => {
+      if (u.status !== "ACTIVE" && u.isActive !== true) return false
       const isDeptHead = getUserRoles(u).includes("DEPT_HEAD")
       if (!isDeptHead) return false
       if (currentRole === "ORG_ADMIN") return true
@@ -117,13 +114,13 @@ export function useUsersPage() {
       }
       return false
     })
-  }, [users, currentRole, myDeptIds])
+  }, [assignableUsers, currentRole, myDeptIds])
 
   //  Currently selected user in the Assign Role drawer
   const selectedAssignUser = useMemo(() => {
     if (!assignForm.targetUserId) return null
-    return DUMMY_USERS.find((u) => String(u.userId) === String(assignForm.targetUserId)) || null
-  }, [assignForm.targetUserId, users])
+    return assignableUsers.find((u) => String(u.userId) === String(assignForm.targetUserId)) || null
+  }, [assignForm.targetUserId, assignableUsers])
 
   // Departments NOT yet assigned to the selected user (for DEPT_HEAD assign) 
   const availableAssignDepartments = useMemo(() => {
@@ -141,16 +138,14 @@ export function useUsersPage() {
 
   //  Load departments 
   const loadDepartments = useCallback(async () => {
+    if (!orgId) return
     try {
-      if (USE_DUMMY_DATA) {
-        setDepartments(DUMMY_DEPARTMENTS)
-      } else {
-        const res = await getOrganizationDepartments(orgId)
-        setDepartments(Array.isArray(res) ? res : [])
-      }
+      const res = await getOrganizationDepartments(orgId)
+      setDepartments(Array.isArray(res) ? res : [])
     } catch (err) {
       console.error("Failed to load departments:", err)
       setDepartments([])
+      showToast(err?.response?.data?.message ?? "Failed to load departments.")
     }
   }, [orgId])
 
@@ -161,41 +156,40 @@ export function useUsersPage() {
   // ── Load users (role-scoped, paginated, searchable) ───────────────────────
   const loadUsers = useCallback(async () => {
     if (!ALLOWED_ROLES.includes(currentRole)) return
+    if (!orgId) {
+      showToast("Your account is missing an organization ID.")
+      return
+    }
     setLoading(true)
     try {
-      if (USE_DUMMY_DATA) {
-        await new Promise((r) => setTimeout(r, 150))
-        const result = getDummyUsersPage({
-          page,
-          pageSize,
-          searchQuery,
-          currentRole,
-          myDeptIds,
-          getDeptIds: getUserDepartmentIds,
-        })
-        setUsers(result.content)
-        setTotalCount(result.totalElements)
-        setTotalPages(result.totalPages)
+      const filters = {}
+      if (currentRole === "DEPT_HEAD" && myDeptIds.length > 0) {
+        filters.departmentId = Number(myDeptIds[0])
+      }
+
+      if (searchQuery.trim()) {
+        const allUsers = await getAllOrganizationUsers(orgId, filters)
+        const query = searchQuery.trim().toLowerCase()
+        const filteredUsers = allUsers.filter((user) =>
+          [user.firstName, user.middleName, user.lastName, user.email]
+            .filter(Boolean)
+            .some((value) => value.toLowerCase().includes(query))
+        )
+        setUsers(filteredUsers.slice((page - 1) * pageSize, page * pageSize))
+        setTotalCount(filteredUsers.length)
+        setTotalPages(Math.max(1, Math.ceil(filteredUsers.length / pageSize)))
       } else {
-        const params = { page: page - 1, size: pageSize }
-        if (searchQuery.trim()) params.search = searchQuery.trim()
-        if (currentRole === "DEPT_HEAD" && myDeptIds.length > 0) {
-          params.departmentId = myDeptIds[0]
-        }
-        const res = await getOrganizationUsers(orgId, params)
-        if (Array.isArray(res)) {
-          setUsers(res)
-          setTotalCount(res.length)
-          setTotalPages(1)
-        } else {
-          setUsers(res?.content ?? [])
-          setTotalCount(res?.totalElements ?? 0)
-          setTotalPages(res?.totalPages ?? 1)
-        }
+        const params = { ...filters, page: page - 1, size: pageSize }
+        const res = filters.departmentId
+          ? await filterOrganizationUsers(orgId, params)
+          : await getOrganizationUsers(orgId, params)
+        setUsers(res?.content ?? [])
+        setTotalCount(res?.totalElements ?? 0)
+        setTotalPages(res?.totalPages ?? 1)
       }
     } catch (err) {
       console.error("Failed to load users:", err)
-      showToast("Failed to load users. Please try again.")
+      showToast(err?.response?.data?.message ?? "Failed to load users. Please try again.")
     } finally {
       setLoading(false)
     }
@@ -238,11 +232,10 @@ export function useUsersPage() {
   }
 
   function validateOnboardForm() {
-    const existingEmails = DUMMY_USERS.map((u) => u.email)
     const errors = {
       firstName: validateName(onboardForm.firstName, "First name"),
       lastName: validateName(onboardForm.lastName, "Last name"),
-      email: validateEmail(onboardForm.email, existingEmails),
+      email: validateEmail(onboardForm.email),
       roleName: onboardForm.roleName ? "" : "Please select a role",
       departmentId: onboardForm.departmentId ? "" : "Please select a department",
     }
@@ -261,24 +254,7 @@ export function useUsersPage() {
         roleName: onboardForm.roleName,
         departmentId: Number(onboardForm.departmentId),
       }
-      if (USE_DUMMY_DATA) {
-        await new Promise((r) => setTimeout(r, 250))
-        const deptObj = departments.find((d) => Number(d.id) === Number(payload.departmentId))
-        const deptName = deptObj ? deptObj.name : `Dept ${payload.departmentId}`
-        DUMMY_USERS.unshift({
-          userId: Date.now(),
-          ...payload,
-          organizationId: orgId,
-          status: "ACTIVE",
-          role: {
-            roleName: payload.roleName,
-            departmentId: [payload.departmentId],
-            departments: [{ id: payload.departmentId, name: deptName }],
-          },
-        })
-      } else {
-        await onboardUser(orgId, payload)
-      }
+      await onboardUser(orgId, payload)
       closeOnboardDrawer()
       showToast(`User ${onboardForm.firstName} ${onboardForm.lastName} onboarded successfully.`)
       await loadUsers()
@@ -296,13 +272,7 @@ export function useUsersPage() {
       prev.map((u) => (u.userId === user.userId ? { ...u, status: newStatus } : u))
     )
     try {
-      if (USE_DUMMY_DATA) {
-        await new Promise((r) => setTimeout(r, 150))
-        const du = DUMMY_USERS.find((u) => u.userId === user.userId)
-        if (du) du.status = newStatus
-      } else {
-        await updateUserStatus(orgId, user.userId, newStatus)
-      }
+      await updateUserStatus(orgId, user.userId, newStatus)
       showToast(
         `${user.firstName} ${user.lastName} marked as ${newStatus === "ACTIVE" ? "Active" : "Inactive"}.`
       )
@@ -315,9 +285,15 @@ export function useUsersPage() {
   }
 
   // ── Profile modal handlers ────────────────────────────────────────────────
-  function openProfileModal(user) {
+  async function openProfileModal(user) {
     setSelectedProfileUser(user)
     setProfileModalOpen(true)
+    try {
+      const details = await getOrganizationUser(orgId, user.userId)
+      setSelectedProfileUser(details)
+    } catch (err) {
+      showToast(err?.response?.data?.message ?? "Failed to load user details.")
+    }
   }
 
   function closeProfileModal() {
@@ -326,10 +302,17 @@ export function useUsersPage() {
   }
 
   // ── Assign Role drawer handlers (opened from top toolbar) ───────────────────
-  function openTopAssignDrawer() {
+  async function openTopAssignDrawer() {
     setAssignForm(ASSIGN_EMPTY)
     setAssignErrors(ASSIGN_ERRORS_EMPTY)
     setAssignOpen(true)
+    try {
+      const allUsers = await getAllOrganizationUsers(orgId)
+      setAssignableUsers(allUsers)
+    } catch (err) {
+      setAssignOpen(false)
+      showToast(err?.response?.data?.message ?? "Failed to load users for role assignment.")
+    }
   }
 
   function closeAssignDrawer() {
@@ -374,73 +357,7 @@ export function useUsersPage() {
         roleName: assignForm.roleName,
         ...(newDeptId ? { departmentId: newDeptId } : {}),
       }
-      if (USE_DUMMY_DATA) {
-        await new Promise((r) => setTimeout(r, 300))
-        const du = DUMMY_USERS.find((u) => u.userId === selectedAssignUser.userId)
-        if (du) {
-          const existingRoles = getUserRoles(du)
-          const updatedRoles = Array.from(new Set([...existingRoles, assignForm.roleName]))
-          const existingDepts = getUserDepartmentIds(du)
-          const updatedDepts = newDeptId
-            ? Array.from(new Set([...existingDepts, newDeptId]))
-            : existingDepts
-
-          const updatedDeptObjects = updatedDepts.map((id) => {
-            const found = departments.find((d) => Number(d.id) === Number(id))
-            return found ? { id: found.id, name: found.name } : { id, name: `Dept ${id}` }
-          })
-
-          // Maintain explicit roleAssignments for the profile breakdown
-          const currentAssignments = du.roleAssignments
-            ? JSON.parse(JSON.stringify(du.roleAssignments))
-            : [
-                {
-                  roleName: "DEPT_HEAD",
-                  departments: existingDepts.map((id) => {
-                    const found = departments.find((d) => Number(d.id) === Number(id))
-                    return found ? { id: found.id, name: found.name } : { id, name: `Dept ${id}` }
-                  }),
-                },
-              ]
-
-          const assignedDeptObj = newDeptId
-            ? departments.find((d) => Number(d.id) === Number(newDeptId)) || {
-                id: newDeptId,
-                name: `Dept ${newDeptId}`,
-              }
-            : null
-
-          if (assignedDeptObj) {
-            const existingRoleEntry = currentAssignments.find(
-              (a) => a.roleName === assignForm.roleName
-            )
-            if (existingRoleEntry) {
-              if (
-                !existingRoleEntry.departments.some(
-                  (d) => Number(d.id) === Number(assignedDeptObj.id)
-                )
-              ) {
-                existingRoleEntry.departments.push(assignedDeptObj)
-              }
-            } else {
-              currentAssignments.push({
-                roleName: assignForm.roleName,
-                departments: [assignedDeptObj],
-              })
-            }
-          }
-
-          du.roles = updatedRoles
-          du.roleAssignments = currentAssignments
-          du.role = {
-            roleName: updatedRoles.length === 1 ? updatedRoles[0] : updatedRoles,
-            departmentId: updatedDepts,
-            departments: updatedDeptObjects,
-          }
-        }
-      } else {
-        await assignUserRole(orgId, selectedAssignUser.userId, payload)
-      }
+      await assignUserRole(orgId, selectedAssignUser.userId, payload)
       closeAssignDrawer()
       showToast(
         `Role assigned to ${selectedAssignUser.firstName} ${selectedAssignUser.lastName} successfully.`
