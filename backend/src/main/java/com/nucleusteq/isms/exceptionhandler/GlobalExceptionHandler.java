@@ -4,13 +4,12 @@ import com.nucleusteq.isms.dto.ApiResponse;
 import com.nucleusteq.isms.dto.AuthorizationErrorResponse;
 import com.nucleusteq.isms.dto.ErrorDetails;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -20,10 +19,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.UUID;
 
-/**
- * Central exception handler for all REST controllers.
- * Converts exceptions into consistent {@link ApiResponse} JSON and appropriate HTTP status codes.
- */
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
@@ -38,7 +33,7 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         String message = ex.getBindingResult().getFieldErrors().stream()
-                .map(err -> err.getField() + ": " + err.getDefaultMessage())
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .collect(Collectors.joining("; "));
 
         log.warn("Validation failed: {}", message);
@@ -78,6 +73,56 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.authErrorResponse(ex.getErrorCode(), errorResponse));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleSpringAccessDenied(
+            org.springframework.security.access.AccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.FORBIDDEN.value())
+                .errorCode("ACCESS_DENIED")
+                .message("You do not have permission to perform this operation")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error("ACCESS_DENIED", errorDetails));
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<ApiResponse<Object>> handleDuplicateResource(
+            DuplicateResourceException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Duplicate resource rejected: operation=user-management");
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.CONFLICT.value())
+                .errorCode("DUPLICATE_RESOURCE")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("DUPLICATE_RESOURCE", errorDetails));
+    }
+
+    @ExceptionHandler(InvalidAssignmentException.class)
+    public ResponseEntity<ApiResponse<Object>> handleInvalidAssignment(
+            InvalidAssignmentException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Invalid role assignment request: operation=user-management");
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .errorCode("INVALID_ASSIGNMENT")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("INVALID_ASSIGNMENT", errorDetails));
     }
 
     /**
@@ -187,6 +232,22 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(ex.getErrorCode(), errorDetails));
     }
 
+    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleSpringAuthenticationException(
+            org.springframework.security.core.AuthenticationException ex,
+            HttpServletRequest request
+    ) {
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.UNAUTHORIZED.value())
+                .errorCode("AUTHENTICATION_FAILED")
+                .message("Authentication failed")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.error("AUTHENTICATION_FAILED", errorDetails));
+    }
+
     /**
      * Handles illegal argument (e.g. invalid credentials, not found by id).
      * Login auth failures ("Invalid email or password") return 401; others return 400.
@@ -233,7 +294,7 @@ public class GlobalExceptionHandler {
      * Returns 404 with the exception message so the client can display it.
      */
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiResponse<Object>> handleResourceNotFound(
+    public ResponseEntity<ApiResponse<Object>> handleNotFound(
             ResourceNotFoundException ex,
             HttpServletRequest request
     ) {
@@ -249,6 +310,22 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error("NOT_FOUND", errorDetails));
+    }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Object>> handleNoResourceFound(
+            org.springframework.web.servlet.resource.NoResourceFoundException ex,
+            HttpServletRequest request
+    ) {
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.NOT_FOUND.value())
+                .errorCode("NOT_FOUND")
+                .message("The requested endpoint was not found")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.error("NOT_FOUND", errorDetails));
     }
 
