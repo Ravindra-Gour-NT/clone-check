@@ -115,9 +115,12 @@ function Header() {
 
   const { userObj, role } = useSelector((state) => state.user || {})
   const currentRole =
+    (typeof role === "string" ? role : null) ??
     role?.roleName ??
+    (typeof userObj?.role === "string" ? userObj.role : null) ??
     userObj?.role?.roleName ??
     userObj?.roleName ??
+    (typeof userObj?.data?.role === "string" ? userObj.data.role : null) ??
     userObj?.data?.role?.roleName ??
     userObj?.data?.roleName ??
     null

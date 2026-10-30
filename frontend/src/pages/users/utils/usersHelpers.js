@@ -164,9 +164,12 @@ export function getUserRoleBreakdown(user, departments = []) {
  */
 export function resolveCurrentRole(userObj, role) {
   return (
+    (typeof role === "string" ? role : null) ??
     role?.roleName ??
+    (typeof userObj?.role === "string" ? userObj.role : null) ??
     userObj?.role?.roleName ??
     userObj?.roleName ??
+    (typeof userObj?.data?.role === "string" ? userObj.data.role : null) ??
     userObj?.data?.role?.roleName ??
     userObj?.data?.roleName ??
     null
