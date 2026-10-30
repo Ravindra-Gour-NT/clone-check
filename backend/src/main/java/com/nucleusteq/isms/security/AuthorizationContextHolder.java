@@ -68,7 +68,14 @@ public class AuthorizationContextHolder {
         AuthorizationContext context = getContextOrNull();
         return context != null ? context.getDepartmentIds() : java.util.Set.of();
     }
-    
+
+    public static java.util.Set<UserRoleType> getCurrentRoles() {
+        AuthorizationContext context = getContextOrNull();
+        return context != null && context.getRoles() != null
+                ? context.getRoles()
+                : java.util.Set.of();
+    }
+
     /**
      * Get current user's role type
      */

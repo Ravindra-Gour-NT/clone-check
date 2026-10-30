@@ -59,7 +59,7 @@ public class AuthorizationContext {
         // DEPARTMENT_HEAD and others with department scope can only access their department
         return departmentIds != null && departmentIds.contains(targetDeptId);
     }
-    
+
     /**
      * Check if user has a specific permission
      */

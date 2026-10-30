@@ -1,8 +1,8 @@
 package com.nucleusteq.isms.utils;
 
-import com.nucleusteq.isms.enums.PermissionType;
 import com.nucleusteq.isms.enums.UserRoleType;
-import com.nucleusteq.isms.repository.RolePermissionRepository;
+import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.security.AuthorizationContext;
 import com.nucleusteq.isms.security.AuthorizationContextHolder;
 import jakarta.servlet.FilterChain;
@@ -31,7 +31,8 @@ import java.util.stream.Collectors;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
-    private final RolePermissionRepository rolePermissionRepository;
+    private final UserRepository userRepository;
+    private final UserRoleMappingRepository mappingRepository;
     private final JwtAccessDeniedHandler accessDeniedHandler;
 
     @Override
@@ -85,6 +86,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } finally {
             AuthorizationContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
     }
 
@@ -99,6 +101,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return null;
         }
 
+        var currentUser = userRepository.findById(userId).orElse(null);
+        if (currentUser == null
+                || !Boolean.TRUE.equals(currentUser.getIsActive())
+                || !isUserOrganizationValid(currentUser, organizationId)) {
+            log.warn("JWT belongs to an inactive or missing user. userId={}", userId);
+            return null;
+        }
+
         Set<UserRoleType> roles;
         try {
             roles = roleClaims.stream()
@@ -109,27 +119,77 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return null;
         }
 
+        Set<Long> departmentIds =
+                Set.copyOf(jwtTokenProvider.getDepartmentIdsFromToken(token));
+        if (!isCurrentAuthorization(userId, organizationId, roles, departmentIds)) {
+            log.warn("JWT authorization claims are stale. userId={} organizationId={}",
+                    userId, organizationId);
+            return null;
+        }
+
         if (organizationId == null && !roles.contains(UserRoleType.PORTAL_ADMIN)) {
             log.warn("JWT without an organization claim is only valid for PORTAL_ADMIN");
             return null;
         }
-
-        Set<PermissionType> permissions = roles.stream()
-                .flatMap(role -> rolePermissionRepository.findByRoleType(role).stream())
-                .map(rolePermission -> rolePermission.getPermission())
-                .collect(Collectors.toSet());
 
         return AuthorizationContext.builder()
                 .userId(userId)
                 .email(email)
                 .roles(roles)
                 .organizationId(organizationId)
-                .departmentIds(Set.copyOf(jwtTokenProvider.getDepartmentIdsFromToken(token)))
+                .departmentIds(departmentIds)
                 .firstName(jwtTokenProvider.getFirstNameFromToken(token))
                 .lastName(jwtTokenProvider.getLastNameFromToken(token))
-                .permissions(permissions)
                 .active(true)
                 .build();
+    }
+
+    private boolean isCurrentAuthorization(
+            Long userId,
+            Long organizationId,
+            Set<UserRoleType> tokenRoles,
+            Set<Long> tokenDepartmentIds) {
+        List<com.nucleusteq.isms.model.UserRoleMapping> mappings =
+                mappingRepository.findByUser_UserId(userId);
+        List<com.nucleusteq.isms.model.UserRoleMapping> tenantMappings = mappings.stream()
+                .filter(mapping -> organizationId == null
+                        ? mapping.getOrganization() == null
+                        : mapping.getOrganization() != null
+                                && organizationId.equals(mapping.getOrganization().getId()))
+                .filter(mapping -> mapping.getDepartment() == null
+                        || mapping.getDepartment().getOrganization() != null
+                        && mapping.getDepartment().getOrganization().getId()
+                                .equals(organizationId))
+                .toList();
+        Set<UserRoleType> currentRoles = tenantMappings.stream()
+                .map(mapping -> mapRoleName(mapping.getRole().getName()))
+                .collect(Collectors.toSet());
+        Set<Long> currentDepartmentIds = tenantMappings.stream()
+                .map(mapping -> mapping.getDepartment() == null
+                        ? null
+                        : mapping.getDepartment().getId())
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        return currentRoles.equals(tokenRoles)
+                && currentDepartmentIds.equals(tokenDepartmentIds);
+    }
+
+    private boolean isUserOrganizationValid(
+            com.nucleusteq.isms.model.User user,
+            Long tokenOrganizationId) {
+        Long userOrganizationId = user.getOrganization() == null
+                ? null
+                : user.getOrganization().getId();
+        return java.util.Objects.equals(userOrganizationId, tokenOrganizationId);
+    }
+
+    private UserRoleType mapRoleName(String roleName) {
+        return switch (roleName.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "DEPARTMENT_HEAD" -> UserRoleType.DEPT_HEAD;
+            case "INTERNAL_AUDITOR" -> UserRoleType.ORG_INTERNAL_AUDITOR;
+            default -> UserRoleType.valueOf(
+                    roleName.trim().toUpperCase(java.util.Locale.ROOT));
+        };
     }
 
     private List<Long> getRequestedOrganizationIds(HttpServletRequest request) {

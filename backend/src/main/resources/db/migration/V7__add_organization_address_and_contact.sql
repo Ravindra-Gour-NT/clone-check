@@ -28,19 +28,3 @@ CREATE TABLE contacts (
                                   REFERENCES organizations(id)
                                   ON DELETE CASCADE
 );
-
-
-ALTER TABLE users DROP CONSTRAINT users_role_check;
-
-ALTER TABLE users ADD CONSTRAINT users_role_check
-    CHECK (role IN (
-                    'ADMIN',
-                    'PORTAL_ADMIN',
-                    'ORG_ADMIN',
-                    'DEPARTMENT_HEAD',
-                    'DEPT_INTERNAL_AUDITOR',
-                    'ORG_INTERNAL_AUDITOR',
-                    'CONTRIBUTOR',
-                    'EVIDENCE_COLLECTOR',
-                    'EXTERNAL_AUDITOR'
-        ));
