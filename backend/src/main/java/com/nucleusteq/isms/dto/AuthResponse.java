@@ -15,6 +15,8 @@ public class AuthResponse {
 
     private Long userId;
 
+    private Long organizationId;
+
     private String email;
 
     private String firstName;
