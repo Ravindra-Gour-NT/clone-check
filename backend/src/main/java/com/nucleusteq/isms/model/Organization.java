@@ -53,6 +53,9 @@ public class Organization {
     private List<Department> departments = new ArrayList<>();
 
     @OneToMany(mappedBy = "organization", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<OrganizationDepartment> departmentMappings = new ArrayList<>();
+
+    @OneToMany(mappedBy = "organization", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Project> projects = new ArrayList<>();
 
     @OneToOne(mappedBy = "organization", cascade = CascadeType.ALL, orphanRemoval = true)
