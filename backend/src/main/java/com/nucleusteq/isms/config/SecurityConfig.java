@@ -83,7 +83,7 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers("/auth/**", "/api/v1/auth/**").permitAll()
 
                         .requestMatchers("/api/health").permitAll()
 
