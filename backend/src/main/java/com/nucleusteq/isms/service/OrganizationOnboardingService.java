@@ -3,12 +3,16 @@ import com.nucleusteq.isms.dto.*;
 import com.nucleusteq.isms.enums.UserRole;
 import com.nucleusteq.isms.model.Address;
 import com.nucleusteq.isms.model.Contact;
+import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
+import com.nucleusteq.isms.model.OrganizationDepartment;
 import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.AddressRepository;
 import com.nucleusteq.isms.repository.ContactRepository;
+import com.nucleusteq.isms.repository.DepartmentRepository;
+import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
@@ -29,6 +33,8 @@ import java.util.Locale;
 public class OrganizationOnboardingService {
     private final OrganizationOnboardingValidation validation;
     private final OrganizationRepository organizationRepository;
+    private final DepartmentRepository departmentRepository;
+    private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final AddressRepository addressRepository;
     private final ContactRepository contactRepository;
     private final UserRepository userRepository;
@@ -55,6 +61,24 @@ public class OrganizationOnboardingService {
                 .status(Status.ACTIVE)
                 .build();
         organization = organizationRepository.save(organization);
+        Organization createdOrganization = organization;
+        List<Department> globalDepartments =
+                departmentRepository.findByOrganizationIsNullOrderByNameAsc();
+        List<OrganizationDepartment> departmentMappings = globalDepartments.stream()
+                .map(department -> OrganizationDepartment.builder()
+                        .organization(createdOrganization)
+                        .department(department)
+                        .isActive(true)
+                        .build())
+                .toList();
+        if (!departmentMappings.isEmpty()) {
+            organizationDepartmentRepository.saveAll(departmentMappings);
+        }
+        log.info(
+                "Global departments assigned during organization onboarding. organizationId={}, departmentCount={}",
+                createdOrganization.getId(),
+                departmentMappings.size()
+        );
         Address address = Address.builder()
                 .organization(organization)
                 .addressLine(addressRequest.getAddressLine().trim())
