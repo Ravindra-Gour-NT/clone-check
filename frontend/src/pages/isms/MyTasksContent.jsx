@@ -198,7 +198,7 @@ export function MyTasksContent() {
       ) : (
         <>
           <div className="controls-table-wrap">
-            <table className="controls-table">
+            <table className="controls-table my-tasks-table">
               <thead>
                 <tr>
                   <th className="controls-table-th-id">Control Code</th>

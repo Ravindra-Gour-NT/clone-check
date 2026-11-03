@@ -6,14 +6,70 @@
   max-width: 42rem;
 }
 
+.my-tasks-content .tsc-header-actions {
+  display: flex;
+  flex: 1 1 38rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: var(--space-8);
+}
+
+.my-tasks-content .tsc-header-actions .searchbar {
+  flex: 1 1 18rem;
+  width: auto;
+  min-width: min(22rem, 100%);
+}
+
+.my-tasks-content .tsc-header-actions .searchbar__input {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .my-tasks-metrics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-16);
   margin-bottom: var(--space-20);
 }
 
+.my-tasks-table {
+  min-width: 1060px;
+}
+
+.my-tasks-table .controls-table-th-actions,
+.my-tasks-table .controls-table-td-actions {
+  width: 10rem;
+}
+
+.my-tasks-table .controls-table-td-actions .btn {
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
+  .my-tasks-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-8);
+  }
+
+  .my-tasks-content .tsc-header-actions {
+    flex: 1 1 100%;
+    justify-content: stretch;
+  }
+
+  .my-tasks-content .tsc-header-actions .searchbar {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .my-tasks-content .tsc-header-actions .searchbar__input,
+  .my-tasks-content .controls-status-filter {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
   .my-tasks-metrics {
     grid-template-columns: 1fr;
   }

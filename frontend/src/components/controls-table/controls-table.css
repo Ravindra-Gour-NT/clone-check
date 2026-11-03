@@ -3,7 +3,8 @@
    ==================================== */
 
 .controls-table-wrap {
-  overflow-x: hidden;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
   background: var(--color-white);
@@ -12,6 +13,7 @@
 
 .controls-table {
   width: 100%;
+  min-width: 1280px;
   table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--font-family-primary);
@@ -69,7 +71,7 @@
 }
 
 .controls-table-th-actions {
-  width: 7%;
+  width: 8%;
   text-align: right;
 }
 
@@ -257,4 +259,19 @@
 
 .controls-table-actions-row .btn {
   flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .controls-table-wrap {
+    border-radius: var(--radius-sm);
+  }
+
+  .controls-table {
+    font-size: var(--font-size-xl);
+  }
+
+  .controls-table th,
+  .controls-table td {
+    padding: var(--space-10);
+  }
 }
