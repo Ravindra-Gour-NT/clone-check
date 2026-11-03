@@ -5,7 +5,6 @@ import com.nucleusteq.isms.dto.DepartmentRenameRequestDto;
 import com.nucleusteq.isms.dto.DepartmentResponseDto;
 import com.nucleusteq.isms.dto.DepartmentStatusRequestDto;
 import com.nucleusteq.isms.enums.UserRole;
-import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
@@ -16,7 +15,9 @@ import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.utils.SecurityUtils;
+import com.nucleusteq.isms.validation.DepartmentValidation;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +26,14 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
+    private final DepartmentValidation departmentValidation;
 
     @Transactional
     public DepartmentResponseDto createDepartment(DepartmentRequestDto requestDto) {
@@ -38,12 +41,7 @@ public class DepartmentService {
         String name = requestDto.getName().trim();
 
         if (actor.getRole() == UserRole.PORTAL_ADMIN) {
-            if (departmentRepository.existsGlobalName(name)
-                    || departmentRepository.existsCustomNameAnywhere(name)) {
-                throw new DuplicateResourceException(
-                        "A global department with this name already exists"
-                );
-            }
+            departmentValidation.validateGlobalNameAvailable(name);
 
             Department department = departmentRepository.save(
                     Department.builder()
@@ -61,19 +59,17 @@ public class DepartmentService {
                             .build())
                     .toList();
             organizationDepartmentRepository.saveAll(assignments);
+            log.info(
+                    "Global department created and assigned. departmentId={}, organizationCount={}",
+                    department.getId(),
+                    assignments.size()
+            );
 
             return mapDepartment(department, null);
         }
 
         Organization organization = getOrganization(actor);
-        if (organizationDepartmentRepository.existsDepartmentNameForOrganization(
-                organization.getId(),
-                name
-        )) {
-            throw new DuplicateResourceException(
-                    "A department with this name already exists in your organization"
-            );
-        }
+        departmentValidation.validateCustomNameAvailable(organization.getId(), name);
 
         Department department = departmentRepository.save(
                 Department.builder()
@@ -89,6 +85,11 @@ public class DepartmentService {
                                 .isActive(true)
                                 .build()
                 );
+        log.info(
+                "Custom department created. departmentId={}, organizationId={}",
+                department.getId(),
+                organization.getId()
+        );
         return mapAssignment(assignment);
     }
 
@@ -96,18 +97,27 @@ public class DepartmentService {
     public List<DepartmentResponseDto> getAllDepartments() {
         User actor = getCurrentUser();
         if (actor.getRole() == UserRole.PORTAL_ADMIN) {
-            return departmentRepository.findByOrganizationIsNullOrderByNameAsc()
+            List<DepartmentResponseDto> departments =
+                    departmentRepository.findByOrganizationIsNullOrderByNameAsc()
                     .stream()
                     .map(department -> mapDepartment(department, null))
                     .toList();
+            log.debug("Global department catalog viewed. count={}", departments.size());
+            return departments;
         }
 
         Organization organization = getOrganization(actor);
-        return organizationDepartmentRepository
+        List<DepartmentResponseDto> departments = organizationDepartmentRepository
                 .findAllForOrganization(organization.getId())
                 .stream()
                 .map(this::mapAssignment)
                 .toList();
+        log.debug(
+                "Organization departments viewed. organizationId={}, count={}",
+                organization.getId(),
+                departments.size()
+        );
+        return departments;
     }
 
     @Transactional(readOnly = true)
@@ -117,6 +127,7 @@ public class DepartmentService {
             Department department = departmentRepository.findById(id)
                     .filter(item -> item.getOrganization() == null)
                     .orElseThrow(() -> departmentNotFound(id));
+            log.debug("Global department viewed. departmentId={}", id);
             return mapDepartment(department, null);
         }
 
@@ -128,6 +139,11 @@ public class DepartmentService {
                                 organization.getId()
                         )
                         .orElseThrow(() -> departmentNotFound(id));
+        log.debug(
+                "Organization department viewed. departmentId={}, organizationId={}",
+                id,
+                organization.getId()
+        );
         return mapAssignment(assignment);
     }
 
@@ -152,7 +168,15 @@ public class DepartmentService {
                         )
                         .orElseThrow(() -> departmentNotFound(departmentId));
 
+        boolean previousStatus = Boolean.TRUE.equals(assignment.getIsActive());
         assignment.setIsActive(requestDto.getIsActive());
+        log.info(
+                "Organization department activation changed. departmentId={}, organizationId={}, previousActive={}, active={}",
+                departmentId,
+                organization.getId(),
+                previousStatus,
+                requestDto.getIsActive()
+        );
         return mapAssignment(
                 organizationDepartmentRepository.save(assignment)
         );
@@ -172,14 +196,9 @@ public class DepartmentService {
             if (department.getOrganization() != null) {
                 throw departmentNotFound(departmentId);
             }
-            if (departmentRepository.existsGlobalNameExcludingId(name, departmentId)
-                    || organizationDepartmentRepository
-                            .existsCustomNameConflictForGlobalRename(departmentId, name)) {
-                throw new DuplicateResourceException(
-                        "A department with this name already exists"
-                );
-            }
+            departmentValidation.validateGlobalRename(departmentId, name);
             department.setName(name);
+            log.info("Global department renamed. departmentId={}", departmentId);
             return mapDepartment(departmentRepository.save(department), null);
         }
 
@@ -188,19 +207,19 @@ public class DepartmentService {
                 || !department.getOrganization().getId().equals(organization.getId())) {
             throw departmentNotFound(departmentId);
         }
-        if (organizationDepartmentRepository
-                .existsOtherDepartmentNameForOrganization(
-                        organization.getId(),
-                        departmentId,
-                        name
-                )) {
-            throw new DuplicateResourceException(
-                    "A department with this name already exists in your organization"
-            );
-        }
+        departmentValidation.validateCustomRename(
+                organization.getId(),
+                departmentId,
+                name
+        );
 
         department.setName(name);
         departmentRepository.save(department);
+        log.info(
+                "Custom department renamed. departmentId={}, organizationId={}",
+                departmentId,
+                organization.getId()
+        );
         OrganizationDepartment assignment =
                 organizationDepartmentRepository
                         .findByDepartment_IdAndOrganization_Id(
