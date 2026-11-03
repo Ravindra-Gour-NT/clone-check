@@ -13,6 +13,7 @@ import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.validation.DepartmentValidation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,8 @@ class DepartmentServiceTest {
     private OrganizationRepository organizationRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private DepartmentValidation departmentValidation;
 
     @InjectMocks
     private DepartmentService departmentService;
@@ -72,7 +75,6 @@ class DepartmentServiceTest {
 
         when(userRepository.findByEmail(ACTOR_EMAIL))
                 .thenReturn(Optional.of(portalAdmin));
-        when(departmentRepository.existsGlobalName("IT")).thenReturn(false);
         when(departmentRepository.save(any(Department.class))).thenReturn(department);
         when(organizationRepository.findAll())
                 .thenReturn(List.of(firstOrganization, secondOrganization));
@@ -101,8 +103,9 @@ class DepartmentServiceTest {
         User portalAdmin = user(UserRole.PORTAL_ADMIN, null);
         when(userRepository.findByEmail(ACTOR_EMAIL))
                 .thenReturn(Optional.of(portalAdmin));
-        when(departmentRepository.existsGlobalName("IT")).thenReturn(false);
-        when(departmentRepository.existsCustomNameAnywhere("IT")).thenReturn(true);
+        doThrow(new com.nucleusteq.isms.exceptionhandler.DuplicateResourceException(
+                "A global department with this name already exists"
+        )).when(departmentValidation).validateGlobalNameAvailable("IT");
 
         DepartmentRequestDto request = new DepartmentRequestDto();
         request.setName(" IT ");
@@ -131,9 +134,6 @@ class DepartmentServiceTest {
                 .build();
 
         when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(orgAdmin));
-        when(organizationDepartmentRepository
-                .existsDepartmentNameForOrganization(8L, "Legal"))
-                .thenReturn(false);
         when(departmentRepository.save(any(Department.class))).thenReturn(department);
         when(organizationDepartmentRepository.save(any(OrganizationDepartment.class)))
                 .thenReturn(assignment);
@@ -263,11 +263,6 @@ class DepartmentServiceTest {
                 .thenReturn(Optional.of(portalAdmin));
         when(departmentRepository.findById(25L))
                 .thenReturn(Optional.of(globalDepartment));
-        when(departmentRepository.existsGlobalNameExcludingId("Technology", 25L))
-                .thenReturn(false);
-        when(organizationDepartmentRepository
-                .existsCustomNameConflictForGlobalRename(25L, "Technology"))
-                .thenReturn(false);
         when(departmentRepository.save(globalDepartment))
                 .thenReturn(globalDepartment);
 
@@ -294,8 +289,9 @@ class DepartmentServiceTest {
                 .thenReturn(Optional.of(portalAdmin));
         when(departmentRepository.findById(25L))
                 .thenReturn(Optional.of(globalDepartment));
-        when(departmentRepository.existsGlobalNameExcludingId("HR", 25L))
-                .thenReturn(true);
+        doThrow(new com.nucleusteq.isms.exceptionhandler.DuplicateResourceException(
+                "A department with this name already exists"
+        )).when(departmentValidation).validateGlobalRename(25L, "HR");
 
         DepartmentRenameRequestDto request = new DepartmentRenameRequestDto();
         request.setName("HR");
@@ -324,9 +320,6 @@ class DepartmentServiceTest {
         when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(orgAdmin));
         when(departmentRepository.findById(25L))
                 .thenReturn(Optional.of(customDepartment));
-        when(organizationDepartmentRepository
-                .existsOtherDepartmentNameForOrganization(8L, 25L, "Compliance"))
-                .thenReturn(false);
         when(departmentRepository.save(customDepartment)).thenReturn(customDepartment);
         when(organizationDepartmentRepository
                 .findByDepartment_IdAndOrganization_Id(25L, 8L))
@@ -376,9 +369,10 @@ class DepartmentServiceTest {
         when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(orgAdmin));
         when(departmentRepository.findById(25L))
                 .thenReturn(Optional.of(customDepartment));
-        when(organizationDepartmentRepository
-                .existsOtherDepartmentNameForOrganization(8L, 25L, "it"))
-                .thenReturn(true);
+        doThrow(new com.nucleusteq.isms.exceptionhandler.DuplicateResourceException(
+                "A department with this name already exists in your organization"
+        )).when(departmentValidation)
+                .validateCustomRename(8L, 25L, "it");
 
         DepartmentRenameRequestDto request = new DepartmentRenameRequestDto();
         request.setName(" it ");
