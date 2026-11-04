@@ -7,10 +7,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -355,23 +355,29 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("DATA_INTEGRITY_ERROR", errorDetails));
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiResponse<Object>> handleAccessDenied(
-            AccessDeniedException ex
-    ) {
-        log.warn("Access denied: {}", ex.getMessage());
-
-        return ResponseEntity
-                .status(HttpStatus.FORBIDDEN)
-                .body(ApiResponse.error(
-                        "FORBIDDEN",
-                        "You do not have permission to perform this action"
-                ));
-    }
-
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponse<Object>> handleTypeMismatch(
-            MethodArgumentTypeMismatchException ex
+            MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request
+    ) {
+        String message = "Invalid value for parameter '" + ex.getName() + "'";
+        if (ex.getRequiredType() != null) {
+            message += "; expected " + ex.getRequiredType().getSimpleName();
+        }
+
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .errorCode("INVALID_PARAMETER")
+                .message(message)
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("INVALID_PARAMETER", errorDetails));
+    }
+
     /**
      * Handles Spring's ResponseStatusException.
      * Returns appropriate HTTP status with error message.
