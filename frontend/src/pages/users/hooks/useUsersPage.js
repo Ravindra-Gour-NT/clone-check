@@ -1,0 +1,435 @@
+/**
+ * useUsersPage.js
+ * Custom React hook — all state, data-fetching, and handler logic for the Users page.
+ * UsersContent.jsx imports ONLY this hook and renders the result.
+ *
+ * User data and actions are loaded from the organization user APIs.
+ */
+import { useState, useCallback, useMemo, useEffect } from "react"
+import { useSelector } from "react-redux"
+
+import {
+  getOrganizationUsers,
+  getAllOrganizationUsers,
+  getOrganizationUser,
+  getOrganizationDepartments,
+  onboardUser,
+  updateUserStatus,
+  assignUserRole,
+  filterOrganizationUsers,
+} from "../../../service/usersApi.js"
+
+import {
+  ALLOWED_ROLES,
+  ROLE_CAN_CREATE,
+  DEFAULT_PAGE_SIZE,
+  ONBOARD_EMPTY,
+  ONBOARD_ERRORS_EMPTY,
+  ASSIGN_EMPTY,
+  ASSIGN_ERRORS_EMPTY,
+} from "../constants/usersConstants.js"
+
+import {
+  resolveCurrentRole,
+  resolveOrgId,
+  getUserDepartmentIds,
+  getUserRoles,
+  validateName,
+  validateEmail,
+} from "../utils/usersHelpers.js"
+
+export function useUsersPage() {
+  //  Current user from Redux 
+  const { userObj, role: reduxRole } = useSelector((state) => state.user)
+  const currentRole = resolveCurrentRole(userObj, reduxRole)
+  const orgId = resolveOrgId(userObj)
+  const myDeptIds = useMemo(() => getUserDepartmentIds(userObj), [userObj])
+
+  const creatableRoles = ROLE_CAN_CREATE[currentRole] ?? []
+  const canManageUsers = ALLOWED_ROLES.includes(currentRole)
+
+  //  Users list state 
+  const [users, setUsers] = useState([])
+  const [departments, setDepartments] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [page, setPage] = useState(1)
+  const pageSize = DEFAULT_PAGE_SIZE // Fixed to 10 rows per page
+
+  //  Search state 
+  const [searchInput, setSearchInput] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+
+  // ── Onboard drawer state ──────────────────────────────────────────────────
+  const [onboardOpen, setOnboardOpen] = useState(false)
+  const [onboardForm, setOnboardForm] = useState(ONBOARD_EMPTY)
+  const [onboardErrors, setOnboardErrors] = useState(ONBOARD_ERRORS_EMPTY)
+  const [onboardLoading, setOnboardLoading] = useState(false)
+
+  // ── Assign Role drawer state ──────────────────────────────────────────────
+  const [assignOpen, setAssignOpen] = useState(false)
+  const [assignForm, setAssignForm] = useState(ASSIGN_EMPTY)
+  const [assignErrors, setAssignErrors] = useState(ASSIGN_ERRORS_EMPTY)
+  const [assignLoading, setAssignLoading] = useState(false)
+  const [assignableUsers, setAssignableUsers] = useState([])
+
+  // ── Profile modal state (opened by double-clicking table row) ────────────
+  const [profileModalOpen, setProfileModalOpen] = useState(false)
+  const [selectedProfileUser, setSelectedProfileUser] = useState(null)
+
+  // ── Toast state ───────────────────────────────────────────────────────────
+  const [toastVisible, setToastVisible] = useState(false)
+  const [toastMessage, setToastMessage] = useState("")
+
+  // ── Internal helper ───────────────────────────────────────────────────────
+  function showToast(msg) {
+    setToastMessage(msg)
+    setToastVisible(true)
+  }
+
+  // ── Departments available when onboarding (role-scoped) ───────────────────
+  // ORG_ADMIN → all departments; DEPT_HEAD → only their own department(s)
+  const onboardAvailableDepartments = useMemo(() => {
+    if (currentRole === "ORG_ADMIN") return departments
+    if (currentRole === "DEPT_HEAD") {
+      const effectiveDeptIds = myDeptIds.length ? myDeptIds.map(Number) : [11]
+      return departments.filter((d) => effectiveDeptIds.includes(Number(d.id)))
+    }
+    return []
+  }, [currentRole, myDeptIds, departments])
+
+  // ── Dept Head users list (scoped by logged in role) ──────────────────────
+  // ORG_ADMIN sees all Dept Heads; DEPT_HEAD sees only Dept Heads from their department
+  const deptHeadUsers = useMemo(() => {
+    return assignableUsers.filter((u) => {
+      if (u.status !== "ACTIVE" && u.isActive !== true) return false
+      const isDeptHead = getUserRoles(u).includes("DEPT_HEAD")
+      if (!isDeptHead) return false
+      if (currentRole === "ORG_ADMIN") return true
+      if (currentRole === "DEPT_HEAD") {
+        const effectiveDeptIds = myDeptIds.length ? myDeptIds.map(Number) : [11]
+        const uDepts = getUserDepartmentIds(u).map(Number)
+        return uDepts.some((id) => effectiveDeptIds.includes(id))
+      }
+      return false
+    })
+  }, [assignableUsers, currentRole, myDeptIds])
+
+  //  Currently selected user in the Assign Role drawer
+  const selectedAssignUser = useMemo(() => {
+    if (!assignForm.targetUserId) return null
+    return assignableUsers.find((u) => String(u.userId) === String(assignForm.targetUserId)) || null
+  }, [assignForm.targetUserId, assignableUsers])
+
+  // Departments NOT yet assigned to the selected user (for DEPT_HEAD assign) 
+  const availableAssignDepartments = useMemo(() => {
+    if (!selectedAssignUser) return departments
+    const currentDeptIds = getUserDepartmentIds(selectedAssignUser).map(Number)
+    return departments.filter((d) => !currentDeptIds.includes(Number(d.id)))
+  }, [selectedAssignUser, departments])
+
+  // Departments the selected user ALREADY belongs to (for ORG_INTERNAL_AUDITOR assign) 
+  const selectedUserCurrentDepartments = useMemo(() => {
+    if (!selectedAssignUser) return []
+    const currentDeptIds = getUserDepartmentIds(selectedAssignUser).map(Number)
+    return departments.filter((d) => currentDeptIds.includes(Number(d.id)))
+  }, [selectedAssignUser, departments])
+
+  //  Load departments 
+  const loadDepartments = useCallback(async () => {
+    if (!orgId) return
+    try {
+      const res = await getOrganizationDepartments(orgId)
+      setDepartments(Array.isArray(res) ? res : [])
+    } catch (err) {
+      console.error("Failed to load departments:", err)
+      setDepartments([])
+      showToast(err?.response?.data?.message ?? "Failed to load departments.")
+    }
+  }, [orgId])
+
+  useEffect(() => {
+    loadDepartments()
+  }, [loadDepartments])
+
+  // ── Load users (role-scoped, paginated, searchable) ───────────────────────
+  const loadUsers = useCallback(async () => {
+    if (!ALLOWED_ROLES.includes(currentRole)) return
+    if (!orgId) {
+      showToast("Your account is missing an organization ID.")
+      return
+    }
+    setLoading(true)
+    try {
+      const filters = {}
+      if (currentRole === "DEPT_HEAD" && myDeptIds.length > 0) {
+        filters.departmentId = Number(myDeptIds[0])
+      }
+
+      if (searchQuery.trim()) {
+        const allUsers = await getAllOrganizationUsers(orgId, filters)
+        const query = searchQuery.trim().toLowerCase()
+        const filteredUsers = allUsers.filter((user) =>
+          [user.firstName, user.middleName, user.lastName, user.email]
+            .filter(Boolean)
+            .some((value) => value.toLowerCase().includes(query))
+        )
+        setUsers(filteredUsers.slice((page - 1) * pageSize, page * pageSize))
+        setTotalCount(filteredUsers.length)
+        setTotalPages(Math.max(1, Math.ceil(filteredUsers.length / pageSize)))
+      } else {
+        const params = { ...filters, page: page - 1, size: pageSize }
+        const res = filters.departmentId
+          ? await filterOrganizationUsers(orgId, params)
+          : await getOrganizationUsers(orgId, params)
+        setUsers(res?.content ?? [])
+        setTotalCount(res?.totalElements ?? 0)
+        setTotalPages(res?.totalPages ?? 1)
+      }
+    } catch (err) {
+      console.error("Failed to load users:", err)
+      showToast(err?.response?.data?.message ?? "Failed to load users. Please try again.")
+    } finally {
+      setLoading(false)
+    }
+  }, [currentRole, orgId, page, pageSize, searchQuery, myDeptIds])
+
+  useEffect(() => {
+    loadUsers()
+  }, [loadUsers])
+
+  // Reset to page 1 when search changes
+  useEffect(() => {
+    setPage(1)
+  }, [searchQuery])
+
+  // Search handlers 
+  function handleSearchSubmit(e) {
+    e && e.preventDefault()
+    setSearchQuery(searchInput)
+  }
+
+  // Onboard drawer handlers 
+  function openOnboardDrawer() {
+    const defaultDept = onboardAvailableDepartments[0]?.id
+      ? String(onboardAvailableDepartments[0].id)
+      : ""
+    setOnboardForm({ ...ONBOARD_EMPTY, departmentId: defaultDept })
+    setOnboardErrors(ONBOARD_ERRORS_EMPTY)
+    setOnboardOpen(true)
+  }
+
+  function closeOnboardDrawer() {
+    setOnboardOpen(false)
+    setOnboardForm(ONBOARD_EMPTY)
+    setOnboardErrors(ONBOARD_ERRORS_EMPTY)
+  }
+
+  function handleOnboardChange(field, value) {
+    setOnboardForm((prev) => ({ ...prev, [field]: value }))
+    if (onboardErrors[field]) setOnboardErrors((prev) => ({ ...prev, [field]: "" }))
+  }
+
+  function validateOnboardForm() {
+    const errors = {
+      firstName: validateName(onboardForm.firstName, "First name"),
+      lastName: validateName(onboardForm.lastName, "Last name"),
+      email: validateEmail(onboardForm.email),
+      roleName: onboardForm.roleName ? "" : "Please select a role",
+      departmentId: onboardForm.departmentId ? "" : "Please select a department",
+    }
+    setOnboardErrors(errors)
+    return Object.values(errors).every((e) => !e)
+  }
+
+  async function handleOnboardSubmit() {
+    if (!validateOnboardForm()) return
+    setOnboardLoading(true)
+    try {
+      const payload = {
+        email: onboardForm.email.trim(),
+        firstName: onboardForm.firstName.trim(),
+        lastName: onboardForm.lastName.trim(),
+        roleName: onboardForm.roleName,
+        departmentId: Number(onboardForm.departmentId),
+      }
+      await onboardUser(orgId, payload)
+      closeOnboardDrawer()
+      showToast(`User ${onboardForm.firstName} ${onboardForm.lastName} onboarded successfully.`)
+      await loadUsers()
+    } catch (err) {
+      showToast(err?.response?.data?.message ?? "Failed to onboard user. Please try again.")
+    } finally {
+      setOnboardLoading(false)
+    }
+  }
+
+  // ── Status toggle handler ─────────────────────────────────────────────────
+  async function handleToggleStatus(user) {
+    const newStatus = user.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"
+    setUsers((prev) =>
+      prev.map((u) => (u.userId === user.userId ? { ...u, status: newStatus } : u))
+    )
+    try {
+      await updateUserStatus(orgId, user.userId, newStatus)
+      showToast(
+        `${user.firstName} ${user.lastName} marked as ${newStatus === "ACTIVE" ? "Active" : "Inactive"}.`
+      )
+    } catch (err) {
+      setUsers((prev) =>
+        prev.map((u) => (u.userId === user.userId ? { ...u, status: user.status } : u))
+      )
+      showToast("Failed to update status. Please try again.")
+    }
+  }
+
+  // ── Profile modal handlers ────────────────────────────────────────────────
+  async function openProfileModal(user) {
+    setSelectedProfileUser(user)
+    setProfileModalOpen(true)
+    try {
+      const details = await getOrganizationUser(orgId, user.userId)
+      setSelectedProfileUser(details)
+    } catch (err) {
+      showToast(err?.response?.data?.message ?? "Failed to load user details.")
+    }
+  }
+
+  function closeProfileModal() {
+    setProfileModalOpen(false)
+    setSelectedProfileUser(null)
+  }
+
+  // ── Assign Role drawer handlers (opened from top toolbar) ───────────────────
+  async function openTopAssignDrawer() {
+    setAssignForm(ASSIGN_EMPTY)
+    setAssignErrors(ASSIGN_ERRORS_EMPTY)
+    setAssignOpen(true)
+    try {
+      const allUsers = await getAllOrganizationUsers(orgId)
+      setAssignableUsers(allUsers)
+    } catch (err) {
+      setAssignOpen(false)
+      showToast(err?.response?.data?.message ?? "Failed to load users for role assignment.")
+    }
+  }
+
+  function closeAssignDrawer() {
+    setAssignOpen(false)
+    setAssignForm(ASSIGN_EMPTY)
+    setAssignErrors(ASSIGN_ERRORS_EMPTY)
+  }
+
+  function handleAssignChange(field, value) {
+    setAssignForm((prev) => ({
+      ...prev,
+      [field]: value,
+      ...(field === "targetUserId" || field === "roleName" ? { departmentId: "" } : {}),
+    }))
+    if (assignErrors[field]) setAssignErrors((prev) => ({ ...prev, [field]: "" }))
+  }
+
+  function validateAssignForm() {
+    const isDeptHeadRole = assignForm.roleName === "DEPT_HEAD"
+    const isAuditorRole = assignForm.roleName === "ORG_INTERNAL_AUDITOR"
+
+    const errors = {
+      targetUserId: assignForm.targetUserId ? "" : "Please select a Dept Head user",
+      roleName: assignForm.roleName ? "" : "Please select a role to assign",
+      departmentId:
+        (isDeptHeadRole || isAuditorRole) && !assignForm.departmentId
+          ? isDeptHeadRole
+            ? "Please select an additional department"
+            : "Please select an existing department for Internal Auditor"
+          : "",
+    }
+    setAssignErrors(errors)
+    return Object.values(errors).every((e) => !e)
+  }
+
+  async function handleAssignSubmit() {
+    if (!validateAssignForm() || !selectedAssignUser) return
+    setAssignLoading(true)
+    try {
+      const newDeptId = assignForm.departmentId ? Number(assignForm.departmentId) : null
+      const payload = {
+        roleName: assignForm.roleName,
+        ...(newDeptId ? { departmentId: newDeptId } : {}),
+      }
+      await assignUserRole(orgId, selectedAssignUser.userId, payload)
+      closeAssignDrawer()
+      showToast(
+        `Role assigned to ${selectedAssignUser.firstName} ${selectedAssignUser.lastName} successfully.`
+      )
+      await loadUsers()
+    } catch (err) {
+      showToast(err?.response?.data?.message ?? "Failed to assign role. Please try again.")
+    } finally {
+      setAssignLoading(false)
+    }
+  }
+
+  // ── Return everything UsersContent needs ──────────────────────────────────
+  return {
+    // identity
+    currentRole,
+    canManageUsers,
+    creatableRoles,
+
+    // list
+    users,
+    departments,
+    loading,
+    totalCount,
+    totalPages,
+    page,
+    pageSize,
+    setPage,
+
+    // search
+    searchInput,
+    searchQuery,
+    setSearchInput,
+    handleSearchSubmit,
+
+    // onboard drawer
+    onboardOpen,
+    onboardForm,
+    onboardErrors,
+    onboardLoading,
+    onboardAvailableDepartments,
+    openOnboardDrawer,
+    closeOnboardDrawer,
+    handleOnboardChange,
+    handleOnboardSubmit,
+
+    // status toggle
+    handleToggleStatus,
+
+    // assign role drawer
+    assignOpen,
+    assignForm,
+    assignErrors,
+    assignLoading,
+    deptHeadUsers,
+    selectedAssignUser,
+    availableAssignDepartments,
+    selectedUserCurrentDepartments,
+    openTopAssignDrawer,
+    closeAssignDrawer,
+    handleAssignChange,
+    handleAssignSubmit,
+
+    // profile modal
+    profileModalOpen,
+    selectedProfileUser,
+    openProfileModal,
+    closeProfileModal,
+
+    // toast
+    toastVisible,
+    toastMessage,
+    setToastVisible,
+  }
+}

@@ -1,0 +1,384 @@
+/* ============================================================
+   Users Page — page layout + table + badges + drawers
+   Reuses CSS variables from existing design system.
+   ============================================================ */
+
+/* ── Page body ─────────────────────────────────────────────── */
+.users-page {
+  min-height: 100vh;
+  background: #f5f6f8;
+}
+
+.users-page-body {
+  padding: var(--space-24);
+}
+
+/* ── Content card ───────────────────────────────────────────── */
+.users-content {
+  background: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 var(--space-2) var(--space-8) var(--shadow-light);
+  padding: var(--space-24);
+  font-family: var(--font-family-primary);
+}
+
+/* ── Header row ─────────────────────────────────────────────── */
+.users-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-bottom: var(--space-20);
+}
+
+.users-title {
+  font-size: var(--font-size-8half-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary-110);
+  margin: 0;
+}
+
+.users-subtitle {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-muted);
+  margin: var(--space-4) 0 0;
+}
+
+.users-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+/* Search form */
+.users-search-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* ── Table ──────────────────────────────────────────────────── */
+.users-table-wrap {
+  overflow-x: auto;
+  margin-bottom: var(--space-4);
+}
+
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-2xl);
+}
+
+.users-table thead {
+  background: var(--color-secondary-05);
+}
+
+.users-table th {
+  padding: var(--space-12) var(--space-14);
+  text-align: left;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.users-table th:first-child,
+.users-table td:first-child {
+  width: 72px;
+  min-width: 60px;
+}
+
+.users-table td {
+  padding: var(--space-12) var(--space-14);
+  border-bottom: 1px solid var(--color-border-light);
+  vertical-align: middle;
+  color: var(--color-text-primary);
+}
+
+.users-table tbody tr:hover {
+  background: var(--color-secondary-05);
+}
+
+.users-table-row--clickable {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.users-table-row--clickable:hover,
+.users-table-row--clickable:focus-within {
+  background: var(--color-secondary-05) !important;
+}
+
+.users-table-row--clickable:active {
+  background: var(--color-primary-05) !important;
+}
+
+/* ── Name cell ──────────────────────────────────────────────── */
+.users-name-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.users-name-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  text-align: left;
+  display: inline-block;
+  transition: color 0.15s ease;
+  outline: none;
+}
+
+.users-name-btn:hover,
+.users-name-btn:focus-visible {
+  color: var(--color-primary-110);
+  text-decoration: underline;
+  outline: none;
+}
+
+.users-avatar {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--color-primary-110);
+  color: var(--color-white);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.users-name-text {
+  font-weight: var(--font-weight-medium);
+}
+
+.users-email-text {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-muted);
+}
+
+/* ── Role badges ────────────────────────────────────────────── */
+.users-role-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.users-role-badge {
+  display: inline-block;
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-primary-05);
+  color: var(--color-primary-110);
+  border: 1px solid var(--color-primary-20);
+  white-space: nowrap;
+}
+
+/* ── Status toggle cell ─────────────────────────────────────── */
+.users-status-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.users-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-medium);
+}
+
+.users-status-label--active {
+  color: #16a34a;
+}
+
+.users-status-label--inactive {
+  color: var(--color-text-muted);
+}
+
+.users-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.users-status-dot--active {
+  background: #16a34a;
+}
+
+.users-status-dot--inactive {
+  background: var(--color-border-muted);
+}
+
+/* ── Actions cell ───────────────────────────────────────────── */
+.users-action-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* ── Empty / loading state ──────────────────────────────────── */
+.users-empty {
+  text-align: center;
+  padding: var(--space-24) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xl);
+}
+
+.users-loading {
+  text-align: center;
+  padding: var(--space-24) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xl);
+}
+
+/* ── Drawer: select field ───────────────────────────────────── */
+.drawer-field--select,
+.drawer-field-select-wrapper {
+  position: relative;
+  margin-bottom: var(--space-20);
+}
+
+.drawer-field--select .drawer-field-label,
+.drawer-field-select-label,
+.drawer-field:has(.drawer-select) .drawer-field-label {
+  position: static !important;
+  transform: none !important;
+  display: block !important;
+  font-size: var(--font-size-2xl) !important;
+  font-weight: var(--font-weight-medium) !important;
+  color: var(--color-text-primary) !important;
+  margin-bottom: var(--space-8) !important;
+  pointer-events: auto !important;
+}
+
+.modal-required {
+  color: var(--color-danger, #ef4444);
+  margin-left: 2px;
+}
+
+.drawer-select {
+  width: 100%;
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xl);
+  font-family: var(--font-family-primary);
+  background: var(--color-white);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-12) center;
+  padding-right: var(--space-32);
+}
+
+.drawer-select:focus {
+  outline: none;
+  border-color: var(--color-primary-110);
+  box-shadow: 0 0 0 2px var(--color-primary-05);
+}
+
+.drawer-select.drawer-field--error {
+  border-color: var(--color-danger);
+}
+
+/* ── Drawer: current roles display ─────────────────────────── */
+.users-current-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-bottom: var(--space-4);
+}
+
+/* ── Access denied ──────────────────────────────────────────── */
+.users-access-denied {
+  text-align: center;
+  padding: var(--space-24);
+  color: var(--color-text-muted);
+}
+
+/* ── Pagination controls & Page Size selector ───────────────── */
+.users-pagination-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-border-light);
+}
+
+.users-page-size-selector {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-primary);
+}
+
+.users-page-size-select {
+  padding: var(--space-6) var(--space-12);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xl);
+  font-family: var(--font-family-primary);
+  background: var(--color-white);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-8) center;
+  padding-right: var(--space-24);
+}
+
+.users-page-size-select:focus {
+  outline: none;
+  border-color: var(--color-primary-110);
+}
+
+/* ── Responsive ─────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .users-page-body {
+    padding: var(--space-12);
+  }
+
+  .users-header-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .users-header-actions {
+    width: 100%;
+  }
+
+  .users-search-form {
+    width: 100%;
+  }
+
+  .users-search-form .searchbar {
+    flex: 1;
+  }
+}

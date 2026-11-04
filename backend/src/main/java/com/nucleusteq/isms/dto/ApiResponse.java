@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.checkerframework.checker.units.qual.A;
 
 import java.time.Instant;
 
@@ -19,7 +20,9 @@ public class ApiResponse<T> {
 
     private T data;
 
-    private String error;
+    private ErrorDetails error;
+
+    private AuthorizationErrorResponse authorizationErrorResponse;
 
     private Instant timestamp;
 
@@ -33,7 +36,7 @@ public class ApiResponse<T> {
                 .build();
     }
 
-    public static <T> ApiResponse<T> error(String error, String message) {
+    public static <T> ApiResponse<T> error(String message, ErrorDetails error) {
 
         return ApiResponse.<T>builder()
                 .success(false)
@@ -42,4 +45,15 @@ public class ApiResponse<T> {
                 .timestamp(Instant.now())
                 .build();
     }
+
+    public static <T> ApiResponse<T> authErrorResponse(String message, AuthorizationErrorResponse authorizationErrorResponse) {
+
+        return ApiResponse.<T>builder()
+                .success(false)
+                .authorizationErrorResponse(authorizationErrorResponse)
+                .message(message)
+                .timestamp(Instant.now())
+                .build();
+    }
+
 }
