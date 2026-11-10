@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -62,6 +63,9 @@ class OrganizationOnboardingServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private PasswordResetService passwordResetService;
 
     @InjectMocks
     private OrganizationOnboardingService service;
@@ -144,6 +148,82 @@ class OrganizationOnboardingServiceTest {
 
         verify(organizationRepository, never())
                 .save(any(Organization.class));
+    }
+
+    @Test
+    void onboardOrganization_createsAdminWithRandomCredentialAndSendsSetupLink() {
+        OrganizationOnboardingRequest request = onboardingRequest();
+        Role orgAdminRole = Role.builder().name("ORG_ADMIN").build();
+        when(roleRepository.findByName("ORG_ADMIN"))
+                .thenReturn(Optional.of(orgAdminRole));
+        when(organizationRepository.save(any(Organization.class)))
+                .thenAnswer(invocation -> {
+                    Organization organization = invocation.getArgument(0);
+                    organization.setId(1L);
+                    return organization;
+                });
+        when(addressRepository.save(any(Address.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(contactRepository.save(any(Contact.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(passwordEncoder.encode(anyString()))
+                .thenReturn("encoded-initial-credential");
+        when(userRepository.save(any(User.class)))
+                .thenAnswer(invocation -> {
+                    User user = invocation.getArgument(0);
+                    user.setUserId(2L);
+                    return user;
+                });
+
+        OrganizationOnboardingResponse response =
+                service.onboardOrganization(request);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        User savedAdmin = userCaptor.getValue();
+        assertEquals("admin@example.com", savedAdmin.getEmail());
+        assertEquals("encoded-initial-credential", savedAdmin.getPassword());
+        assertFalse(savedAdmin.getIsActive());
+        assertEquals(Status.INACTIVE, savedAdmin.getOrganization().getStatus());
+        verify(passwordEncoder).encode(argThat(value ->
+                value != null && !value.toString().isBlank()
+                        && value.length() == 36));
+        verify(passwordResetService).createAndSendResetToken(savedAdmin, true);
+        assertEquals("INACTIVE", response.getOrganization().getStatus());
+        assertEquals(2L, response.getAdmin().getUserId());
+    }
+
+    private OrganizationOnboardingRequest onboardingRequest() {
+        OrganizationOnboardingRequest request =
+                new OrganizationOnboardingRequest();
+
+        OrganizationOnboardingRequest.OrganizationDetails organization =
+                new OrganizationOnboardingRequest.OrganizationDetails();
+        organization.setName("Test Organization");
+        organization.setPlanType(PlanType.STARTER);
+
+        OrganizationOnboardingRequest.AddressDetails address =
+                new OrganizationOnboardingRequest.AddressDetails();
+        address.setAddressLine("1 Main Street");
+        address.setCity("Indore");
+        address.setCountry("India");
+
+        OrganizationOnboardingRequest.ContactDetails contact =
+                new OrganizationOnboardingRequest.ContactDetails();
+        contact.setName("Contact Person");
+        contact.setEmail("contact@example.com");
+
+        OrganizationOnboardingRequest.AdminDetails admin =
+                new OrganizationOnboardingRequest.AdminDetails();
+        admin.setFirstName("Admin");
+        admin.setLastName("User");
+        admin.setEmail(" ADMIN@EXAMPLE.COM ");
+
+        request.setOrganization(organization);
+        request.setAddress(address);
+        request.setContact(contact);
+        request.setAdmin(admin);
+        return request;
     }
 
 
@@ -655,9 +735,11 @@ class OrganizationOnboardingServiceTest {
                 .lastName("Admin")
                 .email("admin@example.com")
                 .password("existing-encoded-password")
+                .isActive(true)
                 .role(UserRole.ORG_ADMIN)
                 .organization(organization)
                 .build();
+        organization.setStatus(Status.ACTIVE);
 
         OrganizationAdminUpdateRequest request =
                 new OrganizationAdminUpdateRequest();
@@ -697,5 +779,87 @@ class OrganizationOnboardingServiceTest {
 
         verify(passwordEncoder, never()).encode(any());
         verify(userRepository).save(admin);
+        verifyNoInteractions(passwordResetService);
+    }
+
+    @Test
+    void updateOrganizationAdmin_emailChanged_resetsCredentialAndSendsSetupLink() {
+        Organization organization = Organization.builder()
+                .id(1L)
+                .name("Test Organization")
+                .build();
+        User admin = User.builder()
+                .userId(100L)
+                .firstName("Test")
+                .lastName("Admin")
+                .email("old@example.com")
+                .password("existing-encoded-password")
+                .isActive(true)
+                .role(UserRole.ORG_ADMIN)
+                .organization(organization)
+                .build();
+        organization.setStatus(Status.ACTIVE);
+        OrganizationAdminUpdateRequest request =
+                new OrganizationAdminUpdateRequest();
+        request.setFirstName("Updated");
+        request.setLastName("Admin");
+        request.setEmail(" NEW@example.com ");
+
+        when(organizationRepository.findById(1L))
+                .thenReturn(Optional.of(organization));
+        when(userRepository.findByOrganization_IdAndRole(
+                1L, UserRole.ORG_ADMIN))
+                .thenReturn(Optional.of(admin));
+        when(userRepository.findByEmail("new@example.com"))
+                .thenReturn(Optional.empty());
+        when(passwordEncoder.encode(anyString()))
+                .thenReturn("encoded-random-credential");
+        when(userRepository.save(any(User.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateOrganizationAdmin(1L, request);
+
+        assertEquals("new@example.com", admin.getEmail());
+        assertEquals("encoded-random-credential", admin.getPassword());
+        assertFalse(admin.getIsActive());
+        verify(passwordEncoder).encode(argThat(value ->
+                value != null && !value.toString().isBlank()
+                        && value.length() == 36));
+        verify(passwordResetService).createAndSendAdminEmailChangeToken(admin);
+    }
+
+    @Test
+    void updateOrganizationAdmin_emailChangedWithPassword_rejectsRequest() {
+        Organization organization = Organization.builder()
+                .id(1L)
+                .name("Test Organization")
+                .build();
+        User admin = User.builder()
+                .userId(100L)
+                .email("old@example.com")
+                .password("existing-encoded-password")
+                .role(UserRole.ORG_ADMIN)
+                .organization(organization)
+                .build();
+        OrganizationAdminUpdateRequest request =
+                new OrganizationAdminUpdateRequest();
+        request.setFirstName("Updated");
+        request.setLastName("Admin");
+        request.setEmail("new@example.com");
+        request.setPassword("ProvidedPassword123");
+
+        when(organizationRepository.findById(1L))
+                .thenReturn(Optional.of(organization));
+        when(userRepository.findByOrganization_IdAndRole(
+                1L, UserRole.ORG_ADMIN))
+                .thenReturn(Optional.of(admin));
+        when(userRepository.findByEmail("new@example.com"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateOrganizationAdmin(1L, request));
+
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(passwordResetService);
     }
 }

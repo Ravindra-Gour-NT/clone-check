@@ -2,6 +2,7 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.ForgotPasswordRequest;
 import com.nucleusteq.isms.dto.ResetPasswordRequest;
+import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.model.PasswordResetToken;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.PasswordResetTokenRepository;
@@ -12,6 +13,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -60,11 +63,21 @@ public class PasswordResetService {
      */
     @Transactional
     public void createAndSendResetToken(User user, boolean isWelcome) {
+        createAndSendToken(
+                user,
+                isWelcome ? TokenPurpose.INITIAL_SETUP : TokenPurpose.PASSWORD_RESET
+        );
+    }
 
+    @Transactional
+    public void createAndSendAdminEmailChangeToken(User user) {
+        createAndSendToken(user, TokenPurpose.ADMIN_EMAIL_CHANGE);
+    }
+
+    private void createAndSendToken(User user, TokenPurpose purpose) {
         tokenRepository.invalidateAllByUserId(user.getUserId());
 
-        String rawToken = UUID.randomUUID().toString();
-
+        String rawToken = purpose.prefix + UUID.randomUUID();
         String tokenHash = sha256(rawToken);
 
         PasswordResetToken resetToken = PasswordResetToken.builder()
@@ -76,14 +89,29 @@ public class PasswordResetService {
 
         String resetUrl = frontendUrl + "/update-password?token=" + rawToken;
 
-
-        if (isWelcome) {
-            emailService.sendWelcomeSetPasswordEmail(user.getEmail(), user.getFirstName(), resetUrl);
+        Runnable emailDispatch;
+        if (purpose != TokenPurpose.PASSWORD_RESET) {
+            emailDispatch = () -> emailService.sendWelcomeSetPasswordEmail(
+                    user.getEmail(), user.getFirstName(), resetUrl);
         } else {
-            emailService.sendPasswordResetEmail(user.getEmail(), user.getFirstName(), resetUrl);
+            emailDispatch = () -> emailService.sendPasswordResetEmail(
+                    user.getEmail(), user.getFirstName(), resetUrl);
         }
 
-        log.info("Password reset token created for user: {} (welcome={})", user.getEmail(), isWelcome);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            emailDispatch.run();
+                        }
+                    });
+        } else {
+            emailDispatch.run();
+        }
+
+        log.info("Password token created for user: {} (purpose={})",
+                user.getEmail(), purpose);
     }
 
 
@@ -93,6 +121,7 @@ public class PasswordResetService {
             throw new IllegalArgumentException("Passwords do not match");
         }
 
+        TokenPurpose purpose = TokenPurpose.fromToken(request.getToken());
         String tokenHash = sha256(request.getToken());
 
         PasswordResetToken resetToken = tokenRepository.findByTokenHash(tokenHash)
@@ -108,6 +137,14 @@ public class PasswordResetService {
 
         User user = resetToken.getUser();
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        if (purpose == TokenPurpose.INITIAL_SETUP) {
+            user.setIsActive(true);
+            if (user.getOrganization() != null) {
+                user.getOrganization().setStatus(Status.ACTIVE);
+            }
+        } else if (purpose == TokenPurpose.ADMIN_EMAIL_CHANGE) {
+            user.setIsActive(true);
+        }
         userRepository.save(user);
 
         resetToken.setUsedAt(Instant.now());
@@ -125,5 +162,29 @@ public class PasswordResetService {
             throw new RuntimeException("Failed to hash token", e);
         }
     }
-}
 
+    private enum TokenPurpose {
+        INITIAL_SETUP("v1.INITIAL_SETUP."),
+        ADMIN_EMAIL_CHANGE("v1.ADMIN_EMAIL_CHANGE."),
+        PASSWORD_RESET("v1.PASSWORD_RESET.");
+
+        private final String prefix;
+
+        TokenPurpose(String prefix) {
+            this.prefix = prefix;
+        }
+
+        private static TokenPurpose fromToken(String token) {
+            for (TokenPurpose purpose : values()) {
+                if (token.startsWith(purpose.prefix)) {
+                    return purpose;
+                }
+            }
+            if (token.startsWith("v1.")) {
+                throw new IllegalArgumentException(
+                        "Invalid or expired password reset link");
+            }
+            return PASSWORD_RESET;
+        }
+    }
+}

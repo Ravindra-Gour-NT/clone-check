@@ -3,6 +3,7 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserDto;
 import com.nucleusteq.isms.dto.UserLoginRequest;
+import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
@@ -34,6 +35,13 @@ public class UserService {
                 .orElseThrow(() ->
                         new IllegalArgumentException("Invalid email or password")
                 );
+
+        if (!Boolean.TRUE.equals(user.getIsActive())
+                || (user.getOrganization() != null
+                && user.getOrganization().getStatus()
+                != Status.ACTIVE)) {
+            throw new IllegalArgumentException("Invalid email or password");
+        }
 
         // verify password
         if (!passwordEncoder.matches(

@@ -1,6 +1,8 @@
 package com.nucleusteq.isms.utils;
 
+import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.enums.UserRole;
+import com.nucleusteq.isms.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +34,7 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider tokenProvider;
+    private final UserRepository userRepository;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request)
@@ -60,23 +63,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             UserRole role = tokenProvider.getRoleFromToken(token);
 
-            GrantedAuthority authority =
-                    new SimpleGrantedAuthority("ROLE_" + role.name());
+            if (userRepository.isActiveForAuthentication(
+                    email, Status.ACTIVE)) {
+                GrantedAuthority authority =
+                        new SimpleGrantedAuthority("ROLE_" + role.name());
 
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            email,
-                            null,
-                            Collections.singletonList(authority)
-                    );
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                email,
+                                null,
+                                Collections.singletonList(authority)
+                        );
 
-            authentication.setDetails(
-                    new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-            );
+                authentication.setDetails(
+                        new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
+                );
 
-            SecurityContextHolder.getContext()
-                    .setAuthentication(authentication);
+                SecurityContextHolder.getContext()
+                        .setAuthentication(authentication);
+            }
         }
 
         filterChain.doFilter(request, response);
