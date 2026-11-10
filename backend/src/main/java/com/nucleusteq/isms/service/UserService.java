@@ -21,7 +21,6 @@ import com.nucleusteq.isms.model.OrganizationDepartment;
 import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
-import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
@@ -72,7 +71,6 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final DepartmentRepository departmentRepository;
     private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRoleMappingRepository mappingRepository;
@@ -448,12 +446,15 @@ public class UserService {
         if (departmentId == null) {
             return null;
         }
-        return departmentRepository.findByIdAndOrganization_Id(departmentId, organizationId)
+        return organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(departmentId, organizationId)
+                .filter(assignment -> Boolean.TRUE.equals(assignment.getIsActive()))
+                .map(OrganizationDepartment::getDepartment)
                 .orElseThrow(() -> {
                     log.warn("Invalid department assignment. organizationId={} departmentId={}",
                             organizationId, departmentId);
                     return new ResourceNotFoundException(
-                            "Department not found in this organization");
+                            "Department not found or inactive in this organization");
                 });
     }
 

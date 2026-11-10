@@ -14,7 +14,6 @@ import com.nucleusteq.isms.model.OrganizationDepartment;
 import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
-import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
@@ -36,6 +35,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,7 +49,6 @@ class UserServiceTest {
 
     private UserRepository userRepository;
     private RoleRepository roleRepository;
-    private DepartmentRepository departmentRepository;
     private OrganizationDepartmentRepository organizationDepartmentRepository;
     private OrganizationRepository organizationRepository;
     private UserRoleMappingRepository mappingRepository;
@@ -65,7 +64,6 @@ class UserServiceTest {
     void setUp() {
         userRepository = mock(UserRepository.class);
         roleRepository = mock(RoleRepository.class);
-        departmentRepository = mock(DepartmentRepository.class);
         organizationDepartmentRepository = mock(OrganizationDepartmentRepository.class);
         organizationRepository = mock(OrganizationRepository.class);
         mappingRepository = mock(UserRoleMappingRepository.class);
@@ -75,7 +73,6 @@ class UserServiceTest {
         userService = new UserService(
                 userRepository,
                 roleRepository,
-                departmentRepository,
                 organizationDepartmentRepository,
                 organizationRepository,
                 mappingRepository,
@@ -238,12 +235,56 @@ class UserServiceTest {
         when(userRepository.findByEmailIgnoreCase("prachi@example.com"))
                 .thenReturn(Optional.empty());
         mockRole(3L, "DEPT_HEAD");
-        when(departmentRepository.findByIdAndOrganization_Id(99L, 5L))
+        when(organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(99L, 5L))
                 .thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> userService.createUser(
                 createRequest("prachi@example.com", 3L, 99L)));
         verify(userRepository, never()).saveAndFlush(any(User.class));
+    }
+
+    @Test
+    void rejectsInactiveOrganizationDepartmentAssignment() {
+        when(userRepository.findByEmailIgnoreCase("prachi@example.com"))
+                .thenReturn(Optional.empty());
+        mockRole(4L, "EVIDENCE_COLLECTOR");
+        Department department = Department.builder()
+                .id(20L)
+                .name("NT_DEPT")
+                .organization(null)
+                .build();
+        OrganizationDepartment assignment = OrganizationDepartment.builder()
+                .organization(organization)
+                .department(department)
+                .isActive(false)
+                .build();
+        when(organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(20L, 5L))
+                .thenReturn(Optional.of(assignment));
+
+        assertThrows(ResourceNotFoundException.class, () -> userService.createUser(
+                createRequest("prachi@example.com", 4L, 20L)));
+        verify(userRepository, never()).saveAndFlush(any(User.class));
+    }
+
+    @Test
+    void assignsDepartmentHeadRoleToPortalDefaultDepartment() {
+        when(userRepository.findByEmailIgnoreCase("prachi@example.com"))
+                .thenReturn(Optional.empty());
+        mockRole(3L, "DEPT_HEAD");
+        mockGlobalDepartment(20L, "NT_DEPT");
+
+        var response = userService.createUser(
+                createRequest("prachi@example.com", 3L, 20L));
+
+        assertEquals(25L, response.getUserId());
+        assertEquals("NT_DEPT", savedMappings.get(0).getDepartment().getName());
+        assertNull(savedMappings.get(0).getDepartment().getOrganization());
+        verify(organizationDepartmentRepository).save(argThat(assignment ->
+                assignment.getHeadUser().getUserId().equals(25L)
+                        && assignment.getDepartment().getId().equals(20L)
+        ));
     }
 
     @Test
@@ -350,8 +391,19 @@ class UserServiceTest {
                 .name(name)
                 .organization(organization)
                 .build();
-        when(departmentRepository.findByIdAndOrganization_Id(id, 5L))
-                .thenReturn(Optional.of(department));
+        mockDepartmentAssignment(id, department);
+    }
+
+    private void mockGlobalDepartment(Long id, String name) {
+        Department department = Department.builder()
+                .id(id)
+                .name(name)
+                .organization(null)
+                .build();
+        mockDepartmentAssignment(id, department);
+    }
+
+    private void mockDepartmentAssignment(Long id, Department department) {
         OrganizationDepartment assignment = OrganizationDepartment.builder()
                 .organization(organization)
                 .department(department)

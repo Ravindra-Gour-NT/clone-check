@@ -6,17 +6,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface DepartmentRepository
         extends JpaRepository<Department, Long> {
 
     List<Department> findByOrganizationIsNullOrderByNameAsc();
-
-    Optional<Department> findByIdAndOrganization_Id(
-            Long departmentId,
-            Long organizationId
-    );
 
     @Query("""
             SELECT COUNT(d) > 0
