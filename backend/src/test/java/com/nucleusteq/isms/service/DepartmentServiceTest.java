@@ -8,11 +8,14 @@ import com.nucleusteq.isms.enums.UserRole;
 import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.model.OrganizationDepartment;
+import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
+import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.validation.DepartmentValidation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +48,8 @@ class DepartmentServiceTest {
     private OrganizationRepository organizationRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private UserRoleMappingRepository userRoleMappingRepository;
     @Mock
     private DepartmentValidation departmentValidation;
 
@@ -182,6 +187,46 @@ class DepartmentServiceTest {
         verify(organizationDepartmentRepository)
                 .findByDepartment_IdAndOrganization_Id(25L, 8L);
         verify(departmentRepository, never()).save(any());
+    }
+
+    @Test
+    void departmentListUsesDepartmentHeadRoleAssignmentWhenHeadFieldIsEmpty() {
+        Organization organization = organization(8L);
+        User orgAdmin = user(UserRole.ORG_ADMIN, organization);
+        Department department = Department.builder()
+                .id(25L)
+                .organization(organization)
+                .name("HR")
+                .build();
+        OrganizationDepartment assignment = OrganizationDepartment.builder()
+                .organization(organization)
+                .department(department)
+                .isActive(true)
+                .build();
+        User departmentHead = User.builder()
+                .userId(34L)
+                .firstName("New")
+                .lastName("User")
+                .build();
+        UserRoleMapping headRoleAssignment = UserRoleMapping.builder()
+                .user(departmentHead)
+                .role(Role.builder().name("DEPARTMENT_HEAD").build())
+                .organization(organization)
+                .department(department)
+                .build();
+
+        when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(orgAdmin));
+        when(organizationDepartmentRepository.findAllForOrganization(8L))
+                .thenReturn(List.of(assignment));
+        when(userRoleMappingRepository
+                .findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
+                        8L, 25L, List.of("DEPARTMENT_HEAD", "DEPT_HEAD")))
+                .thenReturn(Optional.of(headRoleAssignment));
+
+        List<DepartmentResponseDto> response = departmentService.getAllDepartments();
+
+        assertEquals(34L, response.get(0).getHeadUserId());
+        assertEquals("New User", response.get(0).getHeadUserName());
     }
 
     @Test

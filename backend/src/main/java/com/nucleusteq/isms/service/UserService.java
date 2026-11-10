@@ -4,6 +4,7 @@ import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserLoginRequest;
 import com.nucleusteq.isms.dto.users.AssignUserRoleRequest;
 import com.nucleusteq.isms.dto.users.CreateUserRequest;
+import com.nucleusteq.isms.dto.users.RoleResponse;
 import com.nucleusteq.isms.dto.users.UserAssignmentResponse;
 import com.nucleusteq.isms.dto.users.UserResponse;
 import com.nucleusteq.isms.dto.users.UpdateUserRequest;
@@ -16,10 +17,12 @@ import com.nucleusteq.isms.exceptionhandler.InvalidAssignmentException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
+import com.nucleusteq.isms.model.OrganizationDepartment;
 import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.DepartmentRepository;
+import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
@@ -70,6 +73,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final DepartmentRepository departmentRepository;
+    private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRoleMappingRepository mappingRepository;
     private final PasswordEncoder passwordEncoder;
@@ -98,6 +102,19 @@ public class UserService {
         log.info("User onboarding completed. operation=createUser userId={} organizationId={}",
                 user.getUserId(), organizationId);
         return buildResponse(user, organizationId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoleResponse> getRoles(Long requestedOrganizationId) {
+        getOrganizationId(requestedOrganizationId);
+        return roleRepository.findAll(Sort.by(Sort.Direction.ASC, "name"))
+                .stream()
+                .map(role -> RoleResponse.builder()
+                        .id(role.getId())
+                        .name(role.getName())
+                        .description(role.getDescription())
+                        .build())
+                .toList();
     }
 
     @Transactional
@@ -352,6 +369,12 @@ public class UserService {
             Role role,
             Department department,
             Organization organization) {
+        UserRoleType roleType = toRoleType(role.getName());
+        if (roleType == UserRoleType.DEPT_HEAD && department == null) {
+            throw new InvalidAssignmentException(
+                    "Department Head role requires a department");
+        }
+
         Long departmentId = department == null ? null : department.getId();
         boolean exists = departmentId == null
                 ? mappingRepository
@@ -375,6 +398,17 @@ public class UserService {
                 .department(department)
                 .build();
         mappingRepository.saveAndFlush(mapping);
+        if (roleType == UserRoleType.DEPT_HEAD) {
+            OrganizationDepartment departmentAssignment =
+                    organizationDepartmentRepository
+                            .findByDepartment_IdAndOrganization_Id(
+                                    departmentId,
+                                    organization.getId())
+                            .orElseThrow(() -> new InvalidAssignmentException(
+                                    "Department is not assigned to this organization"));
+            departmentAssignment.setHeadUser(user);
+            organizationDepartmentRepository.save(departmentAssignment);
+        }
         log.info("Role assignment persisted. operation=createAssignment userId={} "
                         + "organizationId={} roleId={} departmentId={} assignmentId={}",
                 user.getUserId(), organization.getId(), role.getId(), departmentId,

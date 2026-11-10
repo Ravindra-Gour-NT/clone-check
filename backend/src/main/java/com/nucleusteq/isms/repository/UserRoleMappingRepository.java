@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface UserRoleMappingRepository
         extends JpaRepository<UserRoleMapping, Long> {
@@ -19,6 +20,13 @@ public interface UserRoleMappingRepository
     @EntityGraph(attributePaths = {"role", "department"})
     List<UserRoleMapping> findByUser_UserIdInAndOrganization_Id(
             Collection<Long> userIds, Long organizationId);
+
+    @EntityGraph(attributePaths = {"user"})
+    Optional<UserRoleMapping>
+            findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
+                    Long organizationId,
+                    Long departmentId,
+                    Collection<String> roleNames);
 
     boolean existsByUser_UserIdAndRole_IdAndOrganization_IdAndDepartment_Id(
             Long userId, Long roleId, Long organizationId, Long departmentId);

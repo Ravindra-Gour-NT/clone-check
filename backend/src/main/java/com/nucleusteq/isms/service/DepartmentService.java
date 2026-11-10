@@ -14,6 +14,7 @@ import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.utils.SecurityUtils;
 import com.nucleusteq.isms.validation.DepartmentValidation;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class DepartmentService {
     private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
+    private final UserRoleMappingRepository userRoleMappingRepository;
     private final DepartmentValidation departmentValidation;
 
     @Transactional
@@ -283,6 +285,15 @@ public class DepartmentService {
         User headUser = assignment != null
                 ? assignment.getHeadUser()
                 : department.getHeadUser();
+        if (headUser == null && assignment != null) {
+            headUser = userRoleMappingRepository
+                    .findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
+                            assignment.getOrganization().getId(),
+                            department.getId(),
+                            List.of("DEPARTMENT_HEAD", "DEPT_HEAD"))
+                    .map(mapping -> mapping.getUser())
+                    .orElse(null);
+        }
 
         return DepartmentResponseDto.builder()
                 .id(department.getId())

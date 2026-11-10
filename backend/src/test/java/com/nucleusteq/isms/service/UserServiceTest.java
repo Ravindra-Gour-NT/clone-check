@@ -10,10 +10,12 @@ import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.exceptionhandler.InvalidAssignmentException;
 import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
+import com.nucleusteq.isms.model.OrganizationDepartment;
 import com.nucleusteq.isms.model.Role;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.DepartmentRepository;
+import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
@@ -37,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,6 +50,7 @@ class UserServiceTest {
     private UserRepository userRepository;
     private RoleRepository roleRepository;
     private DepartmentRepository departmentRepository;
+    private OrganizationDepartmentRepository organizationDepartmentRepository;
     private OrganizationRepository organizationRepository;
     private UserRoleMappingRepository mappingRepository;
     private PasswordEncoder passwordEncoder;
@@ -62,6 +66,7 @@ class UserServiceTest {
         userRepository = mock(UserRepository.class);
         roleRepository = mock(RoleRepository.class);
         departmentRepository = mock(DepartmentRepository.class);
+        organizationDepartmentRepository = mock(OrganizationDepartmentRepository.class);
         organizationRepository = mock(OrganizationRepository.class);
         mappingRepository = mock(UserRoleMappingRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
@@ -71,6 +76,7 @@ class UserServiceTest {
                 userRepository,
                 roleRepository,
                 departmentRepository,
+                organizationDepartmentRepository,
                 organizationRepository,
                 mappingRepository,
                 passwordEncoder,
@@ -265,6 +271,10 @@ class UserServiceTest {
         assertEquals(UserRole.DEPARTMENT_HEAD, savedMappings.get(0).getUser().getRole());
         verify(passwordEncoder).encode(anyString());
         assertEquals(1, response.getAssignments().size());
+        verify(organizationDepartmentRepository).save(argThat(assignment ->
+                assignment.getHeadUser().getUserId().equals(25L)
+                        && assignment.getDepartment().getId().equals(10L)
+        ));
     }
 
     @Test
@@ -335,12 +345,23 @@ class UserServiceTest {
     }
 
     private void mockDepartment(Long id, String name) {
+        Department department = Department.builder()
+                .id(id)
+                .name(name)
+                .organization(organization)
+                .build();
         when(departmentRepository.findByIdAndOrganization_Id(id, 5L))
-                .thenReturn(Optional.of(Department.builder()
-                        .id(id)
-                        .name(name)
-                        .organization(organization)
-                        .build()));
+                .thenReturn(Optional.of(department));
+        OrganizationDepartment assignment = OrganizationDepartment.builder()
+                .organization(organization)
+                .department(department)
+                .isActive(true)
+                .build();
+        when(organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(id, 5L))
+                .thenReturn(Optional.of(assignment));
+        when(organizationDepartmentRepository.save(any(OrganizationDepartment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private UserRoleMapping mapping(
