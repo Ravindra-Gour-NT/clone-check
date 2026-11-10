@@ -7,9 +7,7 @@
  *  - ORG_ADMIN can assign:
  *      1) DEPT_HEAD (to a new department the user is NOT already part of)
  *      2) ORG_INTERNAL_AUDITOR (to a department the user is ALREADY part of)
- *  - DEPT_HEAD can ONLY assign:
- *      1) ORG_INTERNAL_AUDITOR (to a department the user is ALREADY part of)
- *      (Dept Heads cannot assign DEPT_HEAD to themselves or anyone else)
+ *  - Only ORG_ADMIN can assign additional roles.
  *  - Existing roles and departments are preserved (strictly additive).
  */
 import React from "react"
@@ -129,8 +127,9 @@ export function AssignRoleDrawer({
               {isOrgAdmin && (
                 <option value="DEPT_HEAD">Dept Head (Head of another Department)</option>
               )}
-              {/* Both Org Admin and Dept Head can assign ORG_INTERNAL_AUDITOR */}
-              <option value="ORG_INTERNAL_AUDITOR">Org Internal Auditor</option>
+              {isOrgAdmin && (
+                <option value="ORG_INTERNAL_AUDITOR">Org Internal Auditor</option>
+              )}
             </select>
             {errors.roleName && (
               <span className="drawer-field-error">{errors.roleName}</span>

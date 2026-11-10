@@ -12,6 +12,7 @@ import {
   getOrganizationUsers,
   getAllOrganizationUsers,
   getOrganizationUser,
+  getOrganizationRoles,
   getOrganizationDepartments,
   onboardUser,
   updateUserStatus,
@@ -34,6 +35,7 @@ import {
   resolveOrgId,
   getUserDepartmentIds,
   getUserRoles,
+  normalizeRoleName,
   validateName,
   validateEmail,
 } from "../utils/usersHelpers.js"
@@ -45,11 +47,11 @@ export function useUsersPage() {
   const orgId = resolveOrgId(userObj)
   const myDeptIds = useMemo(() => getUserDepartmentIds(userObj), [userObj])
 
-  const creatableRoles = ROLE_CAN_CREATE[currentRole] ?? []
   const canManageUsers = ALLOWED_ROLES.includes(currentRole)
 
   //  Users list state 
   const [users, setUsers] = useState([])
+  const [roles, setRoles] = useState([])
   const [departments, setDepartments] = useState([])
   const [loading, setLoading] = useState(false)
   const [totalCount, setTotalCount] = useState(0)
@@ -82,6 +84,14 @@ export function useUsersPage() {
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
 
+  const creatableRoles = useMemo(() => {
+    const allowedRoleNames = ROLE_CAN_CREATE[currentRole] ?? []
+    const allowedRoleNamesNormalized = allowedRoleNames.map(normalizeRoleName)
+    return roles.filter((role) =>
+      allowedRoleNamesNormalized.includes(normalizeRoleName(role.name))
+    )
+  }, [currentRole, roles])
+
   // ── Internal helper ───────────────────────────────────────────────────────
   function showToast(msg) {
     setToastMessage(msg)
@@ -93,28 +103,19 @@ export function useUsersPage() {
   const onboardAvailableDepartments = useMemo(() => {
     if (currentRole === "ORG_ADMIN") return departments
     if (currentRole === "DEPT_HEAD") {
-      const effectiveDeptIds = myDeptIds.length ? myDeptIds.map(Number) : [11]
+      const effectiveDeptIds = myDeptIds.map(Number)
       return departments.filter((d) => effectiveDeptIds.includes(Number(d.id)))
     }
     return []
   }, [currentRole, myDeptIds, departments])
 
-  // ── Dept Head users list (scoped by logged in role) ──────────────────────
-  // ORG_ADMIN sees all Dept Heads; DEPT_HEAD sees only Dept Heads from their department
+  // ── Active Dept Head users available to Org Admins for role assignment ────
   const deptHeadUsers = useMemo(() => {
-    return assignableUsers.filter((u) => {
-      if (u.status !== "ACTIVE" && u.isActive !== true) return false
-      const isDeptHead = getUserRoles(u).includes("DEPT_HEAD")
-      if (!isDeptHead) return false
-      if (currentRole === "ORG_ADMIN") return true
-      if (currentRole === "DEPT_HEAD") {
-        const effectiveDeptIds = myDeptIds.length ? myDeptIds.map(Number) : [11]
-        const uDepts = getUserDepartmentIds(u).map(Number)
-        return uDepts.some((id) => effectiveDeptIds.includes(id))
-      }
-      return false
-    })
-  }, [assignableUsers, currentRole, myDeptIds])
+    return assignableUsers.filter((user) =>
+      (user.status === "ACTIVE" || user.isActive === true) &&
+      getUserRoles(user).includes("DEPT_HEAD")
+    )
+  }, [assignableUsers])
 
   //  Currently selected user in the Assign Role drawer
   const selectedAssignUser = useMemo(() => {
@@ -149,9 +150,25 @@ export function useUsersPage() {
     }
   }, [orgId])
 
+  const loadRoles = useCallback(async () => {
+    if (!orgId) return
+    try {
+      const res = await getOrganizationRoles(orgId)
+      setRoles(Array.isArray(res) ? res : [])
+    } catch (err) {
+      console.error("Failed to load roles:", err)
+      setRoles([])
+      showToast(err?.response?.data?.message ?? "Failed to load roles.")
+    }
+  }, [orgId])
+
   useEffect(() => {
     loadDepartments()
   }, [loadDepartments])
+
+  useEffect(() => {
+    loadRoles()
+  }, [loadRoles])
 
   // ── Load users (role-scoped, paginated, searchable) ───────────────────────
   const loadUsers = useCallback(async () => {
@@ -212,10 +229,7 @@ export function useUsersPage() {
 
   // Onboard drawer handlers 
   function openOnboardDrawer() {
-    const defaultDept = onboardAvailableDepartments[0]?.id
-      ? String(onboardAvailableDepartments[0].id)
-      : ""
-    setOnboardForm({ ...ONBOARD_EMPTY, departmentId: defaultDept })
+    setOnboardForm(ONBOARD_EMPTY)
     setOnboardErrors(ONBOARD_ERRORS_EMPTY)
     setOnboardOpen(true)
   }
@@ -303,6 +317,11 @@ export function useUsersPage() {
 
   // ── Assign Role drawer handlers (opened from top toolbar) ───────────────────
   async function openTopAssignDrawer() {
+    if (!orgId) {
+      showToast("Your account is missing an organization ID.")
+      return
+    }
+
     setAssignForm(ASSIGN_EMPTY)
     setAssignErrors(ASSIGN_ERRORS_EMPTY)
     setAssignOpen(true)
@@ -352,9 +371,17 @@ export function useUsersPage() {
     if (!validateAssignForm() || !selectedAssignUser) return
     setAssignLoading(true)
     try {
+      const selectedRole = roles.find(
+        (role) => normalizeRoleName(role.name) === normalizeRoleName(assignForm.roleName)
+      )
+      if (!selectedRole) {
+        showToast("The selected role is unavailable. Refresh roles and try again.")
+        return
+      }
+
       const newDeptId = assignForm.departmentId ? Number(assignForm.departmentId) : null
       const payload = {
-        roleName: assignForm.roleName,
+        roleId: selectedRole.id,
         ...(newDeptId ? { departmentId: newDeptId } : {}),
       }
       await assignUserRole(orgId, selectedAssignUser.userId, payload)

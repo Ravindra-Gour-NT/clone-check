@@ -125,7 +125,7 @@ export function UsersContent() {
           </form>
 
           {/* Assign Role button */}
-          {canManageUsers && (
+          {currentRole === "ORG_ADMIN" && (
             <Button variant="primary" onClick={openTopAssignDrawer}>
               Assign Role
             </Button>

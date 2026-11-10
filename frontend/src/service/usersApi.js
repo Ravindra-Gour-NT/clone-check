@@ -41,6 +41,14 @@ export const getOrganizationUser = async (orgId, userId) => {
   return res.data
 }
 
+export const getOrganizationRoles = async (orgId) => {
+  const key = `org-roles:${orgId}`
+  return getCached(key, async () => {
+    const res = await api.get(`/api/v1/organizations/${orgId}/users/roles`)
+    return res.data
+  })
+}
+
 export const getUsersByRole = async (orgId, roleId, params = {}) => {
   const res = await api.get(
     `/api/v1/organizations/${orgId}/users/by-role/${roleId}`,
@@ -72,7 +80,7 @@ export const filterOrganizationUsers = async (orgId, filters = {}) => {
 export const getOrganizationDepartments = async (orgId) => {
   const key = `org-departments:${orgId}`
   return getCached(key, async () => {
-    const res = await api.get(`/api/v1/organizations/${orgId}/departments`)
+    const res = await api.get("/api/v1/departments")
     return res.data
   })
 }
