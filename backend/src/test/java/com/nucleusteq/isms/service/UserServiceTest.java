@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +53,7 @@ class UserServiceTest {
     private PasswordEncoder passwordEncoder;
     private JwtTokenProvider jwtTokenProvider;
     private UserOnboardingValidator userOnboardingValidator;
+    private PasswordResetService passwordResetService;
     private UserService userService;
     private Organization organization;
     private List<UserRoleMapping> savedMappings;
@@ -67,6 +69,7 @@ class UserServiceTest {
         passwordEncoder = mock(PasswordEncoder.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
         userOnboardingValidator = new UserOnboardingValidator();
+        passwordResetService = mock(PasswordResetService.class);
         userService = new UserService(
                 userRepository,
                 roleRepository,
@@ -75,7 +78,8 @@ class UserServiceTest {
                 mappingRepository,
                 passwordEncoder,
                 jwtTokenProvider,
-                userOnboardingValidator
+                userOnboardingValidator,
+                passwordResetService
         );
         organization = Organization.builder().id(5L).name("Example").build();
         savedMappings = new ArrayList<>();
@@ -129,6 +133,8 @@ class UserServiceTest {
         assertEquals(25L, secondResponse.getUserId());
         assertEquals(2, secondResponse.getAssignments().size());
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(passwordResetService, never())
+                .createAndSendResetToken(any(User.class), eq(true));
     }
 
     @Test
@@ -264,6 +270,8 @@ class UserServiceTest {
         assertEquals(25L, response.getUserId());
         assertEquals(UserRole.DEPARTMENT_HEAD, savedMappings.get(0).getUser().getRole());
         verify(passwordEncoder).encode(anyString());
+        verify(passwordResetService)
+                .createAndSendResetToken(any(User.class), eq(true));
         assertEquals(1, response.getAssignments().size());
     }
 

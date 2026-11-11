@@ -75,6 +75,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final UserOnboardingValidator userOnboardingValidator;
+    private final PasswordResetService passwordResetService;
 
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
@@ -332,7 +333,9 @@ public class UserService {
                 .organization(organization)
                 .isActive(true)
                 .build();
-        return userRepository.saveAndFlush(user);
+        User savedUser = userRepository.saveAndFlush(user);
+        passwordResetService.createAndSendResetToken(savedUser, true);
+        return savedUser;
     }
 
     private User validateExistingUser(User user, Long organizationId) {
