@@ -2,6 +2,7 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserLoginRequest;
+import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.dto.users.AssignUserRoleRequest;
 import com.nucleusteq.isms.dto.users.CreateUserRequest;
 import com.nucleusteq.isms.dto.users.RoleResponse;
@@ -9,7 +10,6 @@ import com.nucleusteq.isms.dto.users.UserAssignmentResponse;
 import com.nucleusteq.isms.dto.users.UserResponse;
 import com.nucleusteq.isms.dto.users.UpdateUserRequest;
 import com.nucleusteq.isms.dto.users.UpdateUserStatusRequest;
-import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.enums.UserRole;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
@@ -261,7 +261,12 @@ public class UserService {
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
 
         if (!Boolean.TRUE.equals(user.getIsActive())
-                || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+                || (user.getOrganization() != null
+                && user.getOrganization().getStatus() != Status.ACTIVE)) {
+            throw new IllegalArgumentException("Invalid email or password");
+        }
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new IllegalArgumentException("Invalid email or password");
         }
 

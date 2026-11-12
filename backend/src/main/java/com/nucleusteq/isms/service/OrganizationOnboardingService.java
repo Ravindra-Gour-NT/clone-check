@@ -25,8 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -41,6 +44,7 @@ public class OrganizationOnboardingService {
     private final RoleRepository roleRepository;
     private final UserRoleMappingRepository userRoleMappingRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordResetService passwordResetService;
 
     // Onboard organization and create its admin
     @Transactional
@@ -58,7 +62,7 @@ public class OrganizationOnboardingService {
         Organization organization = Organization.builder()
                 .name(orgRequest.getName().trim())
                 .planType(orgRequest.getPlanType())
-                .status(Status.ACTIVE)
+                .status(Status.INACTIVE)
                 .build();
         organization = organizationRepository.save(organization);
         Organization createdOrganization = organization;
@@ -100,10 +104,10 @@ public class OrganizationOnboardingService {
                 .middleName(normalizeOptional(adminRequest.getMiddleName()))
                 .lastName(adminRequest.getLastName().trim())
                 .email(normalizeEmail(adminRequest.getEmail()))
-                .password(passwordEncoder.encode(adminRequest.getPassword()))
+                .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .role(UserRole.ORG_ADMIN)
                 .organization(organization)
-                .isActive(true)
+                .isActive(false)
                 .build();
         admin = userRepository.save(admin);
         UserRoleMapping mapping = UserRoleMapping.builder()
@@ -113,6 +117,7 @@ public class OrganizationOnboardingService {
                 .department(null)
                 .build();
         userRoleMappingRepository.save(mapping);
+        passwordResetService.createAndSendResetToken(admin, true);
         log.info("Organization onboarded successfully. organizationId={}",
                 organization.getId());
         return buildResponse(organization, address, contact, admin, "Organization onboarding successful");
@@ -339,6 +344,7 @@ public class OrganizationOnboardingService {
 
         // Normalize and validate email uniqueness
         String updatedEmail = normalizeEmail(request.getEmail());
+        boolean emailChanged = !updatedEmail.equals(normalizeEmail(admin.getEmail()));
 
         userRepository.findByEmail(updatedEmail)
                 .filter(existingUser ->
@@ -349,20 +355,33 @@ public class OrganizationOnboardingService {
                     );
                 });
 
+        if (emailChanged
+                && request.getPassword() != null
+                && !request.getPassword().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Do not provide a password when changing the Org Admin email; "
+                            + "the new admin must use the emailed setup link"
+            );
+        }
+
         // Update admin details
         admin.setFirstName(request.getFirstName().trim());
         admin.setMiddleName(normalizeOptional(request.getMiddleName()));
         admin.setLastName(request.getLastName().trim());
         admin.setEmail(updatedEmail);
 
-        // Update password only if provided
-        if (request.getPassword() != null
+        if (emailChanged) {
+            admin.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+            admin.setIsActive(false);
+        } else if (request.getPassword() != null
                 && !request.getPassword().isBlank()) {
-
             admin.setPassword(passwordEncoder.encode(request.getPassword()));
         }
 
         User savedAdmin = userRepository.save(admin);
+        if (emailChanged) {
+            passwordResetService.createAndSendAdminEmailChangeToken(savedAdmin);
+        }
 
         log.info(
                 "Successfully updated Org Admin for organization ID: {}",
