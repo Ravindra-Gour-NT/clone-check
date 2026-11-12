@@ -5,6 +5,7 @@ import { DefaultRedirect } from "./DefaultRedirect.jsx"
 import Login from "../pages/login/Login.jsx"
 import Dashboard from "../pages/dashboard/Dashboard.jsx"
 import ForgetPassword from "../pages/forget-password/ForgetPassword.jsx"
+import UpdatePassword from "../pages/update-password/UpdatePassword.jsx"
 import Account from "../pages/account/Account.jsx"
 import ISMS from "../pages/isms/ISMS.jsx"
 import Users from "../pages/users/Users.jsx"
@@ -15,7 +16,8 @@ export function AppRouter() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/forget-password" element={<ForgetPassword />} />
-
+        <Route path="/update-password" element={<UpdatePassword />} />
+        <Route path="/reset-password" element={<UpdatePassword />} />
         <Route
           path="/dashboard"
           element={

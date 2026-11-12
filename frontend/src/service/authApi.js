@@ -1,6 +1,11 @@
 import axios from "axios"
 import { PayloadBuilder } from "../utility/builders/PayloadBuilder.js"
-import { LOGIN_URL, GOOGLE_LOGIN_URL } from "./URLs.js"
+import {
+  LOGIN_URL,
+  GOOGLE_LOGIN_URL,
+  FORGOT_PASSWORD_URL,
+  RESET_PASSWORD_URL,
+} from "./URLs.js"
 
 const STORAGE_ACCESS = "accessToken"
 const STORAGE_REFRESH = "refreshToken"
@@ -88,6 +93,102 @@ export async function loginWithGoogle(payload) {
     return {
       success: false,
       data: typeof message === "string" ? message : "Google sign-in failed",
+    }
+  }
+}
+
+/**
+ * Request password reset email via backend API.
+ * @param {string} email
+ * @returns {Promise<{ success: boolean, message?: string, data?: any }>}
+ */
+export async function sendForgotPasswordEmail(email) {
+  const normalizedEmail = (email || "").toLowerCase().trim()
+  try {
+    const body = new PayloadBuilder().set("email", normalizedEmail).build()
+    const response = await axios.post(FORGOT_PASSWORD_URL, body, {
+      headers: { "Content-Type": "application/json" },
+      validateStatus: () => true,
+    })
+
+    if (response.status >= 200 && response.status < 300) {
+      return {
+        success: true,
+        message:
+          response.data?.message ||
+          "Password reset link has been sent to your email",
+        data: response.data?.data ?? response.data,
+      }
+    }
+
+    const message =
+      response.data?.message ??
+      response.data?.error ??
+      "Failed to send reset link"
+    return {
+      success: false,
+      message: typeof message === "string" ? message : "Failed to send reset link",
+    }
+  } catch (err) {
+    const message =
+      err.response?.data?.message ??
+      err.response?.data?.error ??
+      err.message ??
+      "Network error"
+    return {
+      success: false,
+      message: typeof message === "string" ? message : "Failed to send reset link",
+    }
+  }
+}
+
+/**
+ * Update / Reset password via backend API.
+ * @param {{ newPassword: string, confirmPassword: string, token?: string, email?: string }} payload
+ * @returns {Promise<{ success: boolean, message?: string, data?: any }>}
+ */
+export async function resetPassword(payload) {
+  try {
+    const builder = new PayloadBuilder()
+      .set("newPassword", payload.newPassword || "")
+      .set("confirmPassword", payload.confirmPassword || "")
+      .set("password", payload.newPassword || "")
+
+    if (payload.token) builder.set("token", payload.token)
+    if (payload.email) builder.set("email", payload.email.toLowerCase().trim())
+
+    const body = builder.build()
+
+    const response = await axios.post(RESET_PASSWORD_URL, body, {
+      headers: { "Content-Type": "application/json" },
+      validateStatus: () => true,
+    })
+
+    if (response.status >= 200 && response.status < 300) {
+      return {
+        success: true,
+        message: response.data?.message || "Password updated successfully",
+        data: response.data?.data ?? response.data,
+      }
+    }
+
+    const message =
+      response.data?.message ??
+      response.data?.error ??
+      "Failed to update password"
+    return {
+      success: false,
+      message: typeof message === "string" ? message : "Failed to update password",
+    }
+  } catch (err) {
+    const message =
+      err.response?.data?.message ??
+      err.response?.data?.error ??
+      err.message ??
+      "Network error"
+    return {
+      success: false,
+      message: typeof message === "string" ? message : "Failed to update password",
     }
   }
 }
