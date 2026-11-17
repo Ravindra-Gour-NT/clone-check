@@ -1,8 +1,8 @@
 package com.nucleusteq.isms.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.Data;
+import com.nucleusteq.isms.validation.StrongPassword;
 
 @Data
 public class ResetPasswordRequest {
@@ -11,7 +11,7 @@ public class ResetPasswordRequest {
     private String token;
 
     @NotBlank(message = "New password is required")
-    @Size(min = 8, message = "Password must be at least 8 characters")
+    @StrongPassword
     private String newPassword;
 
     @NotBlank(message = "Confirm password is required")

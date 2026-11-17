@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -37,6 +38,8 @@ import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 class PasswordResetServiceTest {
+
+    private static final String VALID_PASSWORD = "Valid-Password-123";
 
     @Mock
     private UserRepository userRepository;
@@ -116,10 +119,10 @@ class PasswordResetServiceTest {
         PasswordResetToken token = token(user, rawToken);
         when(tokenRepository.findByTokenHash(sha256(rawToken)))
                 .thenReturn(Optional.of(token));
-        when(passwordEncoder.encode("new-password"))
+        when(passwordEncoder.encode(VALID_PASSWORD))
                 .thenReturn("encoded-new-password");
 
-        service.processResetPassword(resetRequest(rawToken));
+        service.processResetPassword(resetRequest(rawToken, VALID_PASSWORD));
 
         assertEquals("encoded-new-password", user.getPassword());
         assertTrue(user.getIsActive());
@@ -144,10 +147,10 @@ class PasswordResetServiceTest {
         PasswordResetToken token = token(user, rawToken);
         when(tokenRepository.findByTokenHash(sha256(rawToken)))
                 .thenReturn(Optional.of(token));
-        when(passwordEncoder.encode("new-password"))
+        when(passwordEncoder.encode(VALID_PASSWORD))
                 .thenReturn("encoded-new-password");
 
-        service.processResetPassword(resetRequest(rawToken));
+        service.processResetPassword(resetRequest(rawToken, VALID_PASSWORD));
 
         assertTrue(user.getIsActive());
         assertEquals(Status.ACTIVE, organization.getStatus());
@@ -169,10 +172,10 @@ class PasswordResetServiceTest {
         PasswordResetToken token = token(user, rawToken);
         when(tokenRepository.findByTokenHash(sha256(rawToken)))
                 .thenReturn(Optional.of(token));
-        when(passwordEncoder.encode("new-password"))
+        when(passwordEncoder.encode(VALID_PASSWORD))
                 .thenReturn("encoded-new-password");
 
-        service.processResetPassword(resetRequest(rawToken));
+        service.processResetPassword(resetRequest(rawToken, VALID_PASSWORD));
 
         assertFalse(user.getIsActive());
         assertEquals(Status.INACTIVE, organization.getStatus());
@@ -187,11 +190,21 @@ class PasswordResetServiceTest {
                 .build();
     }
 
-    private ResetPasswordRequest resetRequest(String token) {
+    @Test
+    void processResetPassword_rejectsWeakPasswordBeforeLoadingToken() {
+        ResetPasswordRequest request = resetRequest("v1.PASSWORD_RESET.token", "weak");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.processResetPassword(request));
+
+        verifyNoInteractions(tokenRepository, passwordEncoder, userRepository);
+    }
+
+    private ResetPasswordRequest resetRequest(String token, String password) {
         ResetPasswordRequest request = new ResetPasswordRequest();
         request.setToken(token);
-        request.setNewPassword("new-password");
-        request.setConfirmPassword("new-password");
+        request.setNewPassword(password);
+        request.setConfirmPassword(password);
         return request;
     }
 

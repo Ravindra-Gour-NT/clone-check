@@ -105,8 +105,31 @@ export function useUpdatePassword() {
         showSuccessMessage(response.message || "Password updated successfully")
         setIsSuccess(true)
       } else {
-        const msg = response.message || "Failed to update password"
-        showErrorMessage(msg)
+        const fieldErrors = response.fieldErrors || {}
+        const hasFieldErrors =
+          Boolean(fieldErrors.newPassword) || Boolean(fieldErrors.confirmPassword)
+
+        if (hasFieldErrors) {
+          setErrors((previous) => ({
+            ...previous,
+            newPassword: fieldErrors.newPassword || previous.newPassword,
+            confirmPassword:
+              fieldErrors.confirmPassword || previous.confirmPassword,
+          }))
+          setTouched((previous) => ({
+            ...previous,
+            newPassword: previous.newPassword || Boolean(fieldErrors.newPassword),
+            confirmPassword:
+              previous.confirmPassword || Boolean(fieldErrors.confirmPassword),
+          }))
+        }
+
+        const hasUnmappedFieldErrors = Object.keys(fieldErrors).some(
+          (field) => field !== "newPassword" && field !== "confirmPassword"
+        )
+        if (!hasFieldErrors || hasUnmappedFieldErrors) {
+          showErrorMessage(response.message || "Failed to update password")
+        }
       }
     } catch (err) {
       showErrorMessage(err?.message || "Failed to update password")

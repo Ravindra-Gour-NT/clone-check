@@ -7,6 +7,7 @@ import com.nucleusteq.isms.model.PasswordResetToken;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.PasswordResetTokenRepository;
 import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.validation.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -119,6 +120,9 @@ public class PasswordResetService {
     public void processResetPassword(ResetPasswordRequest request) {
         if (!request.getNewPassword().equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException("Passwords do not match");
+        }
+        if (!PasswordPolicy.isValid(request.getNewPassword())) {
+            throw new IllegalArgumentException(PasswordPolicy.MESSAGE);
         }
 
         TokenPurpose purpose = TokenPurpose.fromToken(request.getToken());

@@ -72,6 +72,8 @@ function UpdatePassword() {
                     onChange={(e) => handleChange("newPassword", e.target.value)}
                     onBlur={() => handleBlur("newPassword")}
                     autoComplete="new-password"
+                    aria-invalid={hasNewPasswordError}
+                    aria-describedby="newPassword-policy"
                   />
                   <button
                     type="button"
@@ -89,9 +91,12 @@ function UpdatePassword() {
                     />
                   </button>
                 </div>
+                <p id="newPassword-policy" className="password-policy-hint">
+                  {UPDATE_PASSWORD_TEXTS.passwordPolicyHint}
+                </p>
                 {hasNewPasswordError && (
                   <div className="field-error-message">
-                    <span>{errors.newPassword}</span>
+                    <span role="alert">{errors.newPassword}</span>
                   </div>
                 )}
               </div>
@@ -118,6 +123,10 @@ function UpdatePassword() {
                     }
                     onBlur={() => handleBlur("confirmPassword")}
                     autoComplete="new-password"
+                    aria-invalid={hasConfirmPasswordError}
+                    aria-describedby={
+                      hasConfirmPasswordError ? "confirmPassword-error" : undefined
+                    }
                   />
                   <button
                     type="button"
@@ -136,8 +145,8 @@ function UpdatePassword() {
                   </button>
                 </div>
                 {hasConfirmPasswordError && (
-                  <div className="field-error-message">
-                    <span>{errors.confirmPassword}</span>
+                  <div id="confirmPassword-error" className="field-error-message">
+                    <span role="alert">{errors.confirmPassword}</span>
                   </div>
                 )}
               </div>

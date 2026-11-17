@@ -770,7 +770,7 @@ class OrganizationOnboardingServiceTest {
         request.setFirstName("Updated");
         request.setLastName("Admin");
         request.setEmail("new@example.com");
-        request.setPassword("ProvidedPassword123");
+        request.setPassword("Provided-Password123");
 
         when(organizationRepository.findById(1L))
                 .thenReturn(Optional.of(organization));
@@ -785,5 +785,44 @@ class OrganizationOnboardingServiceTest {
 
         verify(userRepository, never()).save(any(User.class));
         verifyNoInteractions(passwordResetService);
+    }
+
+    @Test
+    void updateOrganizationAdmin_weakPassword_rejectsRequest() {
+        Organization organization = Organization.builder()
+                .id(1L)
+                .name("Test Organization")
+                .status(Status.ACTIVE)
+                .build();
+        User admin = User.builder()
+                .userId(100L)
+                .firstName("Test")
+                .lastName("Admin")
+                .email("admin@example.com")
+                .password("existing-encoded-password")
+                .isActive(true)
+                .role(UserRole.ORG_ADMIN)
+                .organization(organization)
+                .build();
+        OrganizationAdminUpdateRequest request =
+                new OrganizationAdminUpdateRequest();
+        request.setFirstName("Updated");
+        request.setLastName("Admin");
+        request.setEmail("admin@example.com");
+        request.setPassword("weak");
+
+        when(organizationRepository.findById(1L))
+                .thenReturn(Optional.of(organization));
+        when(userRepository.findByOrganization_IdAndRole(
+                1L, UserRole.ORG_ADMIN))
+                .thenReturn(Optional.of(admin));
+        when(userRepository.findByEmail("admin@example.com"))
+                .thenReturn(Optional.of(admin));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateOrganizationAdmin(1L, request));
+
+        verify(userRepository, never()).save(any(User.class));
+        verify(passwordEncoder, never()).encode(anyString());
     }
 }

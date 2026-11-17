@@ -18,6 +18,7 @@ import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.validation.OrganizationOnboardingValidation;
+import com.nucleusteq.isms.validation.PasswordPolicy;
 import com.nucleusteq.isms.exceptionhandler.*;
 import com.nucleusteq.isms.enums.Status;
 import lombok.RequiredArgsConstructor;
@@ -362,6 +363,11 @@ public class OrganizationOnboardingService {
                     "Do not provide a password when changing the Org Admin email; "
                             + "the new admin must use the emailed setup link"
             );
+        }
+        if (request.getPassword() != null
+                && !request.getPassword().isBlank()
+                && !PasswordPolicy.isValid(request.getPassword())) {
+            throw new IllegalArgumentException(PasswordPolicy.MESSAGE);
         }
 
         // Update admin details

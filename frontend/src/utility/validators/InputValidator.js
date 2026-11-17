@@ -3,7 +3,10 @@
  */
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const SPECIAL_CHAR_REGEX = /[!@#$%^&*(),.?":{}|<>_\-+=[\]\\/`~]/
+const UPPERCASE_REGEX = /\p{Lu}/u
+const SPECIAL_CHARACTER_REGEX = /[\p{P}\p{S}]/u
+const WHITESPACE_REGEX = /[\s\p{Z}]/u
+const MAX_PASSWORD_UTF8_BYTES = 72
 
 /**
  * Validates login email.
@@ -76,8 +79,22 @@ export function isValidPassword(password) {
  */
 export function isValidNewPassword(password) {
   const pwd = password || ""
-  if (!pwd.trim()) return "New password is required"
-  if (pwd.length < 8) return "Password must be at least 8 characters"
+  if (!pwd) return "New password is required"
+  if (Array.from(pwd).length < 14) {
+    return "Password must be at least 14 characters"
+  }
+  if (new TextEncoder().encode(pwd).length > MAX_PASSWORD_UTF8_BYTES) {
+    return "Password must be no more than 72 UTF-8 bytes"
+  }
+  if (WHITESPACE_REGEX.test(pwd)) {
+    return "Password must not contain spaces"
+  }
+  if (!UPPERCASE_REGEX.test(pwd)) {
+    return "Password must contain at least one uppercase letter"
+  }
+  if (!SPECIAL_CHARACTER_REGEX.test(pwd)) {
+    return "Password must contain at least one special character"
+  }
   return ""
 }
 

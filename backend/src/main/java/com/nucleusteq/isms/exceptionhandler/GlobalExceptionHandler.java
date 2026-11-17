@@ -33,17 +33,24 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex,
             HttpServletRequest request
     ) {
+        Map<String, String> fieldErrors = new HashMap<>();
+        ex.getBindingResult().getFieldErrors().forEach(error ->
+                fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .collect(Collectors.joining("; "));
 
         log.warn("Validation failed: {}", message);
 
+        Map<String, Object> details = new HashMap<>();
+        details.put("fieldErrors", fieldErrors);
         ErrorDetails errorDetails = ErrorDetails.withTimestamp()
                 .status(HttpStatus.BAD_REQUEST.value())
                 .errorCode("VALIDATION_ERROR")
                 .message(message)
                 .description("One or more validation errors occurred")
+                .details(details)
                 .path(request.getRequestURI())
                 .traceId(generateTraceId())
                 .build();
