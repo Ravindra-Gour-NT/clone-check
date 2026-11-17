@@ -114,6 +114,13 @@ function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const { userObj, role } = useSelector((state) => state.user || {})
+  const organizationName = String(
+    userObj?.organizationName ??
+    userObj?.organization?.name ??
+    userObj?.data?.organizationName ??
+    userObj?.data?.organization?.name ??
+    ""
+  ).trim()
   const currentRole =
     (typeof role === "string" ? role : null) ??
     role?.roleName ??
@@ -157,7 +164,14 @@ function Header() {
     <header className="header">
       <div className="container">
         <div className="logo">
-          <div className="logo-icon">ISMS</div>
+          <div className="logo-brand">
+            <div className="logo-icon">ISMS</div>
+            {organizationName && (
+              <span className="logo-organization-name" title={organizationName}>
+                {organizationName}
+              </span>
+            )}
+          </div>
         </div>
 
         <nav className="nav">

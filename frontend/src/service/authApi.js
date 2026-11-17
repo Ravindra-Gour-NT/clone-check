@@ -12,7 +12,7 @@ const STORAGE_REFRESH = "refreshToken"
 
 /**
  * Store token from backend login response.
- * Backend returns { success, message, data: { token, expiresIn, userId, email, firstName, lastName, role } }
+ * Backend returns { success, message, data: { token, expiresIn, userId, organizationId, organizationName, email, firstName, lastName, role } }
  */
 function storeTokensFromResponse(response) {
   const body = response.data
@@ -24,7 +24,7 @@ function storeTokensFromResponse(response) {
 /**
  * Login with email and password via backend API.
  * @param {{ email: string, password: string }} payload - lowercase email recommended
- * @returns {{ success: boolean, data?: any }} - on success, data is backend AuthResponse (token, userId, email, firstName, lastName, role)
+ * @returns {{ success: boolean, data?: any }} - on success, data is backend AuthResponse
  */
 export async function loginWithEmail(payload) {
   try {
@@ -152,7 +152,6 @@ export async function resetPassword(payload) {
     const builder = new PayloadBuilder()
       .set("newPassword", payload.newPassword || "")
       .set("confirmPassword", payload.confirmPassword || "")
-      .set("password", payload.newPassword || "")
 
     if (payload.token) builder.set("token", payload.token)
     if (payload.email) builder.set("email", payload.email.toLowerCase().trim())
@@ -172,23 +171,31 @@ export async function resetPassword(payload) {
       }
     }
 
+    const errorDetails = response.data?.error
+    const fieldErrors = errorDetails?.details?.fieldErrors ?? {}
     const message =
+      Object.values(fieldErrors)[0] ??
+      errorDetails?.message ??
       response.data?.message ??
-      response.data?.error ??
       "Failed to update password"
     return {
       success: false,
       message: typeof message === "string" ? message : "Failed to update password",
+      fieldErrors,
     }
   } catch (err) {
+    const errorDetails = err.response?.data?.error
+    const fieldErrors = errorDetails?.details?.fieldErrors ?? {}
     const message =
+      Object.values(fieldErrors)[0] ??
+      errorDetails?.message ??
       err.response?.data?.message ??
-      err.response?.data?.error ??
       err.message ??
       "Network error"
     return {
       success: false,
       message: typeof message === "string" ? message : "Failed to update password",
+      fieldErrors,
     }
   }
 }

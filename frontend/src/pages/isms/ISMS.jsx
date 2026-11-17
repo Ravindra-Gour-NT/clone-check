@@ -160,9 +160,6 @@ function ISMS() {
     userObj?.organization?.name ??
     userObj?.data?.organizationName ??
     userObj?.data?.organization?.name
-  const organizationDashboardTitle = organizationName
-    ? `${organizationName} Dashboard`
-    : "ISMS Dashboard"
 
   if (
     location.pathname.startsWith("/isms/organizations") &&
@@ -205,20 +202,6 @@ function ISMS() {
     <div className="dashboard-page isms-page">
 
       <Header />
-
-      <h1 className="isms-page-title">
-        {
-          activeSidebarKey === "reports"
-            ? "ISMS Reports"
-            : activeSidebarKey === "organizations"
-              ? "Organizations"
-              : activeSidebarKey === "departments"
-                ? "Departments"
-                : activeSidebarKey === "isms-dashboard"
-                  ? organizationDashboardTitle
-                  : "ISMS Dashboard"
-        }
-      </h1>
 
       <div className="isms-layout">
 
@@ -306,14 +289,15 @@ function ISMS() {
           ) : (
             <>
               <h2 className="isms-main-title">
-                ISMS Dashboard
+               isms
               </h2>
 
               <div className="isms-content-placeholder">
                 Select a section from the sidebar
               </div>
             </>
-          )}
+          )
+          }
 
         </section>
       </div>

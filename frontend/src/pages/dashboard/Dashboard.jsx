@@ -20,7 +20,7 @@ function Dashboard() {
     userObj?.data?.organization?.name
   const dashboardTitle = organizationName
     ? `${organizationName} Dashboard`
-    : "ISMS Dashboard"
+    : null
 
   useEffect(() => {
     loadDashboard()
@@ -61,7 +61,7 @@ function Dashboard() {
         <main className="dashboard-content">
 
           <section className="dashboard-welcome">
-            <h1>{dashboardTitle}</h1>
+            {dashboardTitle && <h1>{dashboardTitle}</h1>}
             <p>Overview of your Information Security Management System</p>
           </section>
 

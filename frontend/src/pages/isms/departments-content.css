@@ -13,7 +13,7 @@
 }
 
 .departments-subtitle {
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--text-secondary, #64748b);
   font-size: 14px;
 }

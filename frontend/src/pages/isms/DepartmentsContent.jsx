@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import { useSelector } from "react-redux"
 import { Button } from "../../components/button/Button.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
@@ -83,6 +84,7 @@ function Field({
 }
 
 export function DepartmentsContent() {
+  const dialog = useDialog()
   const { role, userObj } = useSelector(
     (state) => state.user || {}
   )
@@ -302,11 +304,11 @@ export function DepartmentsContent() {
       ? "activate"
       : "deactivate"
 
-    if (
-      !window.confirm(
-        `Are you sure you want to ${action} ${row.name}?`
-      )
-    ) {
+    const confirmed = await dialog.confirm({
+      title: "Confirm department status change",
+      message: `Are you sure you want to ${action} ${row.name}?`,
+    })
+    if (!confirmed) {
       return
     }
 
@@ -399,13 +401,8 @@ export function DepartmentsContent() {
   return (
     <div className="departments-content">
 
-      {/* Page heading */}
       <div className="departments-heading-row">
         <div>
-          <h2 className="tsc-title">
-            Departments
-          </h2>
-
           <p className="departments-subtitle">
             {isPortalAdmin
               ? "Manage the global department catalog available to organizations."
