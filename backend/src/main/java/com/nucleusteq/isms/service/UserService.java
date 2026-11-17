@@ -329,6 +329,9 @@ public class UserService {
                 .expiresIn(jwtTokenProvider.getExpirationTimeMs())
                 .userId(user.getUserId())
                 .organizationId(organizationId)
+                .organizationName(
+                        organizationId == null ? null : user.getOrganization().getName()
+                )
                 .email(user.getEmail())
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
