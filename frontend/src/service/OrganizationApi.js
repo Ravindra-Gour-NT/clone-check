@@ -271,7 +271,7 @@ export async function getOrganizationById(id) {
  *   organization: { name, planType },
  *   address: { addressLine, city, state, country, zipPinCode },
  *   contact: { name, email, phone },
- *   admin: { firstName, middleName, lastName, email, password }
+ *   admin: { firstName, middleName, lastName, email }
  * }
  */
 export async function createOrganization(payload) {
@@ -310,10 +310,6 @@ export async function createOrganization(payload) {
     throw new Error("Enter a valid Org Admin email.")
   }
 
-  if (String(admin.password ?? "").length < 8) {
-    throw new Error("Org Admin password must be at least 8 characters.")
-  }
-
   const organizations = readMockOrganizations()
 
   if (
@@ -340,7 +336,7 @@ export async function createOrganization(payload) {
     id,
     name,
     planType: organization.planType,
-    status: "ACTIVE",
+    status: "INACTIVE",
 
     address: {
       addressLine: String(address.addressLine ?? "").trim(),
@@ -370,7 +366,6 @@ export async function createOrganization(payload) {
     updatedAt: now,
   }
 
-  // Never persist admin.password in browser storage.
   organizations.push(created)
   writeMockOrganizations(organizations)
 

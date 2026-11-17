@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react"
+import { useSelector } from "react-redux"
 import Header from "../../components/Header.jsx"
 import { getControls } from "../../service/controlApi.js"
 import "../../assets/css/custom-css/Dashboard.css"
 
 function Dashboard() {
+  const { userObj } = useSelector((state) => state.user || {})
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({
     totalControls: 0,
@@ -11,6 +13,14 @@ function Dashboard() {
     inactiveControls: 0,
     evidenceCompleted: 0
   })
+  const organizationName =
+    userObj?.organizationName ??
+    userObj?.organization?.name ??
+    userObj?.data?.organizationName ??
+    userObj?.data?.organization?.name
+  const dashboardTitle = organizationName
+    ? `${organizationName} Dashboard`
+    : "ISMS Dashboard"
 
   useEffect(() => {
     loadDashboard()
@@ -51,7 +61,7 @@ function Dashboard() {
         <main className="dashboard-content">
 
           <section className="dashboard-welcome">
-            <h1>ISMS Dashboard</h1>
+            <h1>{dashboardTitle}</h1>
             <p>Overview of your Information Security Management System</p>
           </section>
 

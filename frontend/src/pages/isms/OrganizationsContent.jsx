@@ -35,7 +35,6 @@ const EMPTY_FORM = {
   adminMiddleName: "",
   adminLastName: "",
   adminEmail: "",
-  adminPassword: "",
 }
 
 function StatusBadge({ status }) {
@@ -193,7 +192,6 @@ export function OrganizationsContent() {
     if (!editingId && !form.adminFirstName.trim()) next.adminFirstName = "First name is required."
     if (!editingId && !form.adminLastName.trim()) next.adminLastName = "Last name is required."
     if (!editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) next.adminEmail = "Enter a valid Org Admin email."
-    if (!editingId && form.adminPassword.length < 8) next.adminPassword = "Password must contain at least 8 characters."
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -215,7 +213,6 @@ export function OrganizationsContent() {
             middleName: form.adminMiddleName.trim(),
             lastName: form.adminLastName.trim(),
             email: form.adminEmail.trim(),
-            password: form.adminPassword,
           },
         })
         showToast("Organization, POC, address, and initial Org Admin created.")
@@ -347,7 +344,7 @@ export function OrganizationsContent() {
         </div>
 
         <div className="organizations-form-section">
-          <h3>Organization POC Details</h3>
+          <h3>Organization Point of Contact Details</h3>
           <div className="organizations-form-grid">
             <Field label="POC Name" value={form.contactName} onChange={(value) => updateField("contactName", value)} />
             <Field label="POC Email" type="email" value={form.contactEmail} error={errors.contactEmail} onChange={(value) => updateField("contactEmail", value)} />
@@ -368,13 +365,12 @@ export function OrganizationsContent() {
 
         {!editingId && <div className="organizations-form-section">
           <h3>Initial Org Admin Details</h3>
-          <p>One Org Admin account is created with this organization. The password is used only for account creation.</p>
+          <p>The Org Admin will receive an email link to set a password. The organization stays inactive until the Org Admin logs in.</p>
           <div className="organizations-form-grid">
             <Field label="First Name *" value={form.adminFirstName} error={errors.adminFirstName} onChange={(value) => updateField("adminFirstName", value)} />
             <Field label="Middle Name" value={form.adminMiddleName} onChange={(value) => updateField("adminMiddleName", value)} />
             <Field label="Last Name *" value={form.adminLastName} error={errors.adminLastName} onChange={(value) => updateField("adminLastName", value)} />
             <Field label="Org Admin Email *" type="email" value={form.adminEmail} error={errors.adminEmail} onChange={(value) => updateField("adminEmail", value)} />
-            <Field label="Password *" type="password" value={form.adminPassword} error={errors.adminPassword} onChange={(value) => updateField("adminPassword", value)} autoComplete="new-password" />
           </div>
         </div>}
       </Drawer>
@@ -388,7 +384,7 @@ export function OrganizationsContent() {
             <Detail label="Created At" value={formatOrganizationDate(selected.createdAt ?? selected.organization?.createdAt)} />
             <Detail label="Updated At" value={formatOrganizationDate(selected.updatedAt ?? selected.organization?.updatedAt)} />
           </section>
-          <section><h3>Organization POC Details</h3>
+          <section><h3>Organization Point of Contact Details</h3>
             <Detail label="Name" value={selected.contact?.name ?? selected.contactName} />
             <Detail label="Email" value={selected.contact?.email ?? selected.contactEmail} />
             <Detail label="Phone" value={selected.contact?.phone ?? selected.contactPhone} />

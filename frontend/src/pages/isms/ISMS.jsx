@@ -155,6 +155,14 @@ function ISMS() {
     "ADMIN",
     "PORTAL_ADMIN",
   ].includes(currentRole)
+  const organizationName =
+    userObj?.organizationName ??
+    userObj?.organization?.name ??
+    userObj?.data?.organizationName ??
+    userObj?.data?.organization?.name
+  const organizationDashboardTitle = organizationName
+    ? `${organizationName} Dashboard`
+    : "ISMS Dashboard"
 
   if (
     location.pathname.startsWith("/isms/organizations") &&
@@ -206,7 +214,9 @@ function ISMS() {
               ? "Organizations"
               : activeSidebarKey === "departments"
                 ? "Departments"
-                : "ISMS Dashboard"
+                : activeSidebarKey === "isms-dashboard"
+                  ? organizationDashboardTitle
+                  : "ISMS Dashboard"
         }
       </h1>
 
@@ -282,7 +292,7 @@ function ISMS() {
           ) : activeSidebarKey === "controls" ? (
             <ControlsContent />
           ) : activeSidebarKey === "isms-dashboard" ? (
-            <ISMSDashboardContent />
+            <ISMSDashboardContent organizationName={organizationName} />
           ) : activeSidebarKey === "reports" ? (
             <>
               <h2 className="isms-main-title">

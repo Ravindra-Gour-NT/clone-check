@@ -50,7 +50,7 @@ function WarningIcon() {
   )
 }
 
-export function ISMSDashboardContent() {
+export function ISMSDashboardContent({ organizationName }) {
   const [controlsData, setControlsData] = useState([])
   const [criteriaRef, setCriteriaRef] = useState([])
   const [policiesRef, setPoliciesRef] = useState([])
@@ -210,7 +210,11 @@ export function ISMSDashboardContent() {
   return (
     <div className="isms-dashboard">
       <div className="isms-dashboard__banner">
-        <h2 className="isms-dashboard__banner-title">ISMS Admin Dashboard</h2>
+        <h2 className="isms-dashboard__banner-title">
+          {organizationName
+            ? `${organizationName} Dashboard`
+            : "ISMS Admin Dashboard"}
+        </h2>
         <form className="isms-dashboard__banner-search-wrap" onSubmit={handleSearchSubmit}>
           <SearchIcon />
           <input
