@@ -199,6 +199,21 @@
   font-size: 12px;
 }
 
+.organizations-field-hint {
+  color: var(--text-secondary, #64748b);
+  font-size: 11px;
+}
+
+.organizations-retry-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color, #2563eb);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
 .organizations-details-top {
   display: flex;
   flex-wrap: wrap;

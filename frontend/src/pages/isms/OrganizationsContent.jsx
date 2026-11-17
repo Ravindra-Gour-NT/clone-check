@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
@@ -17,6 +18,11 @@ import {
   deactivateOrganization,
   organizationApiUsesMockData,
 } from "../../service/OrganizationApi.js"
+import {
+  getCountries,
+  getCountryCities,
+  getCountryStates,
+} from "../../service/locationApi.js"
 import "./organizations-content.css"
 
 
@@ -28,6 +34,7 @@ const EMPTY_FORM = {
   state: "",
   country: "",
   zipPinCode: "",
+  countryCode: "",
   contactName: "",
   contactEmail: "",
   contactPhone: "",
@@ -51,6 +58,7 @@ function formFromOrganization(org) {
     city: org?.address?.city ?? org?.city ?? "",
     state: org?.address?.state ?? org?.state ?? "",
     country: org?.address?.country ?? org?.country ?? "",
+    countryCode: "",
     zipPinCode: org?.address?.zipPinCode ?? org?.zipPinCode ?? "",
     contactName: org?.contact?.name ?? org?.contactName ?? "",
     contactEmail: org?.contact?.email ?? org?.contactEmail ?? "",
@@ -79,7 +87,14 @@ function organizationPayloadFromForm(form) {
   }
 }
 
+function findCountryByName(countries, name) {
+  return countries.find((country) =>
+    country.name.toLocaleLowerCase() === String(name ?? "").trim().toLocaleLowerCase()
+  )
+}
+
 export function OrganizationsContent() {
+  const dialog = useDialog()
   const [organizations, setOrganizations] = useState([])
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
@@ -89,11 +104,135 @@ export function OrganizationsContent() {
   const [selected, setSelected] = useState(null)
   const [form, setForm] = useState({ ...EMPTY_FORM })
   const [errors, setErrors] = useState({})
+  const [locationCountries, setLocationCountries] = useState([])
+  const [locationStates, setLocationStates] = useState([])
+  const [locationCities, setLocationCities] = useState([])
+  const [countriesLoading, setCountriesLoading] = useState(true)
+  const [statesLoading, setStatesLoading] = useState(false)
+  const [citiesLoading, setCitiesLoading] = useState(false)
+  const [countriesError, setCountriesError] = useState("")
+  const [statesError, setStatesError] = useState("")
+  const [citiesError, setCitiesError] = useState("")
+  const [statesCountryCode, setStatesCountryCode] = useState("")
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
   const mockMode = organizationApiUsesMockData()
+
+  const loadLocationCountries = useCallback(async () => {
+    setCountriesLoading(true)
+    setCountriesError("")
+    try {
+      setLocationCountries(await getCountries())
+    } catch (error) {
+      setCountriesError("Could not load country suggestions. You can enter the country manually.")
+      console.error("Could not load location countries", error)
+    } finally {
+      setCountriesLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadLocationCountries()
+  }, [loadLocationCountries])
+
+  useEffect(() => {
+    const country = findCountryByName(locationCountries, form.country)
+    if (!country || form.countryCode === country.code) return
+    setForm((current) => current.country === form.country
+      ? {
+          ...current,
+          countryCode: country.code,
+        }
+      : current)
+  }, [form.country, form.countryCode, locationCountries])
+
+  useEffect(() => {
+    const countryCode = form.countryCode
+    if (!countryCode) {
+      setLocationStates([])
+      setLocationCities([])
+      setStatesCountryCode("")
+      setStatesLoading(false)
+      setCitiesLoading(false)
+      return undefined
+    }
+
+    let active = true
+    setLocationStates([])
+    setLocationCities([])
+    setStatesCountryCode("")
+    setStatesLoading(true)
+    setCitiesLoading(false)
+    setStatesError("")
+    setCitiesError("")
+    getCountryStates(countryCode)
+      .then((states) => {
+        if (active) {
+          setLocationStates(states)
+          setStatesCountryCode(countryCode)
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setStatesError("Could not load state/province suggestions. You can enter a value manually.")
+          setStatesCountryCode(countryCode)
+          console.error("Could not load location states", error)
+        }
+      })
+      .finally(() => {
+        if (active) setStatesLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [form.countryCode])
+
+  useEffect(() => {
+    if (!form.countryCode || statesCountryCode !== form.countryCode || statesError) {
+      setCitiesLoading(false)
+      return undefined
+    }
+
+    let stateName
+    if (locationStates.length) {
+      stateName = locationStates.find((state) =>
+        state.toLocaleLowerCase() === form.state.trim().toLocaleLowerCase()
+      )
+      if (!stateName) {
+        setLocationCities([])
+        setCitiesLoading(false)
+        return undefined
+      }
+    } else if (form.state.trim()) {
+      setLocationCities([])
+      setCitiesLoading(false)
+      return undefined
+    }
+
+    let active = true
+    setCitiesLoading(true)
+    setCitiesError("")
+    getCountryCities(form.countryCode, stateName)
+      .then((cities) => {
+        if (active) setLocationCities(cities)
+      })
+      .catch((error) => {
+        if (active) {
+          setCitiesError("Could not load city suggestions. You can enter a value manually.")
+          console.error("Could not load location cities", error)
+        }
+      })
+      .finally(() => {
+        if (active) setCitiesLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [form.countryCode, form.state, locationStates, statesCountryCode, statesError])
 
   const showToast = (message) => {
     setToastMessage(message)
@@ -164,10 +303,47 @@ export function OrganizationsContent() {
     setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
+  const handleCountryChange = (value) => {
+    if (form.country === value) return
+    const country = findCountryByName(locationCountries, value)
+    setForm((current) => {
+      return {
+        ...current,
+        country: value,
+        countryCode: country?.code ?? "",
+        state: "",
+        city: "",
+      }
+    })
+    setErrors((current) => ({
+      ...current,
+      country: undefined,
+      state: undefined,
+      city: undefined,
+    }))
+    setLocationStates([])
+    setLocationCities([])
+    setStatesError("")
+    setCitiesError("")
+    setCitiesLoading(false)
+  }
+
+  const handleStateChange = (value) => {
+    setForm((current) => ({ ...current, state: value, city: "" }))
+    setErrors((current) => ({ ...current, state: undefined, city: undefined }))
+    setLocationCities([])
+    setCitiesError("")
+    setCitiesLoading(false)
+  }
+
   const openCreate = () => {
     setEditingId(null)
     setForm({ ...EMPTY_FORM })
     setErrors({})
+    setLocationStates([])
+    setLocationCities([])
+    setStatesError("")
+    setCitiesError("")
     setFormOpen(true)
   }
 
@@ -187,7 +363,7 @@ export function OrganizationsContent() {
     const next = {}
     if (!form.name.trim()) next.name = "Organization name is required."
     if (form.contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
-      next.contactEmail = "Enter a valid POC email address."
+      next.contactEmail = "Enter a valid Point of contact email address."
     }
     if (!editingId && !form.adminFirstName.trim()) next.adminFirstName = "First name is required."
     if (!editingId && !form.adminLastName.trim()) next.adminLastName = "Last name is required."
@@ -239,11 +415,12 @@ export function OrganizationsContent() {
   const handleStatusChange = async (row, isActive) => {
     const name = row.name ?? row.organization?.name ?? "this organization"
     const nextStatus = isActive ? "ACTIVE" : "INACTIVE"
-    const confirmed = window.confirm(
-      isActive
+    const confirmed = await dialog.confirm({
+      title: "Confirm organization status change",
+      message: isActive
         ? `Reactivate "${name}"?`
-        : `Mark "${name}" as inactive? Its records will be retained.`
-    )
+        : `Mark "${name}" as inactive? Its records will be retained.`,
+    })
     if (!confirmed) return
 
     try {
@@ -346,9 +523,9 @@ export function OrganizationsContent() {
         <div className="organizations-form-section">
           <h3>Organization Point of Contact Details</h3>
           <div className="organizations-form-grid">
-            <Field label="POC Name" value={form.contactName} onChange={(value) => updateField("contactName", value)} />
-            <Field label="POC Email" type="email" value={form.contactEmail} error={errors.contactEmail} onChange={(value) => updateField("contactEmail", value)} />
-            <Field label="POC Phone" type="tel" value={form.contactPhone} onChange={(value) => updateField("contactPhone", value)} />
+            <Field label="Name" value={form.contactName} onChange={(value) => updateField("contactName", value)} />
+            <Field label="Email" type="email" value={form.contactEmail} error={errors.contactEmail} onChange={(value) => updateField("contactEmail", value)} />
+            <Field label="Phone" type="tel" value={form.contactPhone} onChange={(value) => updateField("contactPhone", value)} />
           </div>
         </div>
 
@@ -356,11 +533,44 @@ export function OrganizationsContent() {
           <h3>Headquarters Address</h3>
           <div className="organizations-form-grid">
             <Field label="Address Line" value={form.addressLine} onChange={(value) => updateField("addressLine", value)} />
-            <Field label="City" value={form.city} onChange={(value) => updateField("city", value)} />
-            <Field label="State" value={form.state} onChange={(value) => updateField("state", value)} />
-            <Field label="Country" value={form.country} onChange={(value) => updateField("country", value)} />
+            <Field
+              label="Country"
+              list="organization-country-options"
+              value={form.country}
+              hint={countriesLoading ? "Loading countries…" : countriesError}
+              autoComplete="country-name"
+              onChange={handleCountryChange}
+            />
+            <datalist id="organization-country-options">
+              {locationCountries.map((country) => <option key={country.code} value={country.name} />)}
+            </datalist>
+            <Field
+              label="State / Province"
+              list="organization-state-options"
+              value={form.state}
+              hint={statesLoading ? "Loading state/province suggestions…" : statesError}
+              onChange={handleStateChange}
+            />
+            <datalist id="organization-state-options">
+              {locationStates.map((state) => <option key={state} value={state} />)}
+            </datalist>
+            <Field
+              label="City"
+              list="organization-city-options"
+              value={form.city}
+              hint={citiesLoading ? "Loading city suggestions…" : citiesError}
+              onChange={(value) => updateField("city", value)}
+            />
+            <datalist id="organization-city-options">
+              {locationCities.map((city) => <option key={city} value={city} />)}
+            </datalist>
             <Field label="ZIP/PIN Code" value={form.zipPinCode} onChange={(value) => updateField("zipPinCode", value)} />
           </div>
+          {countriesError && (
+            <button type="button" className="organizations-retry-button" onClick={loadLocationCountries}>
+              Retry country suggestions
+            </button>
+          )}
         </div>
 
         {!editingId && <div className="organizations-form-section">
@@ -414,8 +624,26 @@ export function OrganizationsContent() {
   )
 }
 
-function Field({ label, value, onChange, error, type = "text", autoComplete }) {
-  return <label className="organizations-field"><span>{label}</span><input type={type} value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={!!error} autoComplete={autoComplete} />{error && <small className="organizations-field-error">{error}</small>}</label>
+function Field({ label, value, onChange, error, type = "text", autoComplete, list, hint }) {
+  const inputId = `organization-${label.toLocaleLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+  const errorId = `${inputId}-error`
+  return (
+    <label className="organizations-field" htmlFor={inputId}>
+      <span>{label}</span>
+      <input
+        id={inputId}
+        type={type}
+        list={list}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={!!error}
+        aria-describedby={error ? errorId : undefined}
+        autoComplete={autoComplete}
+      />
+      {hint && <small className="organizations-field-hint">{hint}</small>}
+      {error && <small id={errorId} className="organizations-field-error" role="alert">{error}</small>}
+    </label>
+  )
 }
 
 function Detail({ label, value }) {
