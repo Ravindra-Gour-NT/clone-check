@@ -46,21 +46,17 @@ export const deletePolicy = async (id, reason) => {
 }
 
 export const downloadPolicyFile = async (id) => {
-    try {
-        const res = await api.get(`/api/policies/${id}/file`, {
-            responseType: "blob"
-        })
+    const res = await api.get(`/api/policies/${id}/file`, {
+        responseType: "blob"
+    })
 
-        const url = window.URL.createObjectURL(new Blob([res.data]))
-        const link = document.createElement("a")
+    const url = window.URL.createObjectURL(new Blob([res.data]))
+    const link = document.createElement("a")
 
-        link.href = url
-        link.download = `policy-${id}.pdf`
-        document.body.appendChild(link)
-        link.click()
-    } catch (err) {
-        alert("File not found or not uploaded")
-    }
+    link.href = url
+    link.download = `policy-${id}.pdf`
+    document.body.appendChild(link)
+    link.click()
 }
 
 export const uploadPolicyFile = async (id, file) => {

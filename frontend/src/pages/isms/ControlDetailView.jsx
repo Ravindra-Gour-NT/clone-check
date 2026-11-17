@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import iconEye from "../../assets/icons/eye.svg"
@@ -108,6 +109,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const { controlId: controlIdParam } = useParams()
   const controlId = controlIdProp ?? controlIdParam
   const navigate = useNavigate()
+  const dialog = useDialog()
   const ui = {
     controlNotFound: "Control not found",
     backToControls: "Back to Controls",
@@ -687,40 +689,49 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
               multiple
               aria-label="Attach evidence files"
               onChange={async (e) => {
-                const files = e.target.files
+                const fileInput = e.currentTarget
+                const files = Array.from(fileInput.files ?? [])
                 if (!files?.length) return
                 try {
                   const evidencePoints = control?.evidencePoints || []
 
                   if (!evidencePoints.length) {
-                    alert("No evidence points available for this control.")
+                    await dialog.alert({
+                      title: "Evidence unavailable",
+                      message: "No evidence points available for this control.",
+                    })
                     return
                   }
                   const evidenceId = pendingEvidenceId || evidencePoints[0].id
                   setUploadingEvidenceId(evidenceId)
                   for (const file of files) {
-                    const comment = prompt("Enter comment for this evidence")
+                    const comment = await dialog.prompt({
+                      title: "Add evidence comment",
+                      message: "Enter comment for this evidence",
+                      inputLabel: "Comment",
+                    })
 
                     if (comment === null) {
-                      setUploadingEvidenceId(null)
                       return
                     }
 
                     if (!comment.trim()) {
-                      alert("Comment is required")
-                      setUploadingEvidenceId(null)
+                      await dialog.alert({
+                        title: "Comment required",
+                        message: "Comment is required",
+                      })
                       return
                     }
 
-                    await attachEvidenceFile(control.id, evidenceId, file,comment)
+                    await attachEvidenceFile(control.id, evidenceId, file, comment)
                   }
-                  setUploadingEvidenceId(null)
                   await reloadControl(control.id)
-                } catch(e) {
-                  console.error("Evidence upload failed", e)
+                } catch (error) {
+                  console.error("Evidence upload failed", error)
+                } finally {
                   setUploadingEvidenceId(null)
+                  fileInput.value = ""
                 }
-                e.target.value = ""
               }}
           />
           {control?.evidencePoints && control.evidencePoints.length > 0 ? (

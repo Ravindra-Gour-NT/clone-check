@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/policy-repository.css"
 import { Button } from "../../components/button/Button.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { CreatePolicyDrawer } from "../../components/create-policy-drawer/CreatePolicyDrawer.jsx"
 import { EditPolicyDrawer } from "../../components/edit-policy-drawer/EditPolicyDrawer.jsx"
@@ -23,6 +24,7 @@ import {
 } from "../../service/policyApi.js"
 
 export function PolicyRepositoryContent() {
+  const dialog = useDialog()
   const [policiesList, setPoliciesList] = useState([])
   const [searchQuery, setSearchQuery] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
@@ -106,6 +108,33 @@ export function PolicyRepositoryContent() {
   }
 
   const isPolicyActive = (policy) => policy.status === "ACTIVE"
+
+  const handlePolicyDownload = async (policy) => {
+    if (!policy.filePath) {
+      await dialog.alert({
+        title: "Document unavailable",
+        message: "No document uploaded for this policy",
+      })
+      return
+    }
+
+    try {
+      await downloadPolicyFile(policy.id)
+    } catch (error) {
+      console.error("Policy file download failed", error)
+      const responseMessage =
+        typeof error?.response?.data === "string"
+          ? error.response.data
+          : error?.response?.data?.message
+      await dialog.alert({
+        title: "Download failed",
+        message:
+          (typeof responseMessage === "string" && responseMessage) ||
+          error?.message ||
+          "Unable to download the policy document.",
+      })
+    }
+  }
 
   const isDeleteDisabled = (policy) =>
     isPolicyActive(policy) && (policy.mappedControlCount ?? 0) > 0
@@ -320,13 +349,7 @@ export function PolicyRepositoryContent() {
                 <img
                     src={iconDocument}
                     className="policy-card-icon"
-                    onClick={() => {
-                        if (!policy.filePath) {
-                            alert("No document uploaded for this policy")
-                            return
-                        }
-                        downloadPolicyFile(policy.id)
-                    }}
+                    onClick={() => handlePolicyDownload(policy)}
                     style={{ cursor: "pointer" }}
                     alt={"Doc"}
                 />

@@ -1,0 +1,23 @@
+.app-dialog-message {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.app-dialog-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  color: var(--color-text-primary);
+}
+
+.app-dialog-prompt .modal-input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.app-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-12);
+}
