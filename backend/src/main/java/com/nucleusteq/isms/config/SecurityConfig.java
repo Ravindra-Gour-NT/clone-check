@@ -92,7 +92,7 @@ public class SecurityConfig {
                         // Protected endpoints - Portal Admin only
                         .requestMatchers("/api/policies/create").hasRole("PORTAL_ADMIN")
                         .requestMatchers("/api/controls/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/template/**").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/template/**", "/api/v1/templates/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
                         .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
 
                         // Organization Admin endpoints
