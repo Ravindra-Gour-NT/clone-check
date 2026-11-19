@@ -98,6 +98,9 @@ public class SecurityConfig {
                         // Organization Admin endpoints
                         .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
                         .requestMatchers("/api/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers("/api/v1/organizations/*/projects/allot").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/v1/organizations/*/projects/custom").hasRole("ORG_ADMIN")
+                        .requestMatchers("/api/v1/organizations/*/projects/**").authenticated()
                         .requestMatchers("/api/projects/*/scope-controls").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
 
 
