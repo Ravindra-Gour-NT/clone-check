@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +38,12 @@ public class ProjectControl {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "policy_id")
+    private Policy policy;
+
     @Column(name = "current_status", nullable = false, length = 50)
+    @Builder.Default
     private String currentStatus = "ALLOCATED_DEPT";
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -49,10 +55,18 @@ public class ProjectControl {
     private User assignedUser;
 
     @Column(name = "is_disabled", nullable = false)
+    @Builder.Default
     private Boolean isDisabled = false;
 
     @Column(name = "disable_reason", columnDefinition = "TEXT")
     private String disableReason;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate;
+
+    @Column(name = "priority", length = 20)
+    @Builder.Default
+    private String priority = "MEDIUM";
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -63,14 +77,18 @@ public class ProjectControl {
     private OffsetDateTime updatedAt;
 
     @OneToMany(mappedBy = "projectControl", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<Evidence> evidenceList = new ArrayList<>();
 
     @OneToMany(mappedBy = "projectControl", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<StatusHistory> statusHistory = new ArrayList<>();
 
     @OneToMany(mappedBy = "projectControl", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<CollectorAssignment> collectorAssignments = new ArrayList<>();
 
     @OneToMany(mappedBy = "projectControl", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<ControlAssignment> controlAssignments = new ArrayList<>();
 }

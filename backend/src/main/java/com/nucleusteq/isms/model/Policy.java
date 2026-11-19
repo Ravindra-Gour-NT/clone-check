@@ -38,6 +38,11 @@ public class Policy {
     private String filePath;
 
     @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
