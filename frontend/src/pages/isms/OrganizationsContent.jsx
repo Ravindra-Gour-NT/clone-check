@@ -9,6 +9,8 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
 import iconEye from "../../assets/icons/eye.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
+import iconScoping from "../../assets/icons/scoping.svg"
+import { AllotProjectModal } from "../../components/allot-project-modal/AllotProjectModal.jsx"
 import {
   createOrganization,
   getOrganizations,
@@ -101,6 +103,8 @@ export function OrganizationsContent() {
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [allotModalOpen, setAllotModalOpen] = useState(false)
+  const [allotOrg, setAllotOrg] = useState(null)
   const [selected, setSelected] = useState(null)
   const [form, setForm] = useState({ ...EMPTY_FORM })
   const [errors, setErrors] = useState({})
@@ -403,6 +407,11 @@ export function OrganizationsContent() {
     }
   }
 
+  const handleOpenAllot = (row) => {
+    setAllotOrg(row)
+    setAllotModalOpen(true)
+  }
+
   const handleView = async (row) => {
     try {
       setSelected(await getOrganizationById(row.id))
@@ -502,6 +511,7 @@ export function OrganizationsContent() {
         <div className="organizations-table-wrap">
         <Table key={`${statusFilter}:${searchQuery}`} columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
           <div className="organizations-row-actions">
+            <Button variant="icon" icon={iconScoping} aria-label={`Allot project to ${row.name ?? "organization"}`} title="Allot Project" onClick={() => handleOpenAllot(row)} />
             <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
             <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
           </div>
@@ -618,6 +628,18 @@ export function OrganizationsContent() {
           </section>
         </div>}
       </Drawer>
+
+      <AllotProjectModal
+        open={allotModalOpen}
+        organization={allotOrg}
+        onClose={() => {
+          setAllotModalOpen(false)
+          setAllotOrg(null)
+        }}
+        onSuccess={(project) => {
+          showToast(`Project "${project?.title || "Audit"}" allotted successfully to ${allotOrg?.name || "organization"}!`)
+        }}
+      />
 
       <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
     </div>

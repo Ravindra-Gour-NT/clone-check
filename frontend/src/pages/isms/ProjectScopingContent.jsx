@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react"
+import { useSelector } from "react-redux"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-scoping-content.css"
@@ -9,7 +10,9 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
 import { AddControlModal } from "../../components/add-control-modal/AddControlModal.jsx"
+import { CreateCustomProjectModal } from "../../components/create-custom-project-modal/CreateCustomProjectModal.jsx"
 import { getControls, updateControl, createControl } from "../../service/controlApi.js"
+import { getOrganizationProjects } from "../../service/projectApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js"
 import { getAllPolicies } from "../../service/policyApi.js"
@@ -37,6 +40,14 @@ function normalizeControlFromApi(d) {
  *  - Add a supplemental control from the Global Library (mandatory reason)
  */
 export function ProjectScopingContent() {
+  const userObj = useSelector((state) => state.user?.userObj)
+  const organizationId = userObj?.organizationId ?? userObj?.organization?.id ?? userObj?.data?.organizationId ?? 1
+
+  const [projects, setProjects] = useState([])
+  const [selectedProjectId, setSelectedProjectId] = useState("")
+  const [customProjectModalOpen, setCustomProjectModalOpen] = useState(false)
+  const [loadingProjects, setLoadingProjects] = useState(false)
+
   const [controlsList, setControlsList] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -95,6 +106,31 @@ export function ProjectScopingContent() {
       cancelled = true
     }
   }, [])
+
+  const loadProjects = async () => {
+    if (!organizationId) return
+    setLoadingProjects(true)
+    try {
+      const data = await getOrganizationProjects(organizationId)
+      const list = Array.isArray(data) ? data : []
+      setProjects(list)
+      if (list.length > 0 && !selectedProjectId) {
+        setSelectedProjectId(String(list[0].id))
+      }
+    } catch (err) {
+      console.error("Could not load organization projects", err)
+    } finally {
+      setLoadingProjects(false)
+    }
+  }
+
+  useEffect(() => {
+    loadProjects()
+  }, [organizationId])
+
+  const currentProject = useMemo(() => {
+    return projects.find((p) => String(p.id) === String(selectedProjectId)) || projects[0] || null
+  }, [projects, selectedProjectId])
 
   const familyLookup = useMemo(() => Object.fromEntries(apiFamilies.map((f) => [f.id, f.title])), [apiFamilies])
   const tscLookup = useMemo(() => Object.fromEntries(apiCriteria.map((c) => [c.id, c.title])), [apiCriteria])
@@ -249,6 +285,41 @@ export function ProjectScopingContent() {
             Add Supplemental Control
           </Button>
         </div>
+      </div>
+
+      <div className="scoping-project-selector-bar">
+        <div className="scoping-project-selector-group">
+          <span className="scoping-project-selector-label">Active Project:</span>
+          {loadingProjects ? (
+            <span>Loading projects...</span>
+          ) : projects.length === 0 ? (
+            <span style={{ color: "#64748b", fontSize: "14px" }}>No projects allotted yet.</span>
+          ) : (
+            <select
+              className="scoping-project-dropdown"
+              value={selectedProjectId}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
+              aria-label="Select active compliance project"
+            >
+              {projects.map((proj) => (
+                <option key={proj.id} value={proj.id}>
+                  {proj.title}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {currentProject && (
+            <div className="scoping-project-selector-group">
+              <span className="scoping-badge-framework">{currentProject.targetFramework || "FRAMEWORK"}</span>
+              <span className="scoping-badge-status">{currentProject.status || "IN_PROGRESS"}</span>
+            </div>
+          )}
+        </div>
+
+        <Button variant="secondary" onClick={() => setCustomProjectModalOpen(true)}>
+          + Create Custom Project
+        </Button>
       </div>
 
       {loading ? (
@@ -433,6 +504,20 @@ export function ProjectScopingContent() {
         policies={apiPolicies}
         onSubmit={handleAddSupplementalControl}
         useDrawer={true}
+      />
+
+      <CreateCustomProjectModal
+        open={customProjectModalOpen}
+        organizationId={organizationId}
+        onClose={() => setCustomProjectModalOpen(false)}
+        onSuccess={(newProject) => {
+          setToastMessage(`Custom project "${newProject?.title || "New Project"}" created successfully!`)
+          setToastVisible(true)
+          loadProjects()
+          if (newProject?.id) {
+            setSelectedProjectId(String(newProject.id))
+          }
+        }}
       />
 
       <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
