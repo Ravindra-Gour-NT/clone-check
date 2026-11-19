@@ -6,9 +6,27 @@ import { Button } from "../../components/button/Button.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
+import {
+  getAllProjectTemplates,
+  createProjectTemplate,
+  updateProjectTemplate,
+  getProjectTemplateById,
+  getProjectTemplateControls,
+} from "../../service/projectTemplateApi.js"
 
 const PAGE_SIZE = 10
+
+const formatTemplate = (t) => ({
+  id: t.id,
+  name: t.name,
+  framework: t.framework,
+  version: t.version,
+  controlCount: t.controlCount ?? t.templateControlCount ?? 0,
+  isActive: t.isActive,
+  createdAt: t.createdAt,
+})
 
 export function ProjectTemplatesContent() {
   const [templates, setTemplates] = useState([])
@@ -16,9 +34,28 @@ export function ProjectTemplatesContent() {
   const [searchQuery, setSearchQuery] = useState("")
   const [page, setPage] = useState(1)
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [editingTemplate, setEditingTemplate] = useState(null)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
   const [toastType, setToastType] = useState("success")
+
+  const loadTemplates = async () => {
+    setLoading(true)
+    try {
+      const res = await getAllProjectTemplates()
+      setTemplates(res.map(formatTemplate))
+    } catch (err) {
+      setToastMessage("Failed to load project templates")
+      setToastType("error")
+      setToastVisible(true)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadTemplates()
+  }, [])
 
   // Filter templates based on search query
   const filteredTemplates = templates.filter(
@@ -30,22 +67,38 @@ export function ProjectTemplatesContent() {
   const totalPages = Math.ceil(filteredTemplates.length / PAGE_SIZE)
   const paginatedTemplates = filteredTemplates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
-  const handleCreateTemplate = (templateData) => {
-    // TODO: Call API to create template
-    console.log("Creating template:", templateData)
-    
-    // Mock: Add to list
-    const newTemplate = {
-      id: templates.length + 1,
-      ...templateData,
-      controlCount: 0,
-      createdAt: new Date().toISOString().split("T")[0],
+  const handleSubmitTemplate = async (templateData) => {
+    const payload = {
+      name: templateData.name,
+      description: templateData.description,
+      framework: templateData.framework,
+      version: templateData.version,
+      reason: templateData.reason,
+      controlIds: templateData.selectedControlIds,
     }
-    setTemplates([newTemplate, ...templates])
-    setCreateModalOpen(false)
-    setToastMessage("Project Template created successfully!")
-    setToastType("success")
-    setToastVisible(true)
+    const isEdit = !!editingTemplate
+    try {
+      if (isEdit) {
+        await updateProjectTemplate(editingTemplate.id, payload)
+      } else {
+        await createProjectTemplate(payload)
+      }
+      await loadTemplates()
+      setCreateModalOpen(false)
+      setEditingTemplate(null)
+      setToastMessage(
+        isEdit ? "Project Template updated successfully!" : "Project Template created successfully!"
+      )
+      setToastType("success")
+      setToastVisible(true)
+    } catch (err) {
+      setToastMessage(
+        err?.response?.data?.message ||
+          (isEdit ? "Failed to update project template" : "Failed to create project template")
+      )
+      setToastType("error")
+      setToastVisible(true)
+    }
   }
 
   const handleDeleteTemplate = (templateId) => {
@@ -59,9 +112,31 @@ export function ProjectTemplatesContent() {
     setToastVisible(true)
   }
 
-  const handleEditTemplate = (templateId) => {
-    // TODO: Navigate to edit view or open edit modal
-    console.log("Editing template:", templateId)
+  const handleEditTemplate = async (templateId) => {
+    try {
+      const [template, controls] = await Promise.all([
+        getProjectTemplateById(templateId),
+        getProjectTemplateControls(templateId),
+      ])
+      setEditingTemplate({
+        id: template.id,
+        name: template.name,
+        description: template.description ?? "",
+        framework: template.framework,
+        version: template.version,
+        selectedControlIds: (controls ?? []).map((c) => c.id),
+      })
+      setCreateModalOpen(true)
+    } catch (err) {
+      setToastMessage(err?.response?.data?.message || "Failed to load template details")
+      setToastType("error")
+      setToastVisible(true)
+    }
+  }
+
+  const handleCloseDrawer = () => {
+    setCreateModalOpen(false)
+    setEditingTemplate(null)
   }
 
   return (
@@ -80,13 +155,21 @@ export function ProjectTemplatesContent() {
             }}
             aria-label="Search Project Templates"
           />
-          <Button variant="primary" onClick={() => setCreateModalOpen(true)}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setEditingTemplate(null)
+              setCreateModalOpen(true)
+            }}
+          >
             Add Project Template
           </Button>
         </div>
       </div>
 
-      {paginatedTemplates.length === 0 ? (
+      {loading ? (
+        <div className="isms-content-placeholder">Loading project templates...</div>
+      ) : paginatedTemplates.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery
             ? "No templates match your search. Try adjusting your filters."
@@ -123,7 +206,9 @@ export function ProjectTemplatesContent() {
                         {template.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    <td className="template-date">{template.createdAt}</td>
+                    <td className="template-date">
+                      <DateDisplay value={template.createdAt} />
+                    </td>
                     <td className="template-actions">
                       <button
                         className="action-btn edit-btn"
@@ -159,8 +244,9 @@ export function ProjectTemplatesContent() {
       {createModalOpen && (
         <CreateProjectTemplateDrawer
           open={createModalOpen}
-          onClose={() => setCreateModalOpen(false)}
-          onSubmit={handleCreateTemplate}
+          onClose={handleCloseDrawer}
+          onSubmit={handleSubmitTemplate}
+          editTemplate={editingTemplate}
         />
       )}
 
