@@ -22,7 +22,8 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
 
     List<ProjectControl> findByAssignedDeptId(Long departmentId);
 
-    List<ProjectControl> findByAssignedUserId(Long userId);
+    @Query("SELECT pc FROM ProjectControl pc WHERE pc.assignedUser.userId = :userId")
+    List<ProjectControl> findByAssignedUserId(@Param("userId") Long userId);
 
     long countByProjectId(Long projectId);
 
