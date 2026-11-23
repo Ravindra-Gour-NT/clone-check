@@ -1,7 +1,13 @@
 import api from "./service.js"
 
-export async function getProjects() {
-  const { data } = await api.get("/api/projects")
+export async function getProjects({ page = 0, size = 20, organizationId } = {}) {
+  const { data } = await api.get("/api/projects", {
+    params: {
+      page,
+      size,
+      ...(organizationId == null ? {} : { organizationId }),
+    },
+  })
   return data
 }
 
@@ -15,8 +21,8 @@ export async function createProject(project) {
   return data
 }
 
-export async function updateProject(id, project) {
-  const { data } = await api.put(`/api/projects/${id}`, project)
+export async function updateProject(id, { name, status }) {
+  const { data } = await api.put(`/api/projects/${id}`, { name, status })
   return data
 }
 

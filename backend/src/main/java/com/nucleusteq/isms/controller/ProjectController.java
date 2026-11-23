@@ -2,13 +2,15 @@ package com.nucleusteq.isms.controller;
 
 import com.nucleusteq.isms.dto.ProjectRequestDto;
 import com.nucleusteq.isms.dto.ProjectResponseDto;
+import com.nucleusteq.isms.dto.ProjectUpdateRequestDto;
 import com.nucleusteq.isms.service.ProjectService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/projects")
@@ -19,6 +21,7 @@ public class ProjectController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('PORTAL_ADMIN')")
     public ProjectResponseDto createProject(
             @Valid @RequestBody
             ProjectRequestDto requestDto
@@ -28,12 +31,19 @@ public class ProjectController {
     }
 
     @GetMapping
-    public List<ProjectResponseDto> getAllProjects() {
-
-        return projectService.getAllProjects();
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    public Page<ProjectResponseDto> getAllProjects(
+            @RequestParam(required = false) Long organizationId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page and size must be positive");
+        }
+        return projectService.getProjects(organizationId, page, Math.min(size, 50));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
     public ProjectResponseDto getProjectById(
             @PathVariable Long id
     ) {
@@ -42,10 +52,11 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('PORTAL_ADMIN')")
     public ProjectResponseDto updateProject(
             @PathVariable Long id,
             @Valid @RequestBody
-            ProjectRequestDto requestDto
+            ProjectUpdateRequestDto requestDto
     ) {
 
         return projectService.updateProject(
@@ -56,6 +67,7 @@ public class ProjectController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('PORTAL_ADMIN')")
     public void deleteProject(
             @PathVariable Long id
     ) {

@@ -4,11 +4,43 @@
   gap: 20px;
 }
 
+.projects-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 12rem;
+  padding: 8px 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.projects-loading-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #e2e8f0;
+  border-top-color: #64748b;
+  border-radius: 50%;
+  animation: projects-loading-spin 0.8s linear infinite;
+}
+
+@keyframes projects-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .projects-form {
   padding: 20px;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   background: #fff;
+}
+
+.projects-form--drawer {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .projects-form h3 {

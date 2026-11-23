@@ -19,7 +19,6 @@ public class ProjectRequestDto {
     @Size(max = 255, message = "Project name cannot exceed 255 characters")
     private String name;
 
-    @NotBlank(message = "Status is required")
     @Pattern(
             regexp = "ACTIVE|INACTIVE",
             message = "Invalid project status"
