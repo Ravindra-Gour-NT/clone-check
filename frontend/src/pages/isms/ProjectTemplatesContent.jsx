@@ -11,6 +11,7 @@ import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
+import { matchesSearch } from "../../utils/search.js"
 import {
   getAllProjectTemplates,
   createProjectTemplate,
@@ -21,6 +22,13 @@ import {
 } from "../../service/projectTemplateApi.js"
 
 const PAGE_SIZE = 10
+
+/**
+ * Backend errors look like { message: "BAD_REQUEST", error: { message: "<real reason>" } },
+ * so prefer error.message (e.g. "Project template 'X' with version 'Y' already exists").
+ */
+const getApiErrorMessage = (err, fallback) =>
+  err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || fallback
 
 const formatTemplate = (t) => ({
   id: t.id,
@@ -64,10 +72,10 @@ export function ProjectTemplatesContent() {
   }, [])
 
   // Filter templates based on search query
-  const filteredTemplates = templates.filter(
-    (template) =>
-      template.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      template.framework.toLowerCase().includes(searchQuery.toLowerCase())
+  // Case-insensitive, ignores extra spaces, words can be in any order
+  // (e.g. "iso 2022" matches name "ISO 27001" + version "2022")
+  const filteredTemplates = templates.filter((template) =>
+    matchesSearch(searchQuery, [template.name, template.framework, template.version])
   )
 
   const totalPages = Math.ceil(filteredTemplates.length / PAGE_SIZE)
@@ -98,9 +106,12 @@ export function ProjectTemplatesContent() {
       setToastType("success")
       setToastVisible(true)
     } catch (err) {
+      // e.g. "Project template 'ISO 27001' with version '2022' already exists"
       setToastMessage(
-        err?.response?.data?.message ||
-          (isEdit ? "Failed to update project template" : "Failed to create project template")
+        getApiErrorMessage(
+          err,
+          isEdit ? "Failed to update project template" : "Failed to create project template"
+        )
       )
       setToastType("error")
       setToastVisible(true)
@@ -110,7 +121,7 @@ export function ProjectTemplatesContent() {
   const handleDeleteTemplate = async (template) => {
     const confirmed = await dialog.confirm({
       title: "Confirm project template deletion",
-      message: `Are you sure you want to delete "${template.name}"?`,
+      message: `Are you sure you want to delete "${template.name}" (v${template.version})?`,
       actionLabel: "Delete",
     })
     if (!confirmed) return
@@ -134,8 +145,8 @@ export function ProjectTemplatesContent() {
       const confirmed = await dialog.confirm({
         title: "Confirm project template status change",
         message: nextIsActive
-          ? `Activate "${template.name}"?`
-          : `Mark "${template.name}" as inactive?`,
+          ? `Activate "${template.name}" (v${template.version})?`
+          : `Mark "${template.name}" (v${template.version}) as inactive?`,
         actionLabel: nextIsActive ? "Activate" : "Deactivate",
       })
       if (!confirmed) return
@@ -147,15 +158,16 @@ export function ProjectTemplatesContent() {
         )
       )
       setToastMessage(
-        `"${template.name}" ${nextIsActive ? "activated" : "deactivated"} successfully.`
+        `"${template.name}" (v${template.version}) ${nextIsActive ? "activated" : "deactivated"} successfully.`
       )
       setToastType("success")
       setToastVisible(true)
     } catch (err) {
       setToastMessage(
-        err?.response?.data?.message ||
-          err?.message ||
+        getApiErrorMessage(
+          err,
           `Failed to ${nextIsActive ? "activate" : "deactivate"} project template`
+        )
       )
       setToastType("error")
       setToastVisible(true)
@@ -180,7 +192,7 @@ export function ProjectTemplatesContent() {
       })
       setCreateModalOpen(true)
     } catch (err) {
-      setToastMessage(err?.response?.data?.message || "Failed to load template details")
+      setToastMessage(getApiErrorMessage(err, "Failed to load template details"))
       setToastType("error")
       setToastVisible(true)
     }
@@ -314,6 +326,7 @@ export function ProjectTemplatesContent() {
 
       {toastVisible && (
         <Toast
+          visible={toastVisible}
           message={toastMessage}
           type={toastType}
           onClose={() => setToastVisible(false)}

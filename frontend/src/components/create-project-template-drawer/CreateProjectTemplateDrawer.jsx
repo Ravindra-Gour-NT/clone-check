@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
 import { getControls } from "../../service/controlApi.js"
+import { normalizeSearchText, normalizeCode } from "../../utils/search.js"
 import "../drawer/drawer.css"
 import "./create-project-template-drawer.css"
 
@@ -37,6 +38,7 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
   const [errors, setErrors] = useState({})
   const [controls, setControls] = useState([])
   const [loading, setLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [showControlDropdown, setShowControlDropdown] = useState(false)
   const [controlSearchQuery, setControlSearchQuery] = useState("")
   const nameInputRef = useRef(null)
@@ -120,13 +122,25 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
     })
   }
 
-  // Filter controls based on search query
+  // Filter controls: every word typed must appear in the code or the statement
+  // (any order, any case, extra spaces ignored; "cc61" / "CC 6.1" also match "CC6.1")
+  const searchWords = normalizeSearchText(controlSearchQuery).split(" ").filter(Boolean)
+
   const filteredControls = controls.filter((control) => {
-    const query = controlSearchQuery.toLowerCase()
-    return (
-      control.code.toLowerCase().includes(query) ||
-      control.title.toLowerCase().includes(query)
-    )
+    if (searchWords.length === 0) return true
+
+    const title = normalizeSearchText(control.title)
+    const code = normalizeSearchText(control.code)
+    const compactCode = normalizeCode(control.code)
+
+    return searchWords.every((word) => {
+      const compactWord = normalizeCode(word)
+      return (
+        title.includes(word) ||
+        code.includes(word) ||
+        (compactWord !== "" && compactCode.includes(compactWord))
+      )
+    })
   })
 
   const nameTrim = (form.name || "").trim()
@@ -137,8 +151,8 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
   const isControlsSelected = form.selectedControlIds.size > 0
   const isFormValid = isNameFilled && isFrameworkFilled && isVersionFilled && isControlsSelected
 
-  const handleSubmit = () => {
-    if (!isFormValid) return
+  const handleSubmit = async () => {
+    if (!isFormValid || submitting) return
     const err = {}
     if (!isNameFilled) err.name = "Template name is required"
     if (!isFrameworkFilled) err.framework = "Framework is required"
@@ -148,15 +162,22 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
     setErrors(err)
     if (Object.keys(err).length > 0) return
 
-    onSubmit({
-      name: nameTrim,
-      description: (form.description || "").trim(),
-      framework: form.framework,
-      version: versionTrim,
-      reason: (form.reason || "").trim(),
-      selectedControlIds: Array.from(form.selectedControlIds),
-    })
-    onClose()
+    // The parent closes the drawer only when the save succeeds; on an error
+    // (e.g. same name + version already exists) the drawer stays open with the
+    // user's input so they can correct it.
+    setSubmitting(true)
+    try {
+      await onSubmit({
+        name: nameTrim,
+        description: (form.description || "").trim(),
+        framework: form.framework,
+        version: versionTrim,
+        reason: (form.reason || "").trim(),
+        selectedControlIds: Array.from(form.selectedControlIds),
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -170,7 +191,7 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid}>
+          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid || submitting}>
             {isEditMode ? "Update Template" : "Create Template"}
           </Button>
         </>
