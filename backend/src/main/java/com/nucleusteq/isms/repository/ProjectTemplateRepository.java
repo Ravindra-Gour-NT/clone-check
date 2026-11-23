@@ -17,10 +17,12 @@ public interface ProjectTemplateRepository extends JpaRepository<ProjectTemplate
      */
     Optional<ProjectTemplate> findByName(String name);
 
-    /**
-     * Check if template exists by name
-     */
-    boolean existsByName(String name);
+    // Used on create
+    boolean existsByNameIgnoreCaseAndVersionIgnoreCase(String name, String version);
+
+    // Used on update: same check, but skip the template being edited
+    boolean existsByNameIgnoreCaseAndVersionIgnoreCaseAndIdNot(String name, String version, Long id);
+
 
     /**
      * Find all active templates

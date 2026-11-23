@@ -33,14 +33,19 @@ public class ProjectTemplateService {
     public ProjectTemplateResponse create(ProjectTemplateRequest request) {
         log.info("Creating new project template: {}", request.getName());
 
-        if (repository.existsByName(request.getName())) {
-            throw new IllegalArgumentException("Project template with this name already exists");
+        String name = request.getName().trim();
+        String version = request.getVersion().trim();
+
+        // Same name is allowed with a different version, but not with the same version
+        if (repository.existsByNameIgnoreCaseAndVersionIgnoreCase(name, version)) {
+            throw new IllegalArgumentException(
+                    "Project template '" + name + "' with version '" + version + "' already exists");
         }
 
         ProjectTemplate projectTemplate = ProjectTemplate.builder()
-                .name(request.getName())
+                .name(name)
                 .framework(request.getFramework())
-                .version(request.getVersion())
+                .version(version)
                 .isActive(true)
                 .build();
 
@@ -92,19 +97,20 @@ public class ProjectTemplateService {
                     return new ResourceNotFoundException("Project template not found");
                 });
 
-        if (request.getName() != null && !request.getName().equals(existing.getName())) {
-            if (repository.existsByName(request.getName())) {
-                throw new IllegalArgumentException("Project template with this name already exists");
-            }
-            existing.setName(request.getName());
+        // Final values after the update (fall back to current values if not sent)
+        String newName = request.getName() != null ? request.getName().trim() : existing.getName();
+        String newVersion = request.getVersion() != null ? request.getVersion().trim() : existing.getVersion();
+
+        // Check name + version against every other template (exclude this one)
+        if (repository.existsByNameIgnoreCaseAndVersionIgnoreCaseAndIdNot(newName, newVersion, id)) {
+            throw new IllegalArgumentException(
+                    "Project template '" + newName + "' with version '" + newVersion + "' already exists");
         }
+        existing.setName(newName);
+        existing.setVersion(newVersion);
 
         if (request.getFramework() != null) {
             existing.setFramework(request.getFramework());
-        }
-
-        if (request.getVersion() != null) {
-            existing.setVersion(request.getVersion());
         }
 
         // Update controls if provided

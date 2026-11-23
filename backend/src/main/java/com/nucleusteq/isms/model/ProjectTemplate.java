@@ -25,7 +25,7 @@ public class ProjectTemplate {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "name", nullable = false, unique = true, length = 255)
+    @Column(name = "name", nullable = false, length = 255)
     private String name;
 
     @Column(name = "framework", nullable = false, length = 255)
