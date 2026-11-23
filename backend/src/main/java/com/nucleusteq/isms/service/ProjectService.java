@@ -13,6 +13,7 @@ import com.nucleusteq.isms.repository.ProjectTemplateRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -25,6 +26,7 @@ public class ProjectService {
     private final ProjectTemplateRepository templateRepository;
     private final UserRepository userRepository;
 
+    @Transactional
     public ProjectResponseDto createProject(
             ProjectRequestDto requestDto
     ) {
@@ -73,6 +75,7 @@ public class ProjectService {
         return mapToDto(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<ProjectResponseDto> getAllProjects() {
 
         return projectRepository.findAll()
@@ -81,6 +84,7 @@ public class ProjectService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public ProjectResponseDto getProjectById(Long id) {
 
         Project project =
@@ -94,6 +98,7 @@ public class ProjectService {
         return mapToDto(project);
     }
 
+    @Transactional
     public ProjectResponseDto updateProject(
             Long id,
             ProjectRequestDto requestDto
@@ -149,6 +154,7 @@ public class ProjectService {
         return mapToDto(updated);
     }
 
+    @Transactional
     public void deleteProject(Long id) {
 
         Project project =
