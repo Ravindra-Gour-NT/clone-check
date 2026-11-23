@@ -45,6 +45,7 @@ export function CreateCustomProjectModal({ open, organizationId, onClose, onSucc
     setSubmitting(true)
     try {
       const payload = {
+        name: title.trim(),
         title: title.trim(),
         description: description.trim(),
         targetFramework,

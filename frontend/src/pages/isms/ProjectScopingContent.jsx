@@ -303,7 +303,7 @@ export function ProjectScopingContent() {
             >
               {projects.map((proj) => (
                 <option key={proj.id} value={proj.id}>
-                  {proj.title}
+                  {proj.title || proj.name}
                 </option>
               ))}
             </select>
@@ -311,7 +311,7 @@ export function ProjectScopingContent() {
 
           {currentProject && (
             <div className="scoping-project-selector-group">
-              <span className="scoping-badge-framework">{currentProject.targetFramework || "FRAMEWORK"}</span>
+              <span className="scoping-badge-framework">{currentProject.targetFramework || currentProject.framework || "FRAMEWORK"}</span>
               <span className="scoping-badge-status">{currentProject.status || "IN_PROGRESS"}</span>
             </div>
           )}

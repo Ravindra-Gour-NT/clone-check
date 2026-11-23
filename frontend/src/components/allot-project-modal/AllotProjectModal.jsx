@@ -94,6 +94,7 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
     try {
       const payload = {
         templateId: Number(selectedTemplateId),
+        projectName: title.trim(),
         title: title.trim(),
         description: description.trim(),
         targetFramework,
