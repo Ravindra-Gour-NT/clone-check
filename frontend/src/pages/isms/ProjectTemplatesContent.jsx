@@ -107,12 +107,19 @@ export function ProjectTemplatesContent() {
     }
   }
 
-  const handleDeleteTemplate = (templateId) => {
+  const handleDeleteTemplate = async (template) => {
+    const confirmed = await dialog.confirm({
+      title: "Confirm project template deletion",
+      message: `Are you sure you want to delete "${template.name}"?`,
+      actionLabel: "Delete",
+    })
+    if (!confirmed) return
+
     // TODO: Call API to delete template
-    console.log("Deleting template:", templateId)
+    console.log("Deleting template:", template.id)
     
     // Mock: Remove from list
-    setTemplates(templates.filter((t) => t.id !== templateId))
+    setTemplates((current) => current.filter((t) => t.id !== template.id))
     setToastMessage("Project Template deleted successfully!")
     setToastType("success")
     setToastVisible(true)
@@ -273,8 +280,9 @@ export function ProjectTemplatesContent() {
                       />
                       <button
                         className="action-btn delete-btn"
-                        title="Delete template"
-                        onClick={() => handleDeleteTemplate(template.id)}
+                        title={`Delete ${template.name}`}
+                        aria-label={`Delete ${template.name}`}
+                        onClick={() => handleDeleteTemplate(template)}
                       >
                         🗑️
                       </button>
