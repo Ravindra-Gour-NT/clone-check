@@ -6,14 +6,18 @@ import { Button } from "../../components/button/Button.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import iconPencil from "../../assets/icons/pencil.svg"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
+import { Toggle } from "../../components/toggle/Toggle.jsx"
 import {
   getAllProjectTemplates,
   createProjectTemplate,
   updateProjectTemplate,
   getProjectTemplateById,
   getProjectTemplateControls,
+  toggleProjectTemplateStatus,
 } from "../../service/projectTemplateApi.js"
 
 const PAGE_SIZE = 10
@@ -29,8 +33,10 @@ const formatTemplate = (t) => ({
 })
 
 export function ProjectTemplatesContent() {
+  const dialog = useDialog()
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(false)
+  const [statusUpdatingId, setStatusUpdatingId] = useState(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [page, setPage] = useState(1)
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -110,6 +116,45 @@ export function ProjectTemplatesContent() {
     setToastMessage("Project Template deleted successfully!")
     setToastType("success")
     setToastVisible(true)
+  }
+
+  const handleToggleTemplateStatus = async (template) => {
+    if (statusUpdatingId !== null) return
+
+    const nextIsActive = !template.isActive
+    setStatusUpdatingId(template.id)
+    try {
+      const confirmed = await dialog.confirm({
+        title: "Confirm project template status change",
+        message: nextIsActive
+          ? `Activate "${template.name}"?`
+          : `Mark "${template.name}" as inactive?`,
+        actionLabel: nextIsActive ? "Activate" : "Deactivate",
+      })
+      if (!confirmed) return
+
+      const updatedTemplate = await toggleProjectTemplateStatus(template.id)
+      setTemplates((current) =>
+        current.map((item) =>
+          item.id === updatedTemplate.id ? formatTemplate(updatedTemplate) : item
+        )
+      )
+      setToastMessage(
+        `"${template.name}" ${nextIsActive ? "activated" : "deactivated"} successfully.`
+      )
+      setToastType("success")
+      setToastVisible(true)
+    } catch (err) {
+      setToastMessage(
+        err?.response?.data?.message ||
+          err?.message ||
+          `Failed to ${nextIsActive ? "activate" : "deactivate"} project template`
+      )
+      setToastType("error")
+      setToastVisible(true)
+    } finally {
+      setStatusUpdatingId(null)
+    }
   }
 
   const handleEditTemplate = async (templateId) => {
@@ -201,22 +246,31 @@ export function ProjectTemplatesContent() {
                     </td>
                     <td className="template-version">{template.version}</td>
                     <td className="control-count">{template.controlCount}</td>
-                    <td>
-                      <span className={`status-badge ${template.isActive ? "active" : "inactive"}`}>
-                        {template.isActive ? "Active" : "Inactive"}
-                      </span>
+                    <td className="template-status-cell">
+                      <div className="template-status-control">
+                        <Toggle
+                          checked={template.isActive}
+                          onChange={() => handleToggleTemplateStatus(template)}
+                          disabled={statusUpdatingId !== null}
+                          ariaLabel={`${template.isActive ? "Deactivate" : "Activate"} ${template.name}`}
+                        />
+                        <span className={`template-status-label${template.isActive ? " is-active" : ""}`}>
+                          {template.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </div>
                     </td>
                     <td className="template-date">
                       <DateDisplay value={template.createdAt} />
                     </td>
                     <td className="template-actions">
-                      <button
-                        className="action-btn edit-btn"
-                        title="Edit template"
+                      <Button
+                        variant="icon"
+                        icon={iconPencil}
+                        className="template-edit-btn"
+                        title={`Edit ${template.name}`}
+                        aria-label={`Edit ${template.name}`}
                         onClick={() => handleEditTemplate(template.id)}
-                      >
-                        ✏️
-                      </button>
+                      />
                       <button
                         className="action-btn delete-btn"
                         title="Delete template"

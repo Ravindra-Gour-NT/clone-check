@@ -48,3 +48,11 @@ export const updateProjectTemplate = async (id, data) => {
   invalidatePrefix(CACHE_KEY_TEMPLATE)
   return res.data
 }
+
+/** Toggle a project template's active status. */
+export const toggleProjectTemplateStatus = async (id) => {
+  const res = await api.patch(`/api/project-templates/${id}/status`)
+  invalidatePrefix(CACHE_KEY_TEMPLATES)
+  invalidatePrefix(CACHE_KEY_TEMPLATE)
+  return res.data
+}
