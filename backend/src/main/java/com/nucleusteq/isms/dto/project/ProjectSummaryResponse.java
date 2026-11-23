@@ -27,4 +27,12 @@ public class ProjectSummaryResponse {
     private long disabledControls;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+
+    public String getTitle() {
+        return name;
+    }
+
+    public String getTargetFramework() {
+        return framework;
+    }
 }

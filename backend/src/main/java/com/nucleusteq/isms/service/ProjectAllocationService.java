@@ -53,12 +53,16 @@ public class ProjectAllocationService {
 
         User user = resolveUser(userEmail);
 
+        String framework = request.getTargetFramework() != null && !request.getTargetFramework().isBlank()
+                ? request.getTargetFramework().trim().toUpperCase()
+                : template.getFramework();
+
         Project project = Project.builder()
                 .organization(org)
                 .template(template)
                 .name(projectName)
                 .description(request.getDescription() != null ? request.getDescription().trim() : null)
-                .targetFramework(template.getFramework())
+                .targetFramework(framework)
                 .status("ACTIVE")
                 .createdBy(user)
                 .projectControls(new ArrayList<>())
