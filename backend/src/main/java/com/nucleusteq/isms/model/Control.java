@@ -34,8 +34,11 @@ public class Control {
     @JoinColumn(name = "control_family_id",nullable = false)
     private ControlFamilies controlFamilies;
 
-    @ManyToMany(mappedBy = "controls")
-    private List<ProjectTemplate> templates  = new ArrayList<>();
+    @OneToMany(mappedBy = "control")
+    private List<TemplateControl> templateControls = new ArrayList<>();
+
+    @OneToMany(mappedBy = "control")
+    private List<ProjectControl> projectControls = new ArrayList<>();
 
     @Column(name = "control_code", nullable = false, length = 50, unique = true)
     private String controlCode; // e.g., "CC1.1.1"

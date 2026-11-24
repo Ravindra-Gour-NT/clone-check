@@ -29,6 +29,11 @@ public interface OrganizationDepartmentRepository
             Long organizationId
     );
 
+    Optional<OrganizationDepartment> findByDepartment_IdAndOrganization_IdAndIsActiveTrue(
+            Long departmentId,
+            Long organizationId
+    );
+
     @EntityGraph(attributePaths = {"organization", "department", "headUser"})
     List<OrganizationDepartment> findByDepartment_Id(Long departmentId);
 
