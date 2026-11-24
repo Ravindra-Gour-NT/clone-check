@@ -8,11 +8,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/organizations")
@@ -35,16 +34,21 @@ public class OrganizationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // Get all organizations
+    // Get a page of organizations.
     @GetMapping
-    public ResponseEntity<List<OrganizationSummaryResponse>> getAllOrganizations() {
-
-        log.info("Received request to fetch all organizations");
-
-        List<OrganizationSummaryResponse> organizations =
-                organizationOnboardingService.getAllOrganizations();
-
+    public ResponseEntity<Page<OrganizationSummaryResponse>> getAllOrganizations(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Status status) {
+        Page<OrganizationSummaryResponse> organizations =
+                organizationOnboardingService.getOrganizations(page, size, search, status);
         return ResponseEntity.ok(organizations);
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<OrganizationSummaryCountsResponse> getOrganizationSummary() {
+        return ResponseEntity.ok(organizationOnboardingService.getOrganizationSummary());
     }
 
     // Get organization by ID

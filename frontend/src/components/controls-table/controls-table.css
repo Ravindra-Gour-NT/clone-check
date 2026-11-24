@@ -13,7 +13,7 @@
 
 .controls-table {
   width: 100%;
-  min-width: 1280px;
+  min-width: 1640px;
   table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--font-family-primary);
@@ -33,15 +33,16 @@
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
   background: var(--color-secondary-05);
-  white-space: nowrap;
+  white-space: normal;
+  line-height: var(--line-height-normal);
 }
 
 .controls-table-th-id {
-  width: 7%;
+  width: 9%;
 }
 
 .controls-table-th-title {
-  width: 26%;
+  width: 23%;
 }
 
 .controls-table-th-family {
@@ -53,25 +54,24 @@
 }
 
 .controls-table-th-policy {
-  width: 5%;
+  width: 4%;
 }
 
 .controls-table-th-date {
-  width: 10%;
-  white-space: nowrap;
+  width: 11%;
 }
 
 .controls-table-th-evidence {
-  width: 7%;
+  width: 8%;
   white-space: nowrap;
 }
 
 .controls-table-th-status {
-  width: 7%;
+  width: 5%;
 }
 
 .controls-table-th-actions {
-  width: 8%;
+  width: 7%;
   text-align: right;
 }
 

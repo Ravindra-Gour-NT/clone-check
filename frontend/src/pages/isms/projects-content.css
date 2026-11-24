@@ -55,6 +55,30 @@
   gap: 16px;
 }
 
+.projects-organization-options,
+.projects-organization-options-meta {
+  grid-column: 1 / -1;
+}
+
+.projects-organization-options {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.projects-organization-options label {
+  flex: 1;
+}
+
+.projects-organization-options-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+
 .projects-form-grid label {
   display: flex;
   flex-direction: column;

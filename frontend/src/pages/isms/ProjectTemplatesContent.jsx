@@ -3,11 +3,15 @@ import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-templates-content.css"
 import { Button } from "../../components/button/Button.jsx"
-import { Pagination } from "../../components/pagination/Pagination.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
+import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
+import { Table } from "../../components/table/Table.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
-import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
+import iconEye from "../../assets/icons/eye.svg"
+import iconPencil from "../../assets/icons/pencil.svg"
+import iconTrash from "../../assets/icons/trash.svg"
 import {
   getAllProjectTemplates,
   createProjectTemplate,
@@ -16,12 +20,24 @@ import {
   getProjectTemplateControls,
 } from "../../service/projectTemplateApi.js"
 
-const PAGE_SIZE = 10
+const TEMPLATE_COLUMNS = [
+  { id: "name", label: "Template Name" },
+  { id: "framework", label: "Framework" },
+  { id: "version", label: "Version" },
+  { id: "controlCount", label: "Controls" },
+  {
+    id: "isActive",
+    label: "Status",
+    renderCell: (isActive) => (isActive ? "Active" : "Inactive"),
+  },
+  { id: "createdAt", label: "Created Date", type: "date" },
+  { id: "_action", label: "Actions", type: "action" },
+]
 
 const formatTemplate = (t) => ({
   id: t.id,
   name: t.name,
-  framework: t.framework,
+  framework: t.framework ?? "",
   version: t.version,
   controlCount: t.controlCount ?? t.templateControlCount ?? 0,
   isActive: t.isActive,
@@ -29,12 +45,16 @@ const formatTemplate = (t) => ({
 })
 
 export function ProjectTemplatesContent() {
+  const dialog = useDialog()
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
-  const [page, setPage] = useState(1)
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [selectedTemplate, setSelectedTemplate] = useState(null)
+  const [templateControls, setTemplateControls] = useState([])
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
   const [toastType, setToastType] = useState("success")
@@ -63,9 +83,6 @@ export function ProjectTemplatesContent() {
       template.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       template.framework.toLowerCase().includes(searchQuery.toLowerCase())
   )
-
-  const totalPages = Math.ceil(filteredTemplates.length / PAGE_SIZE)
-  const paginatedTemplates = filteredTemplates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   const handleSubmitTemplate = async (templateData) => {
     const payload = {
@@ -101,12 +118,19 @@ export function ProjectTemplatesContent() {
     }
   }
 
-  const handleDeleteTemplate = (templateId) => {
+  const handleDeleteTemplate = async (template) => {
+    const confirmed = await dialog.confirm({
+      title: "Delete project template?",
+      message: `Are you sure you want to delete "${template.name}"? This action cannot be undone.`,
+      actionLabel: "Delete",
+    })
+    if (!confirmed) return
+
     // TODO: Call API to delete template
-    console.log("Deleting template:", templateId)
-    
+    console.log("Deleting template:", template.id)
+
     // Mock: Remove from list
-    setTemplates(templates.filter((t) => t.id !== templateId))
+    setTemplates((currentTemplates) => currentTemplates.filter((item) => item.id !== template.id))
     setToastMessage("Project Template deleted successfully!")
     setToastType("success")
     setToastVisible(true)
@@ -134,6 +158,29 @@ export function ProjectTemplatesContent() {
     }
   }
 
+  const handleViewTemplate = async (templateId) => {
+    setDetailsOpen(true)
+    setDetailsLoading(true)
+    setSelectedTemplate(null)
+    setTemplateControls([])
+
+    try {
+      const [template, controls] = await Promise.all([
+        getProjectTemplateById(templateId),
+        getProjectTemplateControls(templateId),
+      ])
+      setSelectedTemplate(template)
+      setTemplateControls(controls ?? [])
+    } catch (err) {
+      setDetailsOpen(false)
+      setToastMessage(err?.response?.data?.message || "Failed to load template details")
+      setToastType("error")
+      setToastVisible(true)
+    } finally {
+      setDetailsLoading(false)
+    }
+  }
+
   const handleCloseDrawer = () => {
     setCreateModalOpen(false)
     setEditingTemplate(null)
@@ -149,10 +196,7 @@ export function ProjectTemplatesContent() {
           <Searchbar
             placeholder="Search templates by name or framework..."
             value={searchQuery}
-            onChange={(value) => {
-              setSearchQuery(value)
-              setPage(1)
-            }}
+            onChange={setSearchQuery}
             aria-label="Search Project Templates"
           />
           <Button
@@ -169,77 +213,100 @@ export function ProjectTemplatesContent() {
 
       {loading ? (
         <div className="isms-content-placeholder">Loading project templates...</div>
-      ) : paginatedTemplates.length === 0 ? (
+      ) : filteredTemplates.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery
             ? "No templates match your search. Try adjusting your filters."
             : "No project templates yet. Create one to get started!"}
         </div>
       ) : (
-        <>
-          <div className="templates-table-wrapper">
-            <table className="controls-table">
-              <thead>
-                <tr>
-                  <th>Template Name</th>
-                  <th>Framework</th>
-                  <th>Version</th>
-                  <th>Controls</th>
-                  <th>Status</th>
-                  <th>Created Date</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedTemplates.map((template) => (
-                  <tr key={template.id}>
-                    <td className="template-name">{template.name}</td>
-                    <td>
-                      <span className={`framework-badge ${template.framework.toLowerCase()}`}>
-                        {template.framework}
-                      </span>
-                    </td>
-                    <td className="template-version">{template.version}</td>
-                    <td className="control-count">{template.controlCount}</td>
-                    <td>
-                      <span className={`status-badge ${template.isActive ? "active" : "inactive"}`}>
-                        {template.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td className="template-date">
-                      <DateDisplay value={template.createdAt} />
-                    </td>
-                    <td className="template-actions">
-                      <button
-                        className="action-btn edit-btn"
-                        title="Edit template"
-                        onClick={() => handleEditTemplate(template.id)}
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        className="action-btn delete-btn"
-                        title="Delete template"
-                        onClick={() => handleDeleteTemplate(template.id)}
-                      >
-                        🗑️
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination
-            currentPage={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            pageSize={PAGE_SIZE}
-            totalItems={filteredTemplates.length}
-          />
-        </>
+        <Table
+          columns={TEMPLATE_COLUMNS}
+          data={filteredTemplates}
+          getRowId={(template) => template.id}
+          totalLabel="Project Templates"
+          itemsPerPage={10}
+          renderActions={(template) => (
+            <div className="project-template-actions">
+              <Button
+                variant="icon"
+                icon={iconEye}
+                aria-label={`View ${template.name}`}
+                title="View details"
+                onClick={() => handleViewTemplate(template.id)}
+              />
+              <Button
+                variant="icon"
+                icon={iconPencil}
+                aria-label={`Edit ${template.name}`}
+                title="Edit"
+                onClick={() => handleEditTemplate(template.id)}
+              />
+              <Button
+                variant="icon"
+                icon={iconTrash}
+                aria-label={`Delete ${template.name}`}
+                title="Delete"
+                onClick={() => handleDeleteTemplate(template)}
+              />
+            </div>
+          )}
+        />
       )}
+
+      <Drawer
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        title={selectedTemplate?.name || "Project Template Details"}
+        panelClassName="drawer-panel--wide"
+        footer={<Button variant="primary" onClick={() => setDetailsOpen(false)}>Close</Button>}
+      >
+        {detailsLoading ? (
+          <div className="isms-content-placeholder">Loading template details...</div>
+        ) : selectedTemplate ? (
+          <div className="project-template-details">
+            <section>
+              <h3>Template Details</h3>
+              <div className="project-template-detail-row">
+                <span>Template ID</span>
+                <strong>{selectedTemplate.id ?? "—"}</strong>
+              </div>
+              <div className="project-template-detail-row">
+                <span>Framework</span>
+                <strong>{selectedTemplate.framework || "—"}</strong>
+              </div>
+              <div className="project-template-detail-row">
+                <span>Version</span>
+                <strong>{selectedTemplate.version || "—"}</strong>
+              </div>
+              <div className="project-template-detail-row">
+                <span>Status</span>
+                <strong>{selectedTemplate.isActive ? "Active" : "Inactive"}</strong>
+              </div>
+              <div className="project-template-detail-row">
+                <span>Created Date</span>
+                <strong>{selectedTemplate.createdAt ? new Date(selectedTemplate.createdAt).toLocaleString() : "—"}</strong>
+              </div>
+            </section>
+
+            <section>
+              <h3>Controls ({templateControls.length})</h3>
+              {templateControls.length > 0 ? (
+                <ul className="project-template-control-list">
+                  {templateControls.map((control) => (
+                    <li key={control.id}>
+                      <strong>{control.controlCode || `Control ${control.id}`}</strong>
+                      <span>{control.controlStatement || "Untitled control"}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No controls are assigned to this template.</p>
+              )}
+            </section>
+          </div>
+        ) : null}
+      </Drawer>
 
       {createModalOpen && (
         <CreateProjectTemplateDrawer

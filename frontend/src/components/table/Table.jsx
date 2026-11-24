@@ -29,22 +29,30 @@ export function Table({
   onStatusChange,
   renderActions,
   toggleVariant = "primary",
+  serverPagination = false,
+  currentPage = 1,
+  totalCount: serverTotalCount,
+  totalPages: serverTotalPages,
+  onPageChange,
 }) {
-  const [page, setPage] = useState(1)
-  const totalCount = data.length
-  const totalPages = Math.ceil(totalCount / itemsPerPage) || 1
+  const [localPage, setLocalPage] = useState(1)
+  const totalCount = serverPagination ? serverTotalCount ?? data.length : data.length
+  const totalPages = serverPagination
+    ? Math.max(1, serverTotalPages ?? 1)
+    : Math.ceil(totalCount / itemsPerPage) || 1
+  const page = serverPagination ? currentPage : localPage
   const safePage = Math.max(1, Math.min(page, totalPages))
   const startIndex = (safePage - 1) * itemsPerPage
   const paginatedRows = useMemo(
-    () => data.slice(startIndex, startIndex + itemsPerPage),
-    [data, startIndex, itemsPerPage]
+    () => serverPagination ? data : data.slice(startIndex, startIndex + itemsPerPage),
+    [data, serverPagination, startIndex, itemsPerPage]
   )
 
   useEffect(() => {
-    if (totalPages > 0 && page > totalPages) {
-      setPage(totalPages)
+    if (!serverPagination && totalPages > 0 && localPage > totalPages) {
+      setLocalPage(totalPages)
     }
-  }, [totalPages, page])
+  }, [localPage, serverPagination, totalPages])
 
   return (
     <>
@@ -121,7 +129,7 @@ export function Table({
         totalCount={totalCount}
         page={safePage}
         totalPages={totalPages}
-        onPageChange={setPage}
+        onPageChange={serverPagination ? onPageChange : setLocalPage}
       />
     </>
   )

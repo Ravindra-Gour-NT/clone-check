@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useRef, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
@@ -12,6 +12,7 @@ import iconPencil from "../../assets/icons/pencil.svg"
 import {
   createOrganization,
   getOrganizations,
+  getOrganizationSummary,
   getOrganizationById,
   updateOrganization,
   activateOrganization,
@@ -25,6 +26,7 @@ import {
 } from "../../service/locationApi.js"
 import "./organizations-content.css"
 
+const ORGANIZATIONS_PAGE_SIZE = 20
 
 const EMPTY_FORM = {
   name: "",
@@ -44,10 +46,10 @@ const EMPTY_FORM = {
   adminEmail: "",
 }
 
-function StatusBadge({ status }) {
-  const value = String(status || "UNKNOWN").toUpperCase()
-  return <span className={`org-list-status org-list-status--${value.toLowerCase()}`}>{value}</span>
-}
+// function StatusBadge({ status }) {
+//   const value = String(status || "UNKNOWN").toUpperCase()
+//   return <span className={`org-list-status org-list-status--${value.toLowerCase()}`}>{value}</span>
+// }
 
 function formFromOrganization(org) {
   return {
@@ -93,11 +95,40 @@ function findCountryByName(countries, name) {
   )
 }
 
+function getOrganizationErrorDetails(error, row) {
+  const apiError = error?.response?.data?.error
+  const detailMessage =
+    apiError?.message ||
+    error?.response?.data?.message ||
+    error?.message ||
+    "Unable to load organization details."
+
+  const orgName = row?.name ?? row?.organization?.name ?? `Organization #${row?.id ?? ""}`
+
+  // Handle missing or not-yet-activated Org Admin
+  if (/organization admin not found/i.test(detailMessage)) {
+    return {
+      title: "Organization Admin Not Activated",
+      message: `Details are unavailable because the Organization Admin has not yet activated their account`,
+    }
+  }
+
+  return {
+    title: "Unable to Load Organization",
+    message: detailMessage,
+  }
+}
+
 export function OrganizationsContent() {
   const dialog = useDialog()
   const [organizations, setOrganizations] = useState([])
+  const [summary, setSummary] = useState({ total: 0, active: 0, inactive: 0 })
   const [searchQuery, setSearchQuery] = useState("")
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
+  const [page, setPage] = useState(0)
+  const [totalElements, setTotalElements] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -119,6 +150,15 @@ export function OrganizationsContent() {
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
   const mockMode = organizationApiUsesMockData()
+  const requestSequence = useRef(0)
+
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setDebouncedSearchQuery(searchQuery.trim()),
+      300
+    )
+    return () => window.clearTimeout(timeout)
+  }, [searchQuery])
 
   const loadLocationCountries = useCallback(async () => {
     setCountriesLoading(true)
@@ -234,69 +274,52 @@ export function OrganizationsContent() {
     }
   }, [form.countryCode, form.state, locationStates, statesCountryCode, statesError])
 
-  const showToast = (message) => {
+  const showToast = useCallback((message) => {
     setToastMessage(message)
     setToastVisible(true)
-  }
+  }, [])
 
   const loadData = useCallback(async ({ showLoading = true } = {}) => {
+    const requestId = ++requestSequence.current
     if (showLoading) setLoading(true)
     try {
-      const result = await getOrganizations({ page: 0, size: 10000 })
-      setOrganizations(result.content || [])
+      const result = await getOrganizations({
+        page,
+        size: ORGANIZATIONS_PAGE_SIZE,
+        search: debouncedSearchQuery,
+        status: statusFilter,
+      })
+      if (requestId !== requestSequence.current) return
+
+      const lastPage = Math.max(0, result.totalPages - 1)
+      if (page > lastPage) {
+        setPage(lastPage)
+        return
+      }
+
+      setOrganizations(result.content)
+      setTotalElements(result.totalElements)
+      setTotalPages(Math.max(1, result.totalPages))
     } catch (error) {
-      showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
+      if (requestId === requestSequence.current) {
+        showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
+      }
     } finally {
-      if (showLoading) setLoading(false)
+      if (requestId === requestSequence.current) setLoading(false)
     }
-  }, [])
+  }, [debouncedSearchQuery, page, showToast, statusFilter])
 
   useEffect(() => { loadData() }, [loadData])
 
-  const summary = useMemo(() => organizations.reduce((totals, org) => {
-    totals.total += 1
-    if (String(org.status || "").toUpperCase() === "INACTIVE") {
-      totals.inactive += 1
-    } else {
-      totals.active += 1
+  const loadSummary = useCallback(async () => {
+    try {
+      setSummary(await getOrganizationSummary())
+    } catch (error) {
+      showToast(error?.response?.data?.message || error?.message || "Unable to load organization summary.")
     }
-    return totals
-  }, { total: 0, active: 0, inactive: 0 }), [organizations])
+  }, [showToast])
 
-  const tableRows = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-
-    return organizations.filter((org) => {
-      const status = String(org.status || "").toUpperCase()
-      const matchesStatus = statusFilter === "ALL" || status === statusFilter
-      const adminName = [
-        org.orgAdmin?.firstName ?? org.admin?.firstName,
-        org.orgAdmin?.middleName ?? org.admin?.middleName,
-        org.orgAdmin?.lastName ?? org.admin?.lastName,
-      ].filter(Boolean).join(" ")
-      const searchableValues = [
-        org.id,
-        org.name ?? org.organization?.name,
-        org.planType ?? org.organization?.planType,
-        org.status,
-        org.contact?.name ?? org.contactName,
-        org.contact?.email ?? org.contactEmail,
-        org.orgAdmin?.email ?? org.admin?.email ?? org.orgAdminEmail,
-        adminName,
-      ]
-      const matchesSearch = !query || searchableValues.some((value) =>
-        String(value ?? "").toLowerCase().includes(query)
-      )
-
-      return matchesStatus && matchesSearch
-    })
-  }, [organizations, searchQuery, statusFilter])
-
-  const setOrganizationStatus = (id, status) => {
-    setOrganizations((current) => current.map((org) =>
-      String(org.id) === String(id) ? { ...org, status } : org
-    ))
-  }
+  useEffect(() => { loadSummary() }, [loadSummary])
 
   const updateField = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }))
@@ -395,7 +418,10 @@ export function OrganizationsContent() {
       }
       setFormOpen(false)
       setForm({ ...EMPTY_FORM })
-      await loadData({ showLoading: false })
+      await Promise.all([
+        loadData({ showLoading: false }),
+        loadSummary(),
+      ])
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || "Could not save organization.")
     } finally {
@@ -403,18 +429,39 @@ export function OrganizationsContent() {
     }
   }
 
-  const handleView = async (row) => {
-    try {
-      setSelected(await getOrganizationById(row.id))
-      setDetailsOpen(true)
-    } catch (error) {
-      showToast(error?.response?.data?.message || error?.message || "Unable to load organization details.")
-    }
+  // const handleView = async (row) => {
+  //   try {
+  //     setSelected(await getOrganizationById(row.id))
+  //     setDetailsOpen(true)
+  //   } catch (error) {
+  //     showToast(error?.response?.data?.message || error?.message || "Unable to load organization details.")
+  //   }
+  // }
+  const showErrorDialog = async (title, message) => {
+  if (typeof dialog.alert === "function") {
+    await dialog.alert({ title, message })
+  } else {
+    await dialog.confirm({
+      title,
+      message,
+      confirmText: "OK",
+      hideCancel: true, // remove if your DialogProvider doesn't support this prop
+    })
   }
+}
+
+const handleView = async (row) => {
+  try {
+    setSelected(await getOrganizationById(row.id))
+    setDetailsOpen(true)
+  } catch (error) {
+    const { title, message } = getOrganizationErrorDetails(error, row)
+    await showErrorDialog(title, message)
+  }
+}
 
   const handleStatusChange = async (row, isActive) => {
     const name = row.name ?? row.organization?.name ?? "this organization"
-    const nextStatus = isActive ? "ACTIVE" : "INACTIVE"
     const confirmed = await dialog.confirm({
       title: "Confirm organization status change",
       message: isActive
@@ -431,7 +478,10 @@ export function OrganizationsContent() {
         await deactivateOrganization(row.id)
         showToast(`${name} marked inactive.`)
       }
-      setOrganizationStatus(row.id, nextStatus)
+      await Promise.all([
+        loadData({ showLoading: false }),
+        loadSummary(),
+      ])
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || `Could not ${isActive ? "activate" : "deactivate"} organization.`)
     }
@@ -483,24 +533,24 @@ export function OrganizationsContent() {
 
       <div className="organizations-summary-grid organizations-summary-grid--three" aria-label="Organization summary">
         {summaryCards.map((card) => (
-          <button key={card.key} type="button" className={`organizations-summary-card ${statusFilter === card.key ? "is-selected" : ""}`} onClick={() => setStatusFilter(card.key)} aria-pressed={statusFilter === card.key}>
+          <button key={card.key} type="button" className={`organizations-summary-card ${statusFilter === card.key ? "is-selected" : ""}`} onClick={() => { setStatusFilter(card.key); setPage(0) }} aria-pressed={statusFilter === card.key}>
             <span>{card.label}</span><strong>{card.value}</strong>
           </button>
         ))}
       </div>
 
       <div className="organizations-toolbar">
-        <Searchbar placeholder="Search organizations" value={searchQuery} onChange={setSearchQuery} ariaLabel="Search organizations" />
+        <Searchbar placeholder="Search organizations" value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(0) }} ariaLabel="Search organizations" />
         <label className="organizations-filter">Status
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0) }}>
             <option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
           </select>
         </label>
       </div>
 
-      {loading ? <div className="organizations-state">Loading organizations…</div> : tableRows.length ? (
+      {loading ? <div className="organizations-state">Loading organizations…</div> : organizations.length ? (
         <div className="organizations-table-wrap">
-        <Table key={`${statusFilter}:${searchQuery}`} columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
+        <Table columns={columns} data={organizations} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={ORGANIZATIONS_PAGE_SIZE} serverPagination currentPage={page + 1} totalCount={totalElements} totalPages={totalPages} onPageChange={(selectedPage) => setPage(selectedPage - 1)} renderActions={(row) => (
           <div className="organizations-row-actions">
             <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
             <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
@@ -587,8 +637,8 @@ export function OrganizationsContent() {
 
       <Drawer open={detailsOpen} onClose={() => setDetailsOpen(false)} title={selected?.name || "Organization Details"} panelClassName="drawer-panel--wide" footer={<Button variant="primary" onClick={() => setDetailsOpen(false)}>Close</Button>}>
         {selected && <div className="organizations-details">
-          <div className="organizations-details-top"><StatusBadge status={selected.status} /><span>{selected.planType || selected.organization?.planType || "—"} plan</span><span>Organization ID: {selected.id}</span></div>
-          <section><h3>Organization Details</h3>
+      {/* <div className="organizations-details-top"><StatusBadge status={selected.status} /><span>{selected.planType || selected.organization?.planType || "—"} plan</span><span>Organization ID: {selected.id}</span></div> */}
+          <section>
             <Detail label="Name" value={selected.name ?? selected.organization?.name} />
             <Detail label="Plan Type" value={selected.planType ?? selected.organization?.planType} />
             <Detail label="Created At" value={formatOrganizationDate(selected.createdAt ?? selected.organization?.createdAt)} />
@@ -610,7 +660,7 @@ export function OrganizationsContent() {
             <Detail label="Name" value={[selected.orgAdmin?.firstName ?? selected.admin?.firstName, selected.orgAdmin?.middleName ?? selected.admin?.middleName, selected.orgAdmin?.lastName ?? selected.admin?.lastName].filter(Boolean).join(" ")} />
             <Detail label="Email" value={selected.orgAdmin?.email ?? selected.admin?.email ?? selected.orgAdminEmail} />
             <Detail label="Role" value={selected.orgAdmin?.role ?? selected.admin?.role ?? "ORG_ADMIN"} />
-            <p className="organizations-password-note">Password is not displayed or retrieved after creation.</p>
+            {/* <p className="organizations-password-note">Password is not displayed or retrieved after creation.</p> */}
           </section>
           <section><h3>Organization Statistics</h3>
             <Detail label="Departments" value={selected.stats?.departments ?? selected.departmentCount ?? 0} />
