@@ -24,6 +24,6 @@ public class TemplateControl {
     private ProjectTemplate template;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "control_library_id", nullable = false)
-    private ControlsLibrary controlLibrary;
+    @JoinColumn(name = "control_id", nullable = false)
+    private Control control;
 }

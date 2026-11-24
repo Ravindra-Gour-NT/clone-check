@@ -3,6 +3,10 @@ package com.nucleusteq.isms.controller;
 import com.nucleusteq.isms.dto.ProjectRequestDto;
 import com.nucleusteq.isms.dto.ProjectResponseDto;
 import com.nucleusteq.isms.dto.ProjectUpdateRequestDto;
+import com.nucleusteq.isms.dto.ProjectControlAddRequest;
+import com.nucleusteq.isms.dto.ProjectControlDepartmentRequest;
+import com.nucleusteq.isms.dto.ProjectControlResponseDto;
+import com.nucleusteq.isms.dto.ProjectControlScopeRequest;
 import com.nucleusteq.isms.service.ProjectService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -73,5 +77,43 @@ public class ProjectController {
     ) {
 
         projectService.deleteProject(id);
+    }
+
+    @GetMapping("/{id}/controls")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    public java.util.List<ProjectControlResponseDto> getProjectControls(
+            @PathVariable Long id
+    ) {
+        return projectService.getProjectControls(id);
+    }
+
+    @PatchMapping("/{id}/controls/{projectControlId}/scope")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    public ProjectControlResponseDto updateProjectControlScope(
+            @PathVariable Long id,
+            @PathVariable Long projectControlId,
+            @Valid @RequestBody ProjectControlScopeRequest request
+    ) {
+        return projectService.updateProjectControlScope(id, projectControlId, request);
+    }
+
+    @PostMapping("/{id}/controls")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    public ProjectControlResponseDto addProjectControl(
+            @PathVariable Long id,
+            @Valid @RequestBody ProjectControlAddRequest request
+    ) {
+        return projectService.addProjectControl(id, request);
+    }
+
+    @PutMapping("/{id}/controls/{projectControlId}/department")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    public ProjectControlResponseDto assignProjectControlDepartment(
+            @PathVariable Long id,
+            @PathVariable Long projectControlId,
+            @Valid @RequestBody ProjectControlDepartmentRequest request
+    ) {
+        return projectService.assignProjectControlDepartment(id, projectControlId, request);
     }
 }

@@ -30,8 +30,8 @@ public class ProjectControl {
     private Project project;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "control_library_id", nullable = false)
-    private ControlsLibrary controlLibrary;
+    @JoinColumn(name = "control_id", nullable = false)
+    private Control control;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id", nullable = false)
@@ -53,6 +53,9 @@ public class ProjectControl {
 
     @Column(name = "disable_reason", columnDefinition = "TEXT")
     private String disableReason;
+
+    @Column(name = "scope_reason", columnDefinition = "TEXT")
+    private String scopeReason;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
