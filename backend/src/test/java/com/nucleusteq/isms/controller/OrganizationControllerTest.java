@@ -13,6 +13,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -109,47 +112,52 @@ class OrganizationControllerUnitTest {
                         .status("ACTIVE")
                         .build();
 
-        when(organizationOnboardingService.getAllOrganizations())
-                .thenReturn(List.of(organization));
+        Page<OrganizationSummaryResponse> page =
+                new PageImpl<>(List.of(organization), PageRequest.of(0, 20), 1);
+        when(organizationOnboardingService.getOrganizations(0, 20, null, null))
+                .thenReturn(page);
 
-        ResponseEntity<List<OrganizationSummaryResponse>> result =
-                controller.getAllOrganizations();
+        ResponseEntity<Page<OrganizationSummaryResponse>> result =
+                controller.getAllOrganizations(0, 20, null, null);
 
         assertEquals(HttpStatus.OK, result.getStatusCode());
         assertNotNull(result.getBody());
-        assertEquals(1, result.getBody().size());
+        assertEquals(1, result.getBody().getContent().size());
+        assertEquals(1, result.getBody().getTotalElements());
         assertEquals(
                 "Test Organization",
-                result.getBody().get(0).getName());
+                result.getBody().getContent().get(0).getName());
 
-        verify(organizationOnboardingService).getAllOrganizations();
+        verify(organizationOnboardingService)
+                .getOrganizations(0, 20, null, null);
     }
 
 
     @Test
     void getAllOrganizations_emptyList_returnsEmptyList() {
 
-        when(organizationOnboardingService.getAllOrganizations())
-                .thenReturn(Collections.emptyList());
+        when(organizationOnboardingService.getOrganizations(0, 20, null, null))
+                .thenReturn(Page.empty(PageRequest.of(0, 20)));
 
-        ResponseEntity<List<OrganizationSummaryResponse>> result =
-                controller.getAllOrganizations();
+        ResponseEntity<Page<OrganizationSummaryResponse>> result =
+                controller.getAllOrganizations(0, 20, null, null);
 
         assertEquals(HttpStatus.OK, result.getStatusCode());
         assertNotNull(result.getBody());
-        assertTrue(result.getBody().isEmpty());
+        assertTrue(result.getBody().getContent().isEmpty());
+        assertEquals(0, result.getBody().getTotalElements());
     }
 
 
     @Test
     void getAllOrganizations_serviceFailure_propagatesException() {
 
-        when(organizationOnboardingService.getAllOrganizations())
+        when(organizationOnboardingService.getOrganizations(0, 20, null, null))
                 .thenThrow(new RuntimeException("Database error"));
 
         assertThrows(
                 RuntimeException.class,
-                () -> controller.getAllOrganizations());
+                () -> controller.getAllOrganizations(0, 20, null, null));
     }
 
 

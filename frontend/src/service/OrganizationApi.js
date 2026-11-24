@@ -113,24 +113,29 @@ function writeMockOrganizations(organizations) {
   }
 }
 
-function normalizePage(result, page, size) {
-  if (Array.isArray(result)) {
-    return {
-      content: result,
-      page,
-      size,
-      totalElements: result.length,
-      totalPages: Math.max(1, Math.ceil(result.length / size)),
-    }
+function normalizePage(result) {
+  const responsePage = result?.number ?? result?.page
+
+  if (
+    !result ||
+    !Array.isArray(result.content) ||
+    !Number.isInteger(responsePage) ||
+    !Number.isInteger(result.size) ||
+    result.size < 1 ||
+    !Number.isInteger(result.totalElements) ||
+    result.totalElements < 0 ||
+    !Number.isInteger(result.totalPages) ||
+    result.totalPages < 0
+  ) {
+    throw new Error("Organizations API returned an invalid page response.")
   }
 
   return {
-    content: result?.content ?? [],
-    page: result?.page ?? page,
-    size: result?.size ?? size,
-    totalElements:
-      result?.totalElements ?? result?.content?.length ?? 0,
-    totalPages: result?.totalPages ?? 1,
+    content: result.content,
+    page: responsePage,
+    size: result.size,
+    totalElements: result.totalElements,
+    totalPages: result.totalPages,
   }
 }
 
@@ -139,7 +144,7 @@ function normalizePage(result, page, size) {
  */
 export async function getOrganizations(params = {}) {
   const page = Number(params.page ?? 0)
-  const size = Number(params.size ?? 10)
+  const size = Number(params.size ?? 20)
   const search = String(params.search ?? "").trim()
   const status = params.status ?? "ALL"
 
@@ -153,7 +158,7 @@ export async function getOrganizations(params = {}) {
       },
     })
 
-    return normalizePage(unwrapResponse(data), page, size)
+    return normalizePage(unwrapResponse(data))
   }
 
   await delay()
@@ -209,17 +214,21 @@ export async function getOrganizations(params = {}) {
  * READ: Summary counts.
  */
 export async function getOrganizationSummary() {
-  const organizations = USE_MOCK_DATA
-    ? readMockOrganizations()
-    : (
-        await getOrganizations({
-          page: 0,
-          size: 10000,
-          status: "ALL",
-        })
-      ).content
+  if (!USE_MOCK_DATA) {
+    const { data } = await api.get("/api/organizations/summary")
+    const summary = unwrapResponse(data)
+    if (
+      !summary ||
+      !Number.isFinite(summary.total) ||
+      !Number.isFinite(summary.active) ||
+      !Number.isFinite(summary.inactive)
+    ) {
+      throw new Error("Organization summary API returned an invalid response.")
+    }
+    return summary
+  }
 
-  return organizations.reduce(
+  return readMockOrganizations().reduce(
     (summary, org) => {
       summary.total += 1
 

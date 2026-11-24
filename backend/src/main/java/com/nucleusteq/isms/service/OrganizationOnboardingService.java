@@ -21,13 +21,22 @@ import com.nucleusteq.isms.validation.OrganizationOnboardingValidation;
 import com.nucleusteq.isms.validation.PasswordPolicy;
 import com.nucleusteq.isms.exceptionhandler.*;
 import com.nucleusteq.isms.enums.Status;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -124,27 +133,90 @@ public class OrganizationOnboardingService {
         return buildResponse(organization, address, contact, admin, "Organization onboarding successful");
     }
 
-    // Get all organizations
+    // Get a filtered page of organizations.
     @Transactional(readOnly = true)
-    public List<OrganizationSummaryResponse> getAllOrganizations() {
+    public Page<OrganizationSummaryResponse> getOrganizations(
+            int page,
+            int requestedSize,
+            String search,
+            Status status) {
+        if (page < 0 || requestedSize < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be non-negative and size must be positive"
+            );
+        }
 
-        log.info("Fetching all organizations");
+        int size = Math.min(requestedSize, 50);
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id"))
+        );
+        String query = search == null ? "" : search.trim();
 
-        List<OrganizationSummaryResponse> organizations =
-                organizationRepository.findAll()
-                        .stream()
-                        .map(organization -> OrganizationSummaryResponse.builder()
-                                .id(organization.getId())
-                                .name(organization.getName())
-                                .planType(organization.getPlanType().name())
-                                .status(organization.getStatus().name())
-                                .createdAt(organization.getCreatedAt())
-                                .build())
-                        .toList();
+        Specification<Organization> filters = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), status));
+            }
 
-        log.info("Successfully fetched {} organizations", organizations.size());
+            if (!query.isEmpty()) {
+                String searchPattern = "%" + query.toLowerCase(Locale.ROOT) + "%";
+                List<Predicate> searchPredicates = new ArrayList<>();
+                searchPredicates.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("name")),
+                        searchPattern
+                ));
+                searchPredicates.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("planType").as(String.class)),
+                        searchPattern
+                ));
+                searchPredicates.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("status").as(String.class)),
+                        searchPattern
+                ));
+                try {
+                    searchPredicates.add(criteriaBuilder.equal(
+                            root.get("id"),
+                            Long.valueOf(query)
+                    ));
+                } catch (NumberFormatException ignored) {
+                    // Non-numeric searches match the text fields only.
+                }
+                predicates.add(criteriaBuilder.or(searchPredicates.toArray(new Predicate[0])));
+            }
 
-        return organizations;
+            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+        };
+        Page<Organization> organizations =
+                organizationRepository.findAll(filters, pageable);
+
+        log.info(
+                "Fetched organization page. page={} size={} resultCount={} totalElements={}",
+                page,
+                size,
+                organizations.getNumberOfElements(),
+                organizations.getTotalElements()
+        );
+
+        return organizations.map(organization -> OrganizationSummaryResponse.builder()
+                .id(organization.getId())
+                .name(organization.getName())
+                .planType(organization.getPlanType().name())
+                .status(organization.getStatus().name())
+                .createdAt(organization.getCreatedAt())
+                .build());
+    }
+
+    @Transactional(readOnly = true)
+    public OrganizationSummaryCountsResponse getOrganizationSummary() {
+        return new OrganizationSummaryCountsResponse(
+                organizationRepository.count(),
+                organizationRepository.countByStatus(Status.ACTIVE),
+                organizationRepository.countByStatus(Status.INACTIVE)
+        );
     }
 
     // Get organization by ID

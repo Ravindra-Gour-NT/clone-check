@@ -24,9 +24,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.InjectMocks;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Collections;
@@ -152,11 +158,11 @@ class OrganizationOnboardingServiceTest {
 
 
     // =========================================================
-    // 2. GET ALL ORGANIZATIONS TESTS
+    // 2. PAGINATED ORGANIZATION LIST TESTS
     // =========================================================
 
     @Test
-    void getAllOrganizations_whenOrganizationsExist_returnsList() {
+    void getOrganizations_returnsPageOfSummaries() {
 
         Organization organization = Organization.builder()
                 .id(1L)
@@ -165,40 +171,108 @@ class OrganizationOnboardingServiceTest {
                 .planType(PlanType.STARTER)
                 .build();
 
-        when(organizationRepository.findAll())
-                .thenReturn(List.of(organization));
+        when(organizationRepository.findAll(
+                ArgumentMatchers.<Specification<Organization>>any(),
+                any(Pageable.class)
+        ))
+                .thenReturn(new PageImpl<>(
+                        List.of(organization),
+                        PageRequest.of(0, 20),
+                        1
+                ));
 
-        List<OrganizationSummaryResponse> response =
-                service.getAllOrganizations();
+        Page<OrganizationSummaryResponse> response =
+                service.getOrganizations(0, 20, "", null);
 
         assertNotNull(response);
-        assertEquals(1, response.size());
+        assertEquals(1, response.getContent().size());
+        assertEquals(1, response.getTotalElements());
         assertEquals(
                 "Test Organization",
-                response.get(0).getName()
+                response.getContent().get(0).getName()
         );
         assertEquals(
                 "ACTIVE",
-                response.get(0).getStatus()
+                response.getContent().get(0).getStatus()
         );
 
-        verify(organizationRepository).findAll();
+        verify(organizationRepository).findAll(
+                ArgumentMatchers.<Specification<Organization>>any(),
+                any(Pageable.class)
+        );
     }
 
+    @Test
+    void getOrganizations_capsRequestedPageSizeAtFifty() {
+        when(organizationRepository.findAll(
+                ArgumentMatchers.<Specification<Organization>>any(),
+                any(Pageable.class)
+        ))
+                .thenReturn(Page.empty(PageRequest.of(0, 50)));
+
+        service.getOrganizations(0, 10000, "", null);
+
+        ArgumentCaptor<Pageable> pageable =
+                ArgumentCaptor.forClass(Pageable.class);
+        verify(organizationRepository).findAll(
+                ArgumentMatchers.<Specification<Organization>>any(),
+                pageable.capture()
+        );
+        assertEquals(50, pageable.getValue().getPageSize());
+    }
 
     @Test
-    void getAllOrganizations_whenNoOrganizationsExist_returnsEmptyList() {
+    void getOrganizationsUsesSearchAndStatusFilters() {
+        Organization organization = Organization.builder()
+                .id(1L)
+                .name("Acme")
+                .status(Status.ACTIVE)
+                .planType(PlanType.STARTER)
+                .build();
+        when(organizationRepository.findAll(
+                ArgumentMatchers.<Specification<Organization>>any(),
+                any(Pageable.class)
+        )).thenReturn(new PageImpl<>(
+                List.of(organization),
+                PageRequest.of(0, 20),
+                1
+        ));
 
-        when(organizationRepository.findAll())
-                .thenReturn(Collections.emptyList());
+        Page<OrganizationSummaryResponse> response =
+                service.getOrganizations(0, 20, " Acme ", Status.ACTIVE);
 
-        List<OrganizationSummaryResponse> response =
-                service.getAllOrganizations();
+        assertEquals(1, response.getTotalElements());
+        assertEquals("Acme", response.getContent().get(0).getName());
+        verify(organizationRepository).findAll(
+                ArgumentMatchers.<Specification<Organization>>any(),
+                any(Pageable.class)
+        );
+    }
 
-        assertNotNull(response);
-        assertTrue(response.isEmpty());
+    @Test
+    void getOrganizationSummaryReturnsDatabaseCounts() {
+        when(organizationRepository.count()).thenReturn(5L);
+        when(organizationRepository.countByStatus(Status.ACTIVE)).thenReturn(3L);
+        when(organizationRepository.countByStatus(Status.INACTIVE)).thenReturn(2L);
 
-        verify(organizationRepository).findAll();
+        OrganizationSummaryCountsResponse summary =
+                service.getOrganizationSummary();
+
+        assertEquals(5L, summary.total());
+        assertEquals(3L, summary.active());
+        assertEquals(2L, summary.inactive());
+    }
+
+    @Test
+    void getOrganizationsRejectsInvalidPageValues() {
+        assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.getOrganizations(-1, 20, "", null)
+        );
+        assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.getOrganizations(0, 0, "", null)
+        );
     }
 
 
