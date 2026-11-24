@@ -45,12 +45,18 @@ public interface ProjectTemplateRepository extends JpaRepository<ProjectTemplate
     /**
      * Get all templates with their associated controls (eager loaded)
      */
-    @Query("SELECT DISTINCT pt FROM ProjectTemplate pt LEFT JOIN FETCH pt.controls")
+    @Query("SELECT DISTINCT pt FROM ProjectTemplate pt LEFT JOIN FETCH pt.templateControls tc LEFT JOIN FETCH tc.control")
     List<ProjectTemplate> findAllWithControls();
 
     /**
      * Get template by ID with associated controls (eager loaded)
      */
-    @Query("SELECT DISTINCT pt FROM ProjectTemplate pt LEFT JOIN FETCH pt.controls WHERE pt.id = :id")
+    @Query("SELECT DISTINCT pt FROM ProjectTemplate pt LEFT JOIN FETCH pt.templateControls tc LEFT JOIN FETCH tc.control WHERE pt.id = :id")
     Optional<ProjectTemplate> findByIdWithControls(@Param("id") Long id);
+
+    @Query("SELECT DISTINCT pt FROM ProjectTemplate pt LEFT JOIN FETCH pt.templateControls tc LEFT JOIN FETCH tc.control WHERE pt.isActive = true")
+    List<ProjectTemplate> findAllActiveWithControls();
+
+    @Query("SELECT DISTINCT pt FROM ProjectTemplate pt LEFT JOIN FETCH pt.templateControls tc LEFT JOIN FETCH tc.control WHERE pt.framework = :framework")
+    List<ProjectTemplate> findByFrameworkWithControls(@Param("framework") String framework);
 }

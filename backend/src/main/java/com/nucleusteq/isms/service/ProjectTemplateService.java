@@ -5,6 +5,7 @@ import com.nucleusteq.isms.dto.ProjectTemplateRequest;
 import com.nucleusteq.isms.dto.ProjectTemplateResponse;
 import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.ProjectTemplate;
+import com.nucleusteq.isms.model.TemplateControl;
 import com.nucleusteq.isms.repository.ControlRepository;
 import com.nucleusteq.isms.repository.ProjectTemplateRepository;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
@@ -16,6 +17,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -44,22 +47,12 @@ public class ProjectTemplateService {
                 .isActive(true)
                 .build();
 
-        // Add controls if provided
-        if (request.getControlIds() != null && !request.getControlIds().isEmpty()) {
-            List<Control> controls = controlRepository.findAllById(request.getControlIds());
-            
-            if (controls.isEmpty()) {
-                log.warn("No controls found for the provided control IDs");
-            } else {
-                projectTemplate.setControls(controls);
-                log.info("Added {} controls to template", controls.size());
-            }
-        }
+        projectTemplate.setTemplateControls(buildTemplateControls(projectTemplate, request.getControlIds()));
 
         ProjectTemplate saved = repository.save(projectTemplate);
         log.info("Project template created successfully with ID: {} with {} controls", 
                 saved.getId(),
-                saved.getControls() != null ? saved.getControls().size() : 0);
+                saved.getTemplateControls().size());
 
         return mapToResponse(saved);
     }
@@ -86,7 +79,7 @@ public class ProjectTemplateService {
     public ProjectTemplateResponse update(Long id, ProjectTemplateRequest request) {
         log.info("Updating project template with ID: {}", id);
 
-        ProjectTemplate existing = repository.findById(id)
+        ProjectTemplate existing = repository.findByIdWithControls(id)
                 .orElseThrow(() -> {
                     log.error("Project template not found with ID: {}", id);
                     return new ResourceNotFoundException("Project template not found");
@@ -107,11 +100,23 @@ public class ProjectTemplateService {
             existing.setVersion(request.getVersion());
         }
 
-        // Update controls if provided
-        if (request.getControlIds() != null && !request.getControlIds().isEmpty()) {
-            List<Control> controls = controlRepository.findAllById(request.getControlIds());
-            existing.setControls(controls);
-            log.info("Updated template with {} controls", controls.size());
+        if (request.getControlIds() != null) {
+            List<TemplateControl> desiredControls =
+                    buildTemplateControls(existing, request.getControlIds());
+            Set<Long> desiredControlIds = desiredControls.stream()
+                    .map(templateControl -> templateControl.getControl().getControlId())
+                    .collect(Collectors.toSet());
+            existing.getTemplateControls().removeIf(templateControl ->
+                    !desiredControlIds.contains(templateControl.getControl().getControlId())
+            );
+            Set<Long> existingControlIds = existing.getTemplateControls().stream()
+                    .map(templateControl -> templateControl.getControl().getControlId())
+                    .collect(Collectors.toSet());
+            desiredControls.stream()
+                    .filter(templateControl ->
+                            !existingControlIds.contains(templateControl.getControl().getControlId()))
+                    .forEach(existing.getTemplateControls()::add);
+            log.info("Updated template with {} controls", existing.getTemplateControls().size());
         }
 
         ProjectTemplate updated = repository.save(existing);
@@ -169,7 +174,7 @@ public class ProjectTemplateService {
     @Transactional(readOnly = true)
     public List<ProjectTemplateResponse> getAllActive() {
         log.info("Fetching all active project templates");
-        return repository.findAllByIsActiveTrue().stream()
+        return repository.findAllActiveWithControls().stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -180,7 +185,7 @@ public class ProjectTemplateService {
     @Transactional(readOnly = true)
     public List<ProjectTemplateResponse> getByFramework(String framework) {
         log.info("Fetching project templates for framework: {}", framework);
-        return repository.findByFramework(framework).stream()
+        return repository.findByFrameworkWithControls(framework).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -195,8 +200,8 @@ public class ProjectTemplateService {
                 .framework(template.getFramework())
                 .version(template.getVersion())
                 .isActive(template.getIsActive())
-                .controlCount(template.getControls() != null ? template.getControls().size() : 0)
-                .templateControlCount(0)
+                .controlCount(template.getTemplateControls() != null ? template.getTemplateControls().size() : 0)
+                .templateControlCount(template.getTemplateControls() != null ? template.getTemplateControls().size() : 0)
                 .createdAt(template.getCreatedAt())
                 .updatedAt(template.getUpdatedAt())
                 .build();
@@ -215,14 +220,50 @@ public class ProjectTemplateService {
                     return new ResourceNotFoundException("Project template not found");
                 });
 
-        if (template.getControls() == null || template.getControls().isEmpty()) {
+        if (template.getTemplateControls() == null || template.getTemplateControls().isEmpty()) {
             log.info("No controls found for template ID: {}", templateId);
             return List.of();
         }
 
-        return template.getControls().stream()
+        return template.getTemplateControls().stream()
+                .map(TemplateControl::getControl)
                 .map(this::mapControlToDTO)
                 .collect(Collectors.toList());
+    }
+
+    private List<TemplateControl> buildTemplateControls(
+            ProjectTemplate template,
+            List<Long> controlIds
+    ) {
+        if (controlIds == null || controlIds.isEmpty()) {
+            return new java.util.ArrayList<>();
+        }
+
+        if (controlIds.stream().anyMatch(id -> id == null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Control IDs cannot contain null values"
+            );
+        }
+        Set<Long> uniqueIds = new HashSet<>(controlIds);
+        if (uniqueIds.size() != controlIds.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Duplicate control IDs are not allowed"
+            );
+        }
+
+        List<Control> controls = controlRepository.findAllById(uniqueIds);
+        if (controls.size() != uniqueIds.size()) {
+            throw new ResourceNotFoundException("One or more selected controls were not found");
+        }
+
+        return controls.stream()
+                .map(control -> TemplateControl.builder()
+                        .template(template)
+                        .control(control)
+                        .build())
+                .collect(Collectors.toCollection(java.util.ArrayList::new));
     }
 
     /**

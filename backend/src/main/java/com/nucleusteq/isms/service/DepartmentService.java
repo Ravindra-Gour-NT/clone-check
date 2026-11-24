@@ -4,7 +4,7 @@ import com.nucleusteq.isms.dto.DepartmentRequestDto;
 import com.nucleusteq.isms.dto.DepartmentRenameRequestDto;
 import com.nucleusteq.isms.dto.DepartmentResponseDto;
 import com.nucleusteq.isms.dto.DepartmentStatusRequestDto;
-import com.nucleusteq.isms.enums.UserRole;
+import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
@@ -15,7 +15,7 @@ import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
-import com.nucleusteq.isms.utils.SecurityUtils;
+import com.nucleusteq.isms.security.AuthorizationContext;
 import com.nucleusteq.isms.validation.DepartmentValidation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,13 +36,14 @@ public class DepartmentService {
     private final UserRepository userRepository;
     private final UserRoleMappingRepository userRoleMappingRepository;
     private final DepartmentValidation departmentValidation;
+    private final AuthorizationService authorizationService;
 
     @Transactional
     public DepartmentResponseDto createDepartment(DepartmentRequestDto requestDto) {
-        User actor = getCurrentUser();
+        getCurrentUser();
         String name = requestDto.getName().trim();
 
-        if (actor.getRole() == UserRole.PORTAL_ADMIN) {
+        if (isPortalAdmin()) {
             departmentValidation.validateGlobalNameAvailable(name);
 
             Department department = departmentRepository.save(
@@ -70,7 +71,7 @@ public class DepartmentService {
             return mapDepartment(department, null);
         }
 
-        Organization organization = getOrganization(actor);
+        Organization organization = getOrganization();
         departmentValidation.validateCustomNameAvailable(organization.getId(), name);
 
         Department department = departmentRepository.save(
@@ -97,8 +98,8 @@ public class DepartmentService {
 
     @Transactional(readOnly = true)
     public List<DepartmentResponseDto> getAllDepartments() {
-        User actor = getCurrentUser();
-        if (actor.getRole() == UserRole.PORTAL_ADMIN) {
+        getCurrentUser();
+        if (isPortalAdmin()) {
             List<DepartmentResponseDto> departments =
                     departmentRepository.findByOrganizationIsNullOrderByNameAsc()
                     .stream()
@@ -108,7 +109,7 @@ public class DepartmentService {
             return departments;
         }
 
-        Organization organization = getOrganization(actor);
+        Organization organization = getOrganization();
         List<DepartmentResponseDto> departments = organizationDepartmentRepository
                 .findAllForOrganization(organization.getId())
                 .stream()
@@ -124,8 +125,8 @@ public class DepartmentService {
 
     @Transactional(readOnly = true)
     public DepartmentResponseDto getDepartmentById(Long id) {
-        User actor = getCurrentUser();
-        if (actor.getRole() == UserRole.PORTAL_ADMIN) {
+        getCurrentUser();
+        if (isPortalAdmin()) {
             Department department = departmentRepository.findById(id)
                     .filter(item -> item.getOrganization() == null)
                     .orElseThrow(() -> departmentNotFound(id));
@@ -133,7 +134,7 @@ public class DepartmentService {
             return mapDepartment(department, null);
         }
 
-        Organization organization = getOrganization(actor);
+        Organization organization = getOrganization();
         OrganizationDepartment assignment =
                 organizationDepartmentRepository
                         .findByDepartment_IdAndOrganization_Id(
@@ -154,14 +155,10 @@ public class DepartmentService {
             Long departmentId,
             DepartmentStatusRequestDto requestDto
     ) {
-        User actor = getCurrentUser();
-        if (actor.getRole() != UserRole.ORG_ADMIN) {
-            throw new AccessDeniedException(
-                    "Only organization admins can change department activation"
-            );
-        }
+        getCurrentUser();
+        authorizationService.validateRole(UserRoleType.ORG_ADMIN);
 
-        Organization organization = getOrganization(actor);
+        Organization organization = getOrganization();
         OrganizationDepartment assignment =
                 organizationDepartmentRepository
                         .findByDepartment_IdAndOrganization_Id(
@@ -189,12 +186,12 @@ public class DepartmentService {
             Long departmentId,
             DepartmentRenameRequestDto requestDto
     ) {
-        User actor = getCurrentUser();
+        getCurrentUser();
         Department department = departmentRepository.findById(departmentId)
                 .orElseThrow(() -> departmentNotFound(departmentId));
         String name = requestDto.getName().trim();
 
-        if (actor.getRole() == UserRole.PORTAL_ADMIN) {
+        if (isPortalAdmin()) {
             if (department.getOrganization() != null) {
                 throw departmentNotFound(departmentId);
             }
@@ -204,7 +201,7 @@ public class DepartmentService {
             return mapDepartment(departmentRepository.save(department), null);
         }
 
-        Organization organization = getOrganization(actor);
+        Organization organization = getOrganization();
         if (department.getOrganization() == null
                 || !department.getOrganization().getId().equals(organization.getId())) {
             throw departmentNotFound(departmentId);
@@ -233,34 +230,38 @@ public class DepartmentService {
     }
 
     private User getCurrentUser() {
-        String email = SecurityUtils.getCurrentUserEmail();
-        if (email == null || email.isBlank()) {
-            throw new AccessDeniedException("Authenticated user is required");
-        }
-
-        User user = userRepository.findByEmail(email)
+        AuthorizationContext context = authorizationService.getCurrentContext();
+        authorizationService.validateAnyRole(
+                UserRoleType.PORTAL_ADMIN,
+                UserRoleType.ORG_ADMIN
+        );
+        User user = userRepository.findById(context.getUserId())
                 .orElseThrow(() -> new AccessDeniedException(
                         "Authenticated user was not found"
                 ));
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new AccessDeniedException("Inactive users cannot manage departments");
         }
-        if (user.getRole() != UserRole.PORTAL_ADMIN
-                && user.getRole() != UserRole.ORG_ADMIN) {
-            throw new AccessDeniedException(
-                    "Only portal admins and organization admins can manage departments"
-            );
-        }
         return user;
     }
 
-    private Organization getOrganization(User user) {
-        if (user.getOrganization() == null) {
+    private Organization getOrganization() {
+        Long organizationId = authorizationService.getCurrentContext().getOrganizationId();
+        if (organizationId == null) {
             throw new AccessDeniedException(
                     "Organization admin is not associated with an organization"
             );
         }
-        return user.getOrganization();
+        authorizationService.validateOrganizationAccess(organizationId);
+        return organizationRepository.findById(organizationId)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Organization admin is not associated with an organization"
+                ));
+    }
+
+    private boolean isPortalAdmin() {
+        return authorizationService.getCurrentContext()
+                .hasRole(UserRoleType.PORTAL_ADMIN);
     }
 
     private ResourceNotFoundException departmentNotFound(Long id) {
