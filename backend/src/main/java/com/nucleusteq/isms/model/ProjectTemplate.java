@@ -45,6 +45,14 @@ public class ProjectTemplate {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
-    @OneToMany(mappedBy = "template", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<TemplateControl> templateControls = new ArrayList<>();
+    @ManyToMany
+    @JoinTable(
+            name = "template_control",
+            joinColumns = @JoinColumn(name = "id", referencedColumnName = "id"),
+            inverseJoinColumns = @JoinColumn(name = "control_id",  referencedColumnName = "control_id")
+    )
+    private List<Control> controls = new ArrayList<>();
 }
+
+
+
