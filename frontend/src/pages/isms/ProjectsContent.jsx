@@ -17,6 +17,7 @@ import { getAllProjectTemplates } from "../../service/projectTemplateApi.js"
 import "./projects-content.css"
 
 const PAGE_SIZE = 20
+const ORGANIZATION_OPTIONS_PAGE_SIZE = 20
 const EMPTY_FORM = {
   organizationId: "",
   templateId: "",
@@ -57,6 +58,11 @@ export function ProjectsContent() {
 
   const [projects, setProjects] = useState([])
   const [organizations, setOrganizations] = useState([])
+  const [organizationSearch, setOrganizationSearch] = useState("")
+  const [organizationOptionsSearch, setOrganizationOptionsSearch] = useState("")
+  const [organizationOptionsPage, setOrganizationOptionsPage] = useState(0)
+  const [organizationOptionsTotalPages, setOrganizationOptionsTotalPages] = useState(1)
+  const [organizationOptionsTotal, setOrganizationOptionsTotal] = useState(0)
   const [templates, setTemplates] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)
@@ -108,10 +114,17 @@ export function ProjectsContent() {
     setErrorMessage("")
     try {
       const [organizationPage, templateList] = await Promise.all([
-        getOrganizations({ status: "ALL" }),
+        getOrganizations({
+          page: 0,
+          size: ORGANIZATION_OPTIONS_PAGE_SIZE,
+          status: "ALL",
+        }),
         getAllProjectTemplates(),
       ])
       setOrganizations(organizationPage.content)
+      setOrganizationOptionsPage(organizationPage.page)
+      setOrganizationOptionsTotalPages(organizationPage.totalPages)
+      setOrganizationOptionsTotal(organizationPage.totalElements)
       setTemplates((templateList ?? []).filter((template) => template.isActive !== false))
     } catch (error) {
       setErrorMessage(getErrorMessage(error, "Could not load organization and template options."))
@@ -120,13 +133,55 @@ export function ProjectsContent() {
     }
   }
 
+  const loadOrganizationOptions = async ({
+    pageNumber,
+    search = organizationOptionsSearch,
+    append = false,
+  }) => {
+    setOptionsLoading(true)
+    setErrorMessage("")
+    try {
+      const result = await getOrganizations({
+        page: pageNumber,
+        size: ORGANIZATION_OPTIONS_PAGE_SIZE,
+        search,
+        status: "ALL",
+      })
+      if (!append && pageNumber === 0) {
+        setOrganizationOptionsSearch(search)
+      }
+      setOrganizations((current) => {
+        const options = append ? [...current, ...result.content] : result.content
+        return Array.from(
+          new Map(options.map((organization) => [organization.id, organization])).values()
+        )
+      })
+      setOrganizationOptionsPage(result.page)
+      setOrganizationOptionsTotalPages(result.totalPages)
+      setOrganizationOptionsTotal(result.totalElements)
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error, "Could not load organizations."))
+    } finally {
+      setOptionsLoading(false)
+    }
+  }
+
+  const searchOrganizationOptions = () => {
+    const search = organizationSearch.trim()
+    setForm((current) => ({ ...current, organizationId: "" }))
+    return loadOrganizationOptions({
+      pageNumber: 0,
+      search,
+    })
+  }
+
   const openCreateForm = async () => {
     setEditingProject(null)
     setForm(EMPTY_FORM)
+    setOrganizationSearch("")
+    setOrganizationOptionsSearch("")
     setFormOpen(true)
-    if (organizations.length === 0 || templates.length === 0) {
-      await loadAssignmentOptions()
-    }
+    await loadAssignmentOptions()
   }
 
   const closeForm = () => {
@@ -351,6 +406,30 @@ export function ProjectsContent() {
           <div className="projects-form-grid">
             {!editingProject && (
               <>
+                <div className="projects-organization-options">
+                  <label>
+                    Search organizations
+                    <input
+                      type="search"
+                      value={organizationSearch}
+                      disabled={optionsLoading}
+                      onChange={(event) => setOrganizationSearch(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault()
+                          searchOrganizationOptions()
+                        }
+                      }}
+                    />
+                  </label>
+                  <Button
+                    variant="secondary"
+                    disabled={optionsLoading}
+                    onClick={searchOrganizationOptions}
+                  >
+                    Search
+                  </Button>
+                </div>
                 <label>
                   Organization
                   <select
@@ -372,6 +451,26 @@ export function ProjectsContent() {
                     ))}
                   </select>
                 </label>
+                <div className="projects-organization-options-meta">
+                  <span>
+                    Showing {organizations.length} of {organizationOptionsTotal} organizations
+                  </span>
+                  {organizationOptionsPage + 1 < organizationOptionsTotalPages && (
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        optionsLoading ||
+                        organizationSearch.trim() !== organizationOptionsSearch
+                      }
+                      onClick={() => loadOrganizationOptions({
+                        pageNumber: organizationOptionsPage + 1,
+                        append: true,
+                      })}
+                    >
+                      {optionsLoading ? "Loading..." : "Load more"}
+                    </Button>
+                  )}
+                </div>
 
                 <label>
                   Project template
