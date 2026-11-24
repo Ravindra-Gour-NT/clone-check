@@ -29,3 +29,29 @@ export async function updateProject(id, { name, status }) {
 export async function deleteProject(id) {
   await api.delete(`/api/projects/${id}`)
 }
+
+export async function getProjectControls(projectId) {
+  const { data } = await api.get(`/api/projects/${projectId}/controls`)
+  return data
+}
+
+export async function updateProjectControlScope(projectId, projectControlId, { isDisabled, reason }) {
+  const { data } = await api.patch(
+    `/api/projects/${projectId}/controls/${projectControlId}/scope`,
+    { isDisabled, reason },
+  )
+  return data
+}
+
+export async function addProjectControl(projectId, { controlId, reason }) {
+  const { data } = await api.post(`/api/projects/${projectId}/controls`, { controlId, reason })
+  return data
+}
+
+export async function assignProjectControlDepartment(projectId, projectControlId, departmentId) {
+  const { data } = await api.put(
+    `/api/projects/${projectId}/controls/${projectControlId}/department`,
+    { departmentId },
+  )
+  return data
+}
