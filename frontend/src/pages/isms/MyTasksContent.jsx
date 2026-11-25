@@ -8,8 +8,11 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
+import { Modal } from "../../components/modal/Modal.jsx"
+import { Toast } from "../../components/toast/Toast.jsx"
 import { getControls } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
+import { workflowApi } from "../../service/workflowApi.js"
 
 const PAGE_SIZE = 10
 
@@ -68,6 +71,33 @@ function TaskEvidenceBar({ total, withFile }) {
  * Note: the backend has no per-user assignment or dueDate field yet, so this queue is scoped
  * to "all pending evidence work" rather than "work assigned to me" until that lands.
  */
+function normalizeMvp2Task(pc) {
+  const status = String(pc.currentStatus || "").toUpperCase()
+  const taskStatus =
+    status === "ALLOCATED_COLLECTOR" || status === "ALLOCATED_DEPT"
+      ? "not-started"
+      : ["SUBMITTED", "DEPT_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", "FINALIZED"].includes(status)
+      ? "completed"
+      : "in-progress"
+  return {
+    id: pc.id,
+    projectId: pc.projectId,
+    projectControlId: pc.id,
+    controlId: pc.controlLibraryId,
+    controlCode: pc.controlCode ?? null,
+    title: pc.controlName ?? pc.controlDescription ?? "Untitled",
+    familyId: pc.category ?? pc.framework,
+    isActive: !pc.isDisabled,
+    evidenceTotal: 1,
+    evidenceWithFile: pc.evidenceCount > 0 ? 1 : 0,
+    updatedDate: pc.updatedAt,
+    dueDate: pc.dueDate ?? null,
+    currentStatus: status,
+    isMvp2: true,
+    taskStatus,
+  }
+}
+
 export function MyTasksContent() {
   const [tasks, setTasks] = useState([])
   const [familyLookup, setFamilyLookup] = useState({})
@@ -76,24 +106,70 @@ export function MyTasksContent() {
   const [statusFilter, setStatusFilter] = useState("pending") // "pending" | "not-started" | "in-progress" | "completed" | "all"
   const [page, setPage] = useState(1)
   const [taskForEvidence, setTaskForEvidence] = useState(null)
+  const [submitModalTask, setSubmitModalTask] = useState(null)
+  const [evidenceForm, setEvidenceForm] = useState({ fileName: "", fileUrl: "", description: "", comment: "" })
+  const [submitting, setSubmitting] = useState(false)
+  const [toastVisible, setToastVisible] = useState(false)
+  const [toastMessage, setToastMessage] = useState("")
 
   const loadTasks = async () => {
     try {
-      const [controlsRes, familiesRes] = await Promise.all([
-        getControls(),
+      const [mvp2Tasks, familiesRes] = await Promise.all([
+        workflowApi.getMyTasks().catch(() => []),
         getAllControlFamilies().catch(() => null),
       ])
+      if (Array.isArray(familiesRes)) {
+        setFamilyLookup(Object.fromEntries(familiesRes.map((f) => [f.controlFamilyId ?? f.id, f.name])))
+      }
+      if (Array.isArray(mvp2Tasks) && mvp2Tasks.length > 0) {
+        setTasks(mvp2Tasks.map(normalizeMvp2Task))
+        return
+      }
+      const controlsRes = await getControls()
       const list = Array.isArray(controlsRes)
         ? controlsRes.map(normalizeTask).filter((t) => t.isActive && t.taskStatus != null)
         : []
       setTasks(list)
-      if (Array.isArray(familiesRes)) {
-        setFamilyLookup(Object.fromEntries(familiesRes.map((f) => [f.controlFamilyId ?? f.id, f.name])))
-      }
     } catch (err) {
       console.error("Failed to load tasks", err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleStartProgress = async (task) => {
+    try {
+      await workflowApi.startProgress(task.projectId, task.projectControlId)
+      setToastMessage(`Started progress on ${task.controlCode ?? task.id}`)
+      setToastVisible(true)
+      await loadTasks()
+    } catch (err) {
+      setToastMessage(err.response?.data?.error?.message ?? "Failed to start progress")
+      setToastVisible(true)
+    }
+  }
+
+  const handleSubmitMvp2Evidence = async (e) => {
+    e.preventDefault()
+    if (!submitModalTask) return
+    setSubmitting(true)
+    try {
+      await workflowApi.submitEvidence(submitModalTask.projectId, submitModalTask.projectControlId, {
+        fileName: evidenceForm.fileName.trim(),
+        fileUrl: evidenceForm.fileUrl.trim(),
+        description: evidenceForm.description.trim(),
+        comment: evidenceForm.comment.trim() || null,
+      })
+      setToastMessage(`Evidence submitted for ${submitModalTask.controlCode ?? submitModalTask.id}`)
+      setToastVisible(true)
+      setSubmitModalTask(null)
+      setEvidenceForm({ fileName: "", fileUrl: "", description: "", comment: "" })
+      await loadTasks()
+    } catch (err) {
+      setToastMessage(err.response?.data?.error?.message ?? err.response?.data?.message ?? "Failed to submit evidence")
+      setToastVisible(true)
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -240,11 +316,25 @@ export function MyTasksContent() {
                       <td className="controls-table-td-date">
                         <DateDisplay value={task.updatedDate} />
                       </td>
-                      <td className="controls-table-td-date my-tasks-note">Not set</td>
+                      <td className="controls-table-td-date my-tasks-note">
+                        {task.dueDate ? <DateDisplay value={task.dueDate} /> : "Not set"}
+                      </td>
                       <td className="controls-table-td-actions">
-                        <Button variant="secondary" onClick={() => setTaskForEvidence(task)}>
-                          Upload Evidence
-                        </Button>
+                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                          {task.isMvp2 && task.currentStatus === "ALLOCATED_COLLECTOR" && (
+                            <Button variant="primary" size="sm" onClick={() => handleStartProgress(task)}>
+                              Start Progress
+                            </Button>
+                          )}
+                          {task.isMvp2 && ["IN_PROGRESS", "SELF_REVIEW", "INTERNAL_REJECTED"].includes(task.currentStatus) && (
+                            <Button variant="primary" size="sm" onClick={() => setSubmitModalTask(task)}>
+                              Submit Evidence
+                            </Button>
+                          )}
+                          <Button variant="secondary" size="sm" onClick={() => setTaskForEvidence(task)}>
+                            {task.isMvp2 ? "Audit & Files" : "Upload Evidence"}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -266,10 +356,76 @@ export function MyTasksContent() {
       <ManageEvidenceDrawer
         open={!!taskForEvidence}
         onClose={() => setTaskForEvidence(null)}
-        controlId={taskForEvidence?.id}
+        controlId={taskForEvidence?.controlId ?? taskForEvidence?.id}
         controlCode={taskForEvidence?.controlCode}
+        projectId={taskForEvidence?.projectId ?? null}
+        projectControlId={taskForEvidence?.projectControlId ?? null}
         onEvidenceUpdated={loadTasks}
       />
+
+      <Modal
+        open={!!submitModalTask}
+        onClose={() => setSubmitModalTask(null)}
+        title={`Submit Evidence — ${submitModalTask?.controlCode ?? ""}`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setSubmitModalTask(null)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleSubmitMvp2Evidence} disabled={submitting}>
+              {submitting ? "Submitting..." : "Submit Evidence"}
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleSubmitMvp2Evidence} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.875rem" }}>
+            <span>File Name *</span>
+            <input
+              type="text"
+              required
+              value={evidenceForm.fileName}
+              onChange={(e) => setEvidenceForm((p) => ({ ...p, fileName: e.target.value }))}
+              placeholder="e.g. iam-policy-2026.pdf"
+              style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.875rem" }}>
+            <span>File URL *</span>
+            <input
+              type="url"
+              required
+              value={evidenceForm.fileUrl}
+              onChange={(e) => setEvidenceForm((p) => ({ ...p, fileUrl: e.target.value }))}
+              placeholder="https://storage.example.com/evidence/iam-policy-2026.pdf"
+              style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.875rem" }}>
+            <span>Description * (min 5 chars)</span>
+            <textarea
+              required
+              rows={3}
+              value={evidenceForm.description}
+              onChange={(e) => setEvidenceForm((p) => ({ ...p, description: e.target.value }))}
+              placeholder="Describe what this evidence demonstrates..."
+              style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.875rem" }}>
+            <span>Reviewer Note (optional)</span>
+            <input
+              type="text"
+              value={evidenceForm.comment}
+              onChange={(e) => setEvidenceForm((p) => ({ ...p, comment: e.target.value }))}
+              placeholder="Optional note for reviewer"
+              style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+            />
+          </label>
+        </form>
+      </Modal>
+
+      <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
     </div>
   )
 }

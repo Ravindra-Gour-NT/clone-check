@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from "react"
+import React, { useState, useMemo, useEffect, useCallback } from "react"
+import { useSelector } from "react-redux"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "../../pages/isms/isms-dashboard.css"
@@ -8,10 +9,14 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import { Modal } from "../../components/modal/Modal.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { getControls } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js"
+import { projectApi } from "../../service/projectApi.js"
+import { projectScopingApi } from "../../service/projectScopingApi.js"
+import { workflowApi } from "../../service/workflowApi.js"
 
 const PAGE_SIZE = 10
 
@@ -42,7 +47,30 @@ function normalizeReviewItem(d) {
  * Accept/Reject are LOCAL ONLY: there is no backend workflow-transition endpoint yet
  * (12-step FSM isn't implemented), so decisions here don't persist past a page refresh.
  */
+function normalizeMvp2ReviewItem(pc) {
+  return {
+    id: pc.id,
+    projectId: pc.projectId,
+    projectControlId: pc.id,
+    controlId: pc.controlLibraryId,
+    controlCode: pc.controlCode ?? null,
+    title: pc.controlName ?? pc.controlDescription ?? "Untitled",
+    familyId: pc.category ?? pc.framework,
+    tscId: pc.currentStatus,
+    isActive: !pc.isDisabled,
+    updatedDate: pc.updatedAt,
+    currentStatus: pc.currentStatus,
+    isMvp2: true,
+    auditReady: ["SUBMITTED", "DEPT_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW"].includes(
+      String(pc.currentStatus || "").toUpperCase()
+    ),
+  }
+}
+
 export function ReviewQueueContent() {
+  const userObj = useSelector((state) => state.auth?.user)
+  const orgId = userObj?.organizationId ?? userObj?.organization?.id ?? userObj?.data?.organizationId
+
   const [items, setItems] = useState([])
   const [familyLookup, setFamilyLookup] = useState({})
   const [tscLookup, setTscLookup] = useState({})
@@ -52,41 +80,57 @@ export function ReviewQueueContent() {
   const [showReviewed, setShowReviewed] = useState(false)
   const [decisions, setDecisions] = useState({}) // { [controlId]: "accepted" | "rejected" }
   const [itemForEvidence, setItemForEvidence] = useState(null)
+  const [rejectModalItem, setRejectModalItem] = useState(null)
+  const [rejectComment, setRejectComment] = useState("")
+  const [submitting, setSubmitting] = useState(false)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
 
-  useEffect(() => {
-    let cancelled = false
+  const loadReviewQueue = useCallback(async () => {
     setLoading(true)
-    async function load() {
-      try {
-        const [controlsRes, familiesRes, criteriaRes] = await Promise.all([
-          getControls(),
-          getAllControlFamilies().catch(() => null),
-          getAllCriteria().catch(() => null),
-        ])
-        if (cancelled) return
-        const list = Array.isArray(controlsRes)
-          ? controlsRes.map(normalizeReviewItem).filter((i) => i.auditReady)
-          : []
-        setItems(list)
-        if (Array.isArray(familiesRes)) {
-          setFamilyLookup(Object.fromEntries(familiesRes.map((f) => [f.controlFamilyId ?? f.id, f.name])))
-        }
-        if (Array.isArray(criteriaRes)) {
-          setTscLookup(Object.fromEntries(criteriaRes.map((c) => [c.trustServicesCriteriaId ?? c.id, c.name])))
-        }
-      } catch (err) {
-        console.error("Failed to load review queue", err)
-      } finally {
-        if (!cancelled) setLoading(false)
+    try {
+      const [familiesRes, criteriaRes, projectsPage] = await Promise.all([
+        getAllControlFamilies().catch(() => null),
+        getAllCriteria().catch(() => null),
+        orgId ? projectApi.getOrgProjects(orgId, { page: 0, size: 50 }).catch(() => null) : Promise.resolve(null),
+      ])
+      if (Array.isArray(familiesRes)) {
+        setFamilyLookup(Object.fromEntries(familiesRes.map((f) => [f.controlFamilyId ?? f.id, f.name])))
       }
+      if (Array.isArray(criteriaRes)) {
+        setTscLookup(Object.fromEntries(criteriaRes.map((c) => [c.trustServicesCriteriaId ?? c.id, c.name])))
+      }
+
+      const projList = Array.isArray(projectsPage?.content) ? projectsPage.content : []
+      if (projList.length > 0) {
+        const controlPages = await Promise.all(
+          projList.map((p) =>
+            projectScopingApi.getProjectControls(p.id, { includeDisabled: false, size: 100 }).catch(() => null)
+          )
+        )
+        const mvp2Items = controlPages
+          .flatMap((pg) => (Array.isArray(pg?.content) ? pg.content : []))
+          .map(normalizeMvp2ReviewItem)
+          .filter((i) => i.auditReady)
+        setItems(mvp2Items)
+        return
+      }
+
+      const controlsRes = await getControls()
+      const list = Array.isArray(controlsRes)
+        ? controlsRes.map(normalizeReviewItem).filter((i) => i.auditReady)
+        : []
+      setItems(list)
+    } catch (err) {
+      console.error("Failed to load review queue", err)
+    } finally {
+      setLoading(false)
     }
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  }, [orgId])
+
+  useEffect(() => {
+    loadReviewQueue()
+  }, [loadReviewQueue])
 
   const metrics = useMemo(() => {
     const decided = Object.values(decisions)
@@ -119,12 +163,67 @@ export function ReviewQueueContent() {
     [filteredItems, safePage]
   )
 
-  const handleDecision = (item, decision) => {
-    setDecisions((prev) => ({ ...prev, [item.id]: decision }))
-    setToastMessage(
-      `"${item.controlCode ?? item.title}" marked ${decision} (local only — backend workflow transition not yet implemented).`
-    )
-    setToastVisible(true)
+  const handleDecision = async (item, decision) => {
+    if (!item.isMvp2) {
+      setDecisions((prev) => ({ ...prev, [item.id]: decision }))
+      setToastMessage(`"${item.controlCode ?? item.title}" marked ${decision}.`)
+      setToastVisible(true)
+      return
+    }
+
+    if (decision === "rejected") {
+      setRejectModalItem(item)
+      setRejectComment("")
+      return
+    }
+
+    try {
+      const status = String(item.currentStatus || "").toUpperCase()
+      if (status === "INTERNAL_ACCEPTED" || status === "EXTERNAL_REVIEW") {
+        await workflowApi.acceptExternalReview(item.projectId, item.projectControlId, "Finalized via Review Queue")
+      } else {
+        await workflowApi.acceptDeptReview(item.projectId, item.projectControlId, "Accepted via Review Queue")
+      }
+      setDecisions((prev) => ({ ...prev, [item.id]: "accepted" }))
+      setToastMessage(`"${item.controlCode ?? item.title}" accepted!`)
+      setToastVisible(true)
+      await loadReviewQueue()
+    } catch (err) {
+      setToastMessage(err.response?.data?.error?.message ?? err.response?.data?.message ?? "Review action failed")
+      setToastVisible(true)
+    }
+  }
+
+  const handleConfirmReject = async () => {
+    if (!rejectModalItem || !rejectComment.trim()) return
+    setSubmitting(true)
+    try {
+      const status = String(rejectModalItem.currentStatus || "").toUpperCase()
+      if (status === "INTERNAL_ACCEPTED" || status === "EXTERNAL_REVIEW") {
+        await workflowApi.gapExternalReview(
+          rejectModalItem.projectId,
+          rejectModalItem.projectControlId,
+          rejectComment.trim()
+        )
+      } else {
+        await workflowApi.rejectDeptReview(
+          rejectModalItem.projectId,
+          rejectModalItem.projectControlId,
+          rejectComment.trim()
+        )
+      }
+      setDecisions((prev) => ({ ...prev, [rejectModalItem.id]: "rejected" }))
+      setToastMessage(`"${rejectModalItem.controlCode ?? rejectModalItem.title}" sent back for remediation.`)
+      setToastVisible(true)
+      setRejectModalItem(null)
+      setRejectComment("")
+      await loadReviewQueue()
+    } catch (err) {
+      setToastMessage(err.response?.data?.error?.message ?? err.response?.data?.message ?? "Reject action failed")
+      setToastVisible(true)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -262,9 +361,40 @@ export function ReviewQueueContent() {
       <ManageEvidenceDrawer
         open={!!itemForEvidence}
         onClose={() => setItemForEvidence(null)}
-        controlId={itemForEvidence?.id}
+        controlId={itemForEvidence?.controlId ?? itemForEvidence?.id}
         controlCode={itemForEvidence?.controlCode}
+        projectId={itemForEvidence?.projectId ?? null}
+        projectControlId={itemForEvidence?.projectControlId ?? null}
       />
+
+      <Modal
+        open={!!rejectModalItem}
+        onClose={() => setRejectModalItem(null)}
+        title={`Remediation Feedback — ${rejectModalItem?.controlCode ?? ""}`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRejectModalItem(null)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleConfirmReject} disabled={submitting || !rejectComment.trim()}>
+              {submitting ? "Submitting..." : "Confirm Reject / Gap"}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <p style={{ margin: 0, fontSize: "0.875rem", color: "#475569" }}>
+            Provide a mandatory explanation of what evidence is missing or needs remediation.
+          </p>
+          <textarea
+            rows={4}
+            value={rejectComment}
+            onChange={(e) => setRejectComment(e.target.value)}
+            placeholder="Describe the remediation required..."
+            style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+          />
+        </div>
+      </Modal>
 
       <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
     </div>

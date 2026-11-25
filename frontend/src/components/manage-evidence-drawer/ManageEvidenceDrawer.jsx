@@ -4,6 +4,7 @@ import { Button } from "../button/Button.jsx"
 import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
+import { workflowApi } from "../../service/workflowApi.js"
 import { validateComment } from "../../utils/validations.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconEye from "../../assets/icons/eye.svg"
@@ -33,7 +34,19 @@ function getFileDisplayName(att) {
   return full || "File"
 }
 
-export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, onEvidenceUpdated }) {
+export function ManageEvidenceDrawer({
+  open,
+  onClose,
+  controlId,
+  controlCode,
+  projectId = null,
+  projectControlId = null,
+  onEvidenceUpdated,
+}) {
+  const [activeTab, setActiveTab] = useState("files")
+  const [timeline, setTimeline] = useState([])
+  const [timelineLoading, setTimelineLoading] = useState(false)
+  const [timelineError, setTimelineError] = useState(null)
   const [control, setControl] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -43,6 +56,24 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const [commentModalOpen, setCommentModalOpen] = useState(false)
   const [commentModalEvidenceId, setCommentModalEvidenceId] = useState(null)
   const [commentDraft, setCommentDraft] = useState("")
+
+  useEffect(() => {
+    if (!open) {
+      setActiveTab("files")
+      setTimeline([])
+      setTimelineError(null)
+      return
+    }
+    if (activeTab === "history" && projectId && projectControlId) {
+      setTimelineLoading(true)
+      setTimelineError(null)
+      workflowApi
+        .getControlTimeline(projectId, projectControlId)
+        .then((rows) => setTimeline(Array.isArray(rows) ? rows : []))
+        .catch(() => setTimelineError("Failed to load audit history"))
+        .finally(() => setTimelineLoading(false))
+    }
+  }, [open, activeTab, projectId, projectControlId])
 
   useEffect(() => {
     if (!open || !controlId) {
@@ -173,6 +204,63 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
             </Button>
           }
       >
+        {projectId && projectControlId && (
+          <div style={{ display: "flex", gap: "8px", marginBottom: "14px", borderBottom: "1px solid #e2e8f0", paddingBottom: "8px" }}>
+            <Button
+              variant={activeTab === "files" ? "primary" : "ghost"}
+              size="sm"
+              onClick={() => setActiveTab("files")}
+            >
+              Files
+            </Button>
+            <Button
+              variant={activeTab === "history" ? "primary" : "ghost"}
+              size="sm"
+              onClick={() => setActiveTab("history")}
+            >
+              Audit History
+            </Button>
+          </div>
+        )}
+        {activeTab === "history" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            {timelineLoading ? (
+              <div>Loading audit history...</div>
+            ) : timelineError ? (
+              <div role="alert" style={{ color: "#dc2626" }}>{timelineError}</div>
+            ) : timeline.length === 0 ? (
+              <div style={{ color: "#64748b" }}>No status transitions recorded yet.</div>
+            ) : (
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "12px" }}>
+                {timeline.map((item) => (
+                  <li
+                    key={item.id}
+                    style={{
+                      borderLeft: "3px solid #2563eb",
+                      paddingLeft: "12px",
+                      paddingTop: "4px",
+                      paddingBottom: "4px",
+                      background: "#f8fafc",
+                      borderRadius: "0 6px 6px 0",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "#64748b" }}>
+                      <strong>{item.changedByUserName || "System"}</strong>
+                      <span>{item.changedAt ? new Date(item.changedAt).toLocaleString() : "—"}</span>
+                    </div>
+                    <div style={{ margin: "4px 0", fontSize: "0.82rem", fontWeight: 600 }}>
+                      <span>{item.fromStatus || "START"}</span> → <span style={{ color: "#2563eb" }}>{item.toStatus}</span>
+                    </div>
+                    {item.comment && (
+                      <div style={{ fontSize: "0.84rem", color: "#334155" }}>{item.comment}</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+        <>
         {loading && (
             <div className="manage-evidence-loading" aria-live="polite">
               Loading evidence…
@@ -371,6 +459,8 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                 )}
               </div>
             </div>
+        )}
+        </>
         )}
       </Drawer>
 
