@@ -13,6 +13,10 @@ import java.util.Optional;
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
 
+    @Override
+    @EntityGraph(attributePaths = {"organization", "template", "createdBy"})
+    Page<Project> findAll(Pageable pageable);
+
     /** Non-paginated — use only when full list is required (e.g. export) */
     List<Project> findByOrganizationId(Long organizationId);
 
@@ -23,4 +27,6 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     Optional<Project> findByOrganizationIdAndName(Long organizationId, String name);
 
     boolean existsByOrganizationIdAndName(Long organizationId, String name);
+
+    boolean existsByName(String name);
 }
