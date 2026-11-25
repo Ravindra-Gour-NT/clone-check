@@ -13,7 +13,7 @@ import {
   getProjects,
   updateProject,
 } from "../../service/projectApi.js"
-import { getAllProjectTemplates } from "../../service/projectTemplateApi.js"
+import { templateApi } from "../../service/templateApi.js"
 import "./projects-content.css"
 
 const PAGE_SIZE = 20
@@ -109,10 +109,10 @@ export function ProjectsContent() {
     try {
       const [organizationPage, templateList] = await Promise.all([
         getOrganizations({ status: "ALL" }),
-        getAllProjectTemplates(),
+        templateApi.getAllTemplates({ activeOnly: true }),
       ])
       setOrganizations(organizationPage.content)
-      setTemplates((templateList ?? []).filter((template) => template.isActive !== false))
+      setTemplates(templateList)
     } catch (error) {
       setErrorMessage(getErrorMessage(error, "Could not load organization and template options."))
     } finally {

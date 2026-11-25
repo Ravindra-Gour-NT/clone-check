@@ -15,6 +15,16 @@ export const templateApi = {
     })
   },
 
+  /** Global controls library (the only valid source of template control ids). */
+  getLibraryControls: async ({ framework } = {}) => {
+    return getCached(`controls-library_${framework || "all"}`, async () => {
+      const res = await api.get("/api/v1/controls-library", {
+        params: framework ? { framework } : undefined,
+      })
+      return res.data?.data ?? []
+    })
+  },
+
   getTemplateById: async (id) => {
     const res = await api.get(`${BASE}/${id}`)
     return res.data?.data

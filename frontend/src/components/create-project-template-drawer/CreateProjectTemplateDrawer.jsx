@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
-import { getControls } from "../../service/controlApi.js"
+import { templateApi } from "../../service/templateApi.js"
 import "../drawer/drawer.css"
 import "./create-project-template-drawer.css"
 
@@ -35,11 +35,12 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
     const fetchControls = async () => {
       setLoading(true)
       try {
-        const controlsRes = await getControls()
-        const formatted = controlsRes.map((c) => ({
+        // Template controls must come from the controls library (ids are controls_library ids)
+        const libraryControls = await templateApi.getLibraryControls()
+        const formatted = libraryControls.map((c) => ({
           id: c.id,
-          code: c.controlCode ?? "N/A",
-          title: c.controlStatement ?? "Untitled",
+          code: c.code ?? "N/A",
+          title: c.name ?? "Untitled",
         }))
         setControls(formatted)
       } catch (err) {
