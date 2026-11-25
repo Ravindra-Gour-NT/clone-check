@@ -40,6 +40,48 @@ class WorkflowControllerTest {
     }
 
     @Test
+    void orgReviewAccept_returns200() throws Exception {
+        when(workflowService.orgReviewAccept(eq(10L), eq(50L), any()))
+                .thenReturn(ProjectControlDto.builder().id(50L).currentStatus("INTERNAL_ACCEPTED").build());
+
+        mockMvc.perform(post("/api/v1/projects/10/controls/50/org-review/accept"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentStatus").value("INTERNAL_ACCEPTED"));
+    }
+
+    @Test
+    void orgReviewReject_withoutBody_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/projects/10/controls/50/org-review/reject"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void startExternalReview_returns200() throws Exception {
+        when(workflowService.startExternalReview(eq(10L), eq(50L), any()))
+                .thenReturn(ProjectControlDto.builder().id(50L).currentStatus("EXTERNAL_REVIEW").build());
+
+        mockMvc.perform(post("/api/v1/projects/10/controls/50/external-review/start"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentStatus").value("EXTERNAL_REVIEW"));
+    }
+
+    @Test
+    void getQueue_parsesStageAndReturnsList() throws Exception {
+        when(workflowService.getQueue(com.nucleusteq.isms.enums.WorkflowQueueStage.ORG_REVIEW, 3L))
+                .thenReturn(List.of(ProjectControlDto.builder().id(50L).currentStatus("ORG_REVIEW").build()));
+
+        mockMvc.perform(get("/api/v1/workflow/queue").param("stage", "ORG_REVIEW").param("organizationId", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].currentStatus").value("ORG_REVIEW"));
+    }
+
+    @Test
+    void getQueue_unknownStage_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/workflow/queue").param("stage", "NOPE"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void assignCollector_returns200() throws Exception {
         ProjectControlDto dto = ProjectControlDto.builder().id(50L).currentStatus("ALLOCATED_COLLECTOR").build();
         when(workflowService.assignCollector(eq(10L), eq(50L), any(CollectorAssignRequest.class))).thenReturn(dto);

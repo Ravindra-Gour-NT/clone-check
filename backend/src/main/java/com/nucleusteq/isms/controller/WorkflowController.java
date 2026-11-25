@@ -3,6 +3,7 @@ package com.nucleusteq.isms.controller;
 import com.nucleusteq.isms.dto.ApiResponse;
 import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
 import com.nucleusteq.isms.dto.workflow.*;
+import com.nucleusteq.isms.enums.WorkflowQueueStage;
 import com.nucleusteq.isms.service.WorkflowFsmService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -90,6 +91,39 @@ public class WorkflowController {
         return ResponseEntity.ok(ApiResponse.success("Evidence rejected and reverted to IN_PROGRESS", updated));
     }
 
+    @PostMapping("/projects/{projectId}/controls/{controlId}/org-review/accept")
+    @PreAuthorize("hasAnyRole('ORG_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    public ResponseEntity<ApiResponse<ProjectControlDto>> orgReviewAccept(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @Valid @RequestBody(required = false) StatusTransitionRequest request
+    ) {
+        ProjectControlDto updated = workflowService.orgReviewAccept(projectId, controlId, request);
+        return ResponseEntity.ok(ApiResponse.success("Accepted by org-level internal review", updated));
+    }
+
+    @PostMapping("/projects/{projectId}/controls/{controlId}/org-review/reject")
+    @PreAuthorize("hasAnyRole('ORG_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    public ResponseEntity<ApiResponse<ProjectControlDto>> orgReviewReject(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @Valid @RequestBody StatusTransitionRequest request
+    ) {
+        ProjectControlDto updated = workflowService.orgReviewReject(projectId, controlId, request);
+        return ResponseEntity.ok(ApiResponse.success("Rejected by org review and reverted to IN_PROGRESS", updated));
+    }
+
+    @PostMapping("/projects/{projectId}/controls/{controlId}/external-review/start")
+    @PreAuthorize("hasAnyRole('EXTERNAL_AUDITOR', 'PORTAL_ADMIN')")
+    public ResponseEntity<ApiResponse<ProjectControlDto>> startExternalReview(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @Valid @RequestBody(required = false) StatusTransitionRequest request
+    ) {
+        ProjectControlDto updated = workflowService.startExternalReview(projectId, controlId, request);
+        return ResponseEntity.ok(ApiResponse.success("External review started", updated));
+    }
+
     @PostMapping("/projects/{projectId}/controls/{controlId}/external-review/accept")
     @PreAuthorize("hasAnyRole('EXTERNAL_AUDITOR', 'PORTAL_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> externalReviewAccept(
@@ -98,7 +132,7 @@ public class WorkflowController {
             @Valid @RequestBody(required = false) StatusTransitionRequest request
     ) {
         ProjectControlDto updated = workflowService.externalReviewAccept(projectId, controlId, request);
-        return ResponseEntity.ok(ApiResponse.success("Control finalized and locked by external auditor", updated));
+        return ResponseEntity.ok(ApiResponse.success("Control accepted externally, finalized and locked", updated));
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/external-review/gap")
@@ -110,6 +144,17 @@ public class WorkflowController {
     ) {
         ProjectControlDto updated = workflowService.externalReviewGap(projectId, controlId, request);
         return ResponseEntity.ok(ApiResponse.success("Gap logged and reverted to DEPT_REVIEW", updated));
+    }
+
+    /** Work queue for a workflow stage: ASSIGNMENT, DEPT_REVIEW, ORG_REVIEW or EXTERNAL_REVIEW. */
+    @GetMapping("/workflow/queue")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR')")
+    public ResponseEntity<ApiResponse<List<ProjectControlDto>>> getQueue(
+            @RequestParam WorkflowQueueStage stage,
+            @RequestParam(required = false) Long organizationId
+    ) {
+        List<ProjectControlDto> queue = workflowService.getQueue(stage, organizationId);
+        return ResponseEntity.ok(ApiResponse.success("Workflow queue fetched successfully", queue));
     }
 
     @GetMapping("/tasks/my")

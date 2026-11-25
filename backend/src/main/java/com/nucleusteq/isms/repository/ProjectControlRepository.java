@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +37,34 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
             Pageable pageable);
 
     Optional<ProjectControl> findByIdAndProjectId(Long id, Long projectId);
+
+    /** Work queue across all non-archived projects of an organization, oldest first. */
+    @EntityGraph(attributePaths = {"project", "controlLibrary", "assignedDept", "assignedUser"})
+    @Query("""
+            SELECT pc FROM ProjectControl pc
+            WHERE pc.organization.id = :orgId
+              AND pc.isDisabled = false
+              AND pc.currentStatus IN :statuses
+              AND pc.project.status <> 'ARCHIVED'
+            ORDER BY pc.updatedAt ASC
+            """)
+    List<ProjectControl> findQueue(@Param("orgId") Long orgId,
+                                   @Param("statuses") Collection<String> statuses);
+
+    /** Same queue restricted to the given departments (Dept Head / Dept Internal Auditor). */
+    @EntityGraph(attributePaths = {"project", "controlLibrary", "assignedDept", "assignedUser"})
+    @Query("""
+            SELECT pc FROM ProjectControl pc
+            WHERE pc.organization.id = :orgId
+              AND pc.isDisabled = false
+              AND pc.currentStatus IN :statuses
+              AND pc.project.status <> 'ARCHIVED'
+              AND pc.assignedDept.id IN :deptIds
+            ORDER BY pc.updatedAt ASC
+            """)
+    List<ProjectControl> findQueueForDepartments(@Param("orgId") Long orgId,
+                                                 @Param("statuses") Collection<String> statuses,
+                                                 @Param("deptIds") Collection<Long> deptIds);
 
     List<ProjectControl> findByIdInAndProjectId(List<Long> ids, Long projectId);
 

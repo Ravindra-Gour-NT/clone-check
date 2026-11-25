@@ -83,15 +83,38 @@ class ProjectScopingServiceTest {
     }
 
     @Test
-    void disableControl_alreadyDisabled_throwsIllegalArgument() {
+    void disableControl_alreadyDisabled_isIdempotent() {
         control.setIsDisabled(true);
+        control.setCurrentStatus(ProjectControlStatus.DISABLED.name());
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).isDisabled(true).build());
 
         ControlScopingRequest req = ControlScopingRequest.builder().reason("Duplicate disable attempt").build();
 
+        assertThat(scopingService.disableControl(10L, 50L, req).getIsDisabled()).isTrue();
+        verify(projectControlRepository, never()).save(any());
+        verify(helper, never()).recordStatusHistory(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void disableControl_afterWorkStarted_isRejected() {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+
+        ControlScopingRequest req = ControlScopingRequest.builder().reason("Not applicable to us").build();
+
         assertThatThrownBy(() -> scopingService.disableControl(10L, 50L, req))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("already disabled");
+                .hasMessageContaining("already in workflow");
+    }
+
+    @Test
+    void enableControl_notDisabled_isIdempotent() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).isDisabled(false).build());
+
+        assertThat(scopingService.enableControl(10L, 50L, null).getIsDisabled()).isFalse();
+        verify(projectControlRepository, never()).save(any());
     }
 
     @Test
