@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nucleusteq.isms.dto.TrustServicesCriteriaRequest;
 import com.nucleusteq.isms.dto.TrustServicesCriteriaResponse;
 import com.nucleusteq.isms.service.TrustServicesCriteriaService;
-import com.nucleusteq.isms.utils.JwtTokenProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -26,16 +25,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = TrustServicesCriteriaController.class)
 @AutoConfigureMockMvc(addFilters = false)
-class TrustServicesCriteriaControllerTest {
+class TrustServicesCriteriaControllerTest extends WebMvcSecurityMocks {
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockBean
     private TrustServicesCriteriaService service;
-
-    @MockBean
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private ObjectMapper objectMapper;
