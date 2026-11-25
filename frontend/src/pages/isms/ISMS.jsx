@@ -12,6 +12,7 @@ import { ControlsContent } from "./ControlsContent.jsx"
 import { ISMSDashboardContent } from "./ISMSDashboardContent.jsx"
 import { PolicyRepositoryContent } from "./PolicyRepositoryContent.jsx"
 import { ProjectTemplatesContent } from "./ProjectTemplatesContent.jsx"
+import { ProjectsContent } from "./ProjectsContent.jsx"
 import { ProjectScopingContent } from "./ProjectScopingContent.jsx"
 import { MyTasksContent } from "./MyTasksContent.jsx"
 import { ReviewQueueContent } from "./ReviewQueueContent.jsx"
@@ -39,6 +40,12 @@ const SIDEBAR_ITEMS = [
     label: "ISMS Dashboard",
     path: "/isms",
     icon: "dashboard",
+  },
+  {
+    key: "projects",
+    label: "Projects",
+    path: "/isms/projects",
+    icon: "template",
   },
   {
     key: "project-templates",
@@ -254,6 +261,8 @@ function ISMS() {
             <ControlDetailView
               controlId={controlIdFromUrl}
             />
+          ) : activeSidebarKey === "projects" ? (
+            <ProjectsContent />
           ) : activeSidebarKey === "project-templates" ? (
             <ProjectTemplatesContent />
           ) : activeSidebarKey === "project-scoping" ? (
