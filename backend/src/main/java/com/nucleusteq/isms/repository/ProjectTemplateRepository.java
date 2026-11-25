@@ -17,4 +17,6 @@ public interface ProjectTemplateRepository extends JpaRepository<ProjectTemplate
     List<ProjectTemplate> findByFrameworkIgnoreCase(String framework);
 
     List<ProjectTemplate> findByIsActiveTrue();
+
+    List<ProjectTemplate> findByFrameworkIgnoreCaseAndIsActiveTrue(String framework);
 }

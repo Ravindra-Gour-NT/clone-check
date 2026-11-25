@@ -16,10 +16,12 @@ public interface ControlsLibraryRepository extends JpaRepository<ControlsLibrary
 
     boolean existsByCode(String code);
 
-    List<ControlsLibrary> findByFrameworkIgnoreCase(String framework);
 
     @Query("SELECT c FROM ControlsLibrary c WHERE c.organization.id = :orgId OR c.organization IS NULL")
     List<ControlsLibrary> findAccessibleControls(@Param("orgId") Long orgId);
 
-    List<ControlsLibrary> findByOrganizationIsNull();
+    /** Global catalog (not org-specific custom controls), ordered for pickers. */
+    List<ControlsLibrary> findByOrganizationIsNullOrderByCodeAsc();
+
+    List<ControlsLibrary> findByOrganizationIsNullAndFrameworkIgnoreCaseOrderByCodeAsc(String framework);
 }
