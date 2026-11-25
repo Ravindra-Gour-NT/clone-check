@@ -267,6 +267,40 @@ class DepartmentServiceTest {
     }
 
     @Test
+    void departmentHeadCanReadTheirOrganizationDepartments() {
+        Organization organization = organization(8L);
+        User deptHead = user(UserRole.DEPARTMENT_HEAD, organization);
+        OrganizationDepartment assignment = OrganizationDepartment.builder()
+                .organization(organization)
+                .department(Department.builder().id(25L).name("IT").build())
+                .isActive(true)
+                .build();
+
+        when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(deptHead));
+        when(organizationDepartmentRepository.findAllForOrganization(8L))
+                .thenReturn(List.of(assignment));
+
+        List<DepartmentResponseDto> response = departmentService.getAllDepartments();
+
+        assertEquals(1, response.size());
+        assertEquals(8L, response.get(0).getOrganizationId());
+    }
+
+    @Test
+    void departmentHeadCannotCreateDepartment() {
+        User deptHead = user(UserRole.DEPARTMENT_HEAD, organization(8L));
+        when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(deptHead));
+        DepartmentRequestDto request = new DepartmentRequestDto();
+        request.setName("Legal");
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> departmentService.createDepartment(request)
+        );
+        verifyNoInteractions(departmentRepository);
+    }
+
+    @Test
     void portalAdminListContainsOnlyGlobalDepartments() {
         User portalAdmin = user(UserRole.PORTAL_ADMIN, null);
         when(userRepository.findByEmail(ACTOR_EMAIL))
