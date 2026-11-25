@@ -314,6 +314,39 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("CONFLICT", errorDetails));
     }
 
+    /**
+     * Client mistakes that the catch-all handler used to report as 500:
+     * missing query parameter / multipart part -> 400, wrong HTTP method -> 405.
+     */
+    @ExceptionHandler({
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class
+    })
+    public ResponseEntity<ApiResponse<Object>> handleMissingRequestPart(Exception ex, HttpServletRequest request) {
+        return clientError(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException ex,
+            HttpServletRequest request
+    ) {
+        return clientError(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", ex.getMessage(), request);
+    }
+
+    private ResponseEntity<ApiResponse<Object>> clientError(
+            HttpStatus status, String code, String message, HttpServletRequest request) {
+        log.warn("{} on {}: {}", code, request.getRequestURI(), message);
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(status.value())
+                .errorCode(code)
+                .message(message)
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(status).body(ApiResponse.error(code, errorDetails));
+    }
+
     /** Upload larger than spring.servlet.multipart.max-file-size. */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(
