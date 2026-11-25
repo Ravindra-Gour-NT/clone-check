@@ -19,6 +19,7 @@ public class ProjectTemplateDetailResponse {
     private String name;
     private String framework;
     private String version;
+    private String description;
     private Boolean isActive;
     private int controlCount;
     private OffsetDateTime createdAt;

@@ -173,6 +173,40 @@
   font-weight: var(--font-weight-medium);
 }
 
+.drawer-selected-controls-list {
+  list-style: none;
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.drawer-selected-controls-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
+  color: var(--color-text-primary, #1f2937);
+}
+
+.drawer-selected-controls-list .drawer-multiselect-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-selected-controls-remove {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-text-error);
+  padding: 0 var(--space-4);
+}
+
 /* Required indicator (asterisk) */
 .modal-required {
   color: var(--color-text-error);

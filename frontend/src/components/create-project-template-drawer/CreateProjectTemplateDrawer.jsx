@@ -13,16 +13,31 @@ const EMPTY_FORM = {
   selectedControlIds: new Set(),
 }
 
+function formFromTemplate(template) {
+  if (!template) return EMPTY_FORM
+  return {
+    name: template.name ?? "",
+    framework: template.framework ?? EMPTY_FORM.framework,
+    version: template.version ?? "",
+    description: template.description ?? "",
+    selectedControlIds: new Set((template.controls ?? []).map((c) => c.id)),
+  }
+}
+
 /**
- * Create Project Template drawer: Portal Admins create templates with controls.
+ * Project Template drawer used by Portal Admins to create a template, or to view/edit one.
  *
  * @param {boolean} open
  * @param {() => void} onClose
- * @param {(data: { name: string, description: string, selectedControlIds: string[] }) => void} onSubmit
+ * @param {object} [template] Template detail (GET /api/v1/templates/{id}); when given the drawer edits it
+ * @param {(data: { name: string, framework: string, version: string|null, description: string, controlLibraryIds: number[] }) => Promise<boolean>} onSubmit
+ *        Resolves true on success; the parent closes the drawer. On failure the drawer stays open with the user's input.
  */
-export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
-  const [form, setForm] = useState(EMPTY_FORM)
+export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, template = null }) {
+  const isEdit = Boolean(template)
+  const [form, setForm] = useState(() => formFromTemplate(template))
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
   const [controls, setControls] = useState([])
   const [loading, setLoading] = useState(false)
   const [showControlDropdown, setShowControlDropdown] = useState(false)
@@ -59,13 +74,13 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
   // Reset form when drawer opens
   useEffect(() => {
     if (open) {
-      setForm(EMPTY_FORM)
+      setForm(formFromTemplate(template))
       setErrors({})
       setControlSearchQuery("")
       setShowControlDropdown(false)
       setTimeout(() => nameInputRef.current?.focus(), 100)
     }
-  }, [open])
+  }, [open, template])
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -114,7 +129,9 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
   const isControlsSelected = form.selectedControlIds.size > 0
   const isFormValid = isNameFilled && isFrameworkFilled && isControlsSelected
 
-  const handleSubmit = () => {
+  const selectedControls = controls.filter((c) => form.selectedControlIds.has(c.id))
+
+  const handleSubmit = async () => {
     const err = {}
     if (!isNameFilled) err.name = "Template name is required"
     if (!isFrameworkFilled) err.framework = "Framework is required"
@@ -123,29 +140,33 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
     setErrors(err)
     if (Object.keys(err).length > 0) return
 
-    onSubmit({
-      name: nameTrim,
-      framework: frameworkTrim,
-      version: (form.version || "").trim() || null,
-      description: (form.description || "").trim(),
-      controlLibraryIds: Array.from(form.selectedControlIds),
-    })
-    onClose()
+    setSubmitting(true)
+    try {
+      await onSubmit({
+        name: nameTrim,
+        framework: frameworkTrim,
+        version: (form.version || "").trim() || null,
+        description: (form.description || "").trim(),
+        controlLibraryIds: Array.from(form.selectedControlIds),
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title="Create Project Template"
+      title={isEdit ? "Edit Project Template" : "Create Project Template"}
       panelClassName="drawer-panel--wide"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid}>
-            Create Template
+          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid || submitting}>
+            {submitting ? "Saving..." : isEdit ? "Save Changes" : "Create Template"}
           </Button>
         </>
       }
@@ -294,6 +315,25 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
         {form.selectedControlIds.size > 0 && (
           <div className="drawer-selected-controls-summary">
             <strong>{form.selectedControlIds.size}</strong> control{form.selectedControlIds.size !== 1 ? 's' : ''} selected
+            {selectedControls.length > 0 && (
+              <ul className="drawer-selected-controls-list">
+                {selectedControls.map((control) => (
+                  <li key={control.id}>
+                    <span className="drawer-multiselect-code">{control.code}</span>
+                    <span className="drawer-multiselect-title">{control.title}</span>
+                    <button
+                      type="button"
+                      className="drawer-selected-controls-remove"
+                      onClick={() => handleControlToggle(control.id)}
+                      aria-label={`Remove ${control.code}`}
+                      title="Remove"
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>

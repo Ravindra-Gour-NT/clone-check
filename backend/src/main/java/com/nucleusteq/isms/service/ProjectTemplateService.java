@@ -74,6 +74,7 @@ public class ProjectTemplateService {
                 .name(request.getName().trim())
                 .framework(request.getFramework().trim().toUpperCase())
                 .version(request.getVersion() != null ? request.getVersion().trim() : null)
+                .description(trimToNull(request.getDescription()))
                 .isActive(true)
                 .templateControls(new ArrayList<>())
                 .build();
@@ -104,6 +105,7 @@ public class ProjectTemplateService {
         template.setName(request.getName().trim());
         template.setFramework(request.getFramework().trim().toUpperCase());
         template.setVersion(request.getVersion() != null ? request.getVersion().trim() : null);
+        template.setDescription(trimToNull(request.getDescription()));
 
         if (request.getControlLibraryIds() != null) {
             Set<Long> requestedControlIds = new LinkedHashSet<>(request.getControlLibraryIds());
@@ -152,6 +154,10 @@ public class ProjectTemplateService {
         templateRepository.save(template);
     }
 
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private void addControlLinks(ProjectTemplate template, List<ControlsLibrary> controls) {
         for (ControlsLibrary control : controls) {
             template.getTemplateControls().add(TemplateControl.builder()
@@ -168,6 +174,7 @@ public class ProjectTemplateService {
                 .name(t.getName())
                 .framework(t.getFramework())
                 .version(t.getVersion())
+                .description(t.getDescription())
                 .isActive(t.getIsActive())
                 .controlCount(count)
                 .createdAt(t.getCreatedAt())
@@ -188,6 +195,7 @@ public class ProjectTemplateService {
                 .name(t.getName())
                 .framework(t.getFramework())
                 .version(t.getVersion())
+                .description(t.getDescription())
                 .isActive(t.getIsActive())
                 .controlCount(controls.size())
                 .createdAt(t.getCreatedAt())
