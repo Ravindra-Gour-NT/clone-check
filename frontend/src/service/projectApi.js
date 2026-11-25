@@ -1,6 +1,7 @@
 import api from "./service.js"
 import { getCached, invalidatePrefix } from "./apiCache.js"
 
+// MVP2 Org-scoped Project Allocation & Custom Projects API (BE-1 / FE-1)
 export const projectApi = {
   allotProject: async (orgId, payload) => {
     invalidatePrefix(`projects_${orgId}`)
@@ -40,4 +41,35 @@ export const projectApi = {
     const res = await api.delete(`/api/v1/organizations/${orgId}/projects/${projectId}`)
     return res.data
   },
+}
+
+// Legacy /api/projects CRUD used by ProjectsContent.jsx (PR #31)
+export async function getProjects({ page = 0, size = 20, organizationId } = {}) {
+  const { data } = await api.get("/api/projects", {
+    params: {
+      page,
+      size,
+      ...(organizationId == null ? {} : { organizationId }),
+    },
+  })
+  return data
+}
+
+export async function getProject(id) {
+  const { data } = await api.get(`/api/projects/${id}`)
+  return data
+}
+
+export async function createProject(project) {
+  const { data } = await api.post("/api/projects", project)
+  return data
+}
+
+export async function updateProject(id, { name, status }) {
+  const { data } = await api.put(`/api/projects/${id}`, { name, status })
+  return data
+}
+
+export async function deleteProject(id) {
+  await api.delete(`/api/projects/${id}`)
 }

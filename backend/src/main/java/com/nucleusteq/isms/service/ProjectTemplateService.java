@@ -18,7 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -109,16 +111,27 @@ public class ProjectTemplateService {
         template.setVersion(request.getVersion() != null ? request.getVersion().trim() : null);
 
         if (request.getControlLibraryIds() != null) {
-            templateControlRepository.deleteByTemplateId(template.getId());
-            template.getTemplateControls().clear();
+            Set<Long> requestedControlIds = new LinkedHashSet<>(request.getControlLibraryIds());
+            Set<Long> existingControlIds = template.getTemplateControls().stream()
+                    .map(templateControl -> templateControl.getControlLibrary().getId())
+                    .filter(requestedControlIds::contains)
+                    .collect(Collectors.toSet());
 
-            List<ControlsLibrary> controls = controlsLibraryRepository.findAllById(request.getControlLibraryIds());
+            template.getTemplateControls().removeIf(
+                    templateControl -> !requestedControlIds.contains(
+                            templateControl.getControlLibrary().getId()
+                    )
+            );
+
+            List<Long> newControlIds = requestedControlIds.stream()
+                    .filter(controlId -> !existingControlIds.contains(controlId))
+                    .collect(Collectors.toList());
+            List<ControlsLibrary> controls = controlsLibraryRepository.findAllById(newControlIds);
             for (ControlsLibrary control : controls) {
                 TemplateControl tc = TemplateControl.builder()
                         .template(template)
                         .controlLibrary(control)
                         .build();
-                templateControlRepository.save(tc);
                 template.getTemplateControls().add(tc);
             }
         }
