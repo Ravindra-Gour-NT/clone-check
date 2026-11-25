@@ -1,0 +1,107 @@
+import api from "./service.js"
+
+/**
+ * MVP2 project-control APIs: scoping (Org Admin) and the FSM workflow
+ * (Dept Head, Evidence Collector, internal and external reviewers).
+ * `controlId` is always the project-control id (ProjectControlDto.id).
+ */
+const data = (res) => res.data?.data
+
+const controlPath = (projectId, controlId) => `/api/v1/projects/${projectId}/controls/${controlId}`
+
+// ── Scoping ────────────────────────────────────────────────────────────────
+export const scopingApi = {
+  /** Paged list of a project's controls. */
+  getProjectControls: async (projectId, { includeDisabled = true, status, deptId, page = 0, size = 100 } = {}) =>
+    data(await api.get(`/api/v1/projects/${projectId}/controls`, {
+      params: { includeDisabled, status: status || undefined, deptId: deptId || undefined, page, size },
+    })),
+
+  /** reason: 10–1000 characters (audit justification). */
+  disableControl: async (projectId, controlId, reason) =>
+    data(await api.patch(`${controlPath(projectId, controlId)}/disable`, { reason })),
+
+  enableControl: async (projectId, controlId, comment) =>
+    data(await api.patch(`${controlPath(projectId, controlId)}/enable`, null, {
+      params: comment ? { comment } : undefined,
+    })),
+
+  addSupplementalControl: async (projectId, { controlLibraryId, departmentId }) =>
+    data(await api.post(`/api/v1/projects/${projectId}/controls/supplemental`, {
+      controlLibraryId,
+      departmentId: departmentId || null,
+    })),
+
+  assignDepartment: async (projectId, { projectControlIds, departmentId, dueDate }) =>
+    data(await api.post(`/api/v1/projects/${projectId}/controls/assign-departments`, {
+      projectControlIds,
+      departmentId,
+      dueDate: dueDate || null,
+    })),
+}
+
+// ── Workflow (FSM) ─────────────────────────────────────────────────────────
+const transition = async (projectId, controlId, action, comment) =>
+  data(await api.post(`${controlPath(projectId, controlId)}/${action}`, comment ? { comment } : {}))
+
+export const workflowApi = {
+  /** stage: ASSIGNMENT | DEPT_REVIEW | ORG_REVIEW | EXTERNAL_REVIEW. organizationId only for Portal Admin. */
+  getQueue: async (stage, organizationId) =>
+    data(await api.get("/api/v1/workflow/queue", {
+      params: { stage, organizationId: organizationId || undefined },
+    })) ?? [],
+
+  getMyTasks: async () => data(await api.get("/api/v1/tasks/my")) ?? [],
+
+  assignCollector: async (projectId, controlId, { collectorUserId, dueDate, comment }) =>
+    data(await api.post(`${controlPath(projectId, controlId)}/assign-collector`, {
+      collectorUserId,
+      dueDate: dueDate || null,
+      comment: comment || null,
+    })),
+
+  startProgress: (projectId, controlId, comment) => transition(projectId, controlId, "start-progress", comment),
+  selfReview: (projectId, controlId, comment) => transition(projectId, controlId, "self-review", comment),
+
+  /** Step 1: upload a PDF (max 5 MB). Returns { fileUrl, fileName, sizeBytes }. */
+  uploadEvidence: async (projectId, controlId, file) => {
+    const form = new FormData()
+    form.append("file", file)
+    return data(await api.post(`${controlPath(projectId, controlId)}/evidence/upload`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }))
+  },
+
+  /** Step 2: submit the uploaded file for review. description: 5–2000 characters. */
+  submitEvidence: async (projectId, controlId, { fileUrl, fileName, description, comment }) =>
+    data(await api.post(`${controlPath(projectId, controlId)}/submit-evidence`, {
+      fileUrl,
+      fileName,
+      description,
+      comment: comment || null,
+    })),
+
+  deptAccept: (projectId, controlId, comment) => transition(projectId, controlId, "dept-review/accept", comment),
+  /** comment is required */
+  deptReject: (projectId, controlId, comment) => transition(projectId, controlId, "dept-review/reject", comment),
+  orgAccept: (projectId, controlId, comment) => transition(projectId, controlId, "org-review/accept", comment),
+  /** comment is required */
+  orgReject: (projectId, controlId, comment) => transition(projectId, controlId, "org-review/reject", comment),
+  externalStart: (projectId, controlId, comment) => transition(projectId, controlId, "external-review/start", comment),
+  externalAccept: (projectId, controlId, comment) => transition(projectId, controlId, "external-review/accept", comment),
+  /** comment is required */
+  externalGap: (projectId, controlId, comment) => transition(projectId, controlId, "external-review/gap", comment),
+
+  getTimeline: async (projectId, controlId) => data(await api.get(`${controlPath(projectId, controlId)}/timeline`)) ?? [],
+  getEvidence: async (projectId, controlId) => data(await api.get(`${controlPath(projectId, controlId)}/evidence`)) ?? [],
+
+  /** Opens an evidence PDF in a new tab (fetched with the auth header, so a plain link would not work). */
+  openEvidenceFile: async (projectId, controlId, evidenceId) => {
+    const res = await api.get(`${controlPath(projectId, controlId)}/evidence/${evidenceId}/file`, {
+      responseType: "blob",
+    })
+    const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+    window.open(url, "_blank", "noopener")
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  },
+}

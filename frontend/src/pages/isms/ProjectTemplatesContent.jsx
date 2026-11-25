@@ -8,6 +8,7 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
 import { templateApi } from "../../service/templateApi.js"
+import { getApiErrorMessage } from "../../utils/apiError.js"
 import iconPencil from "../../assets/icons/pencil.svg"
 
 const PAGE_SIZE = 10
@@ -66,7 +67,7 @@ export function ProjectTemplatesContent() {
       setCreateModalOpen(true)
     } catch (err) {
       console.error("Failed to load template:", err)
-      showToast(err.response?.data?.message || "Failed to load project template")
+      showToast(getApiErrorMessage(err, "Failed to load project template"))
     }
   }
 
@@ -85,7 +86,7 @@ export function ProjectTemplatesContent() {
       closeDrawer()
     } catch (err) {
       console.error("Failed to save template:", err)
-      showToast(err.response?.data?.message || "Failed to save project template")
+      showToast(getApiErrorMessage(err, "Failed to save project template"))
     }
   }
 
