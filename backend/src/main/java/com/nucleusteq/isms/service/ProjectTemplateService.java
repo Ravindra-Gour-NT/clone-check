@@ -9,9 +9,7 @@ import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.ControlsLibrary;
 import com.nucleusteq.isms.model.ProjectTemplate;
 import com.nucleusteq.isms.model.TemplateControl;
-import com.nucleusteq.isms.repository.ControlsLibraryRepository;
 import com.nucleusteq.isms.repository.ProjectTemplateRepository;
-import com.nucleusteq.isms.repository.TemplateControlRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,17 +27,21 @@ import java.util.stream.Collectors;
 public class ProjectTemplateService {
 
     private final ProjectTemplateRepository templateRepository;
-    private final TemplateControlRepository templateControlRepository;
-    private final ControlsLibraryRepository controlsLibraryRepository;
+    private final ControlsLibraryService controlsLibraryService;
 
     @Transactional(readOnly = true)
     public List<ProjectTemplateResponse> listAll(String framework, Boolean activeOnly) {
         log.info("Fetching project templates with framework: {}, activeOnly: {}", framework, activeOnly);
 
+        boolean hasFramework = framework != null && !framework.isBlank();
+        boolean onlyActive = Boolean.TRUE.equals(activeOnly);
+
         List<ProjectTemplate> templates;
-        if (framework != null && !framework.isBlank()) {
+        if (hasFramework && onlyActive) {
+            templates = templateRepository.findByFrameworkIgnoreCaseAndIsActiveTrue(framework.trim());
+        } else if (hasFramework) {
             templates = templateRepository.findByFrameworkIgnoreCase(framework.trim());
-        } else if (Boolean.TRUE.equals(activeOnly)) {
+        } else if (onlyActive) {
             templates = templateRepository.findByIsActiveTrue();
         } else {
             templates = templateRepository.findAll();
@@ -76,19 +78,12 @@ public class ProjectTemplateService {
                 .templateControls(new ArrayList<>())
                 .build();
 
-        ProjectTemplate savedTemplate = templateRepository.save(template);
-
-        if (request.getControlLibraryIds() != null && !request.getControlLibraryIds().isEmpty()) {
-            List<ControlsLibrary> controls = controlsLibraryRepository.findAllById(request.getControlLibraryIds());
-            for (ControlsLibrary control : controls) {
-                TemplateControl tc = TemplateControl.builder()
-                        .template(savedTemplate)
-                        .controlLibrary(control)
-                        .build();
-                templateControlRepository.save(tc);
-                savedTemplate.getTemplateControls().add(tc);
-            }
+        if (request.getControlLibraryIds() != null) {
+            addControlLinks(template, controlsLibraryService.resolveGlobalControls(request.getControlLibraryIds()));
         }
+
+        // template_controls rows are persisted through cascade = ALL on ProjectTemplate.templateControls
+        ProjectTemplate savedTemplate = templateRepository.save(template);
 
         log.info("Successfully created template '{}' with {} controls", savedTemplate.getName(), savedTemplate.getTemplateControls().size());
         return mapToDetailResponse(savedTemplate);
@@ -126,14 +121,7 @@ public class ProjectTemplateService {
             List<Long> newControlIds = requestedControlIds.stream()
                     .filter(controlId -> !existingControlIds.contains(controlId))
                     .collect(Collectors.toList());
-            List<ControlsLibrary> controls = controlsLibraryRepository.findAllById(newControlIds);
-            for (ControlsLibrary control : controls) {
-                TemplateControl tc = TemplateControl.builder()
-                        .template(template)
-                        .controlLibrary(control)
-                        .build();
-                template.getTemplateControls().add(tc);
-            }
+            addControlLinks(template, controlsLibraryService.resolveGlobalControls(newControlIds));
         }
 
         ProjectTemplate updated = templateRepository.save(template);
@@ -164,6 +152,15 @@ public class ProjectTemplateService {
         templateRepository.save(template);
     }
 
+    private void addControlLinks(ProjectTemplate template, List<ControlsLibrary> controls) {
+        for (ControlsLibrary control : controls) {
+            template.getTemplateControls().add(TemplateControl.builder()
+                    .template(template)
+                    .controlLibrary(control)
+                    .build());
+        }
+    }
+
     private ProjectTemplateResponse mapToResponse(ProjectTemplate t) {
         int count = t.getTemplateControls() != null ? t.getTemplateControls().size() : 0;
         return ProjectTemplateResponse.builder()
@@ -182,17 +179,7 @@ public class ProjectTemplateService {
         List<ControlSummaryDto> controls = new ArrayList<>();
         if (t.getTemplateControls() != null) {
             controls = t.getTemplateControls().stream()
-                    .map(tc -> {
-                        ControlsLibrary c = tc.getControlLibrary();
-                        return ControlSummaryDto.builder()
-                                .id(c.getId())
-                                .code(c.getCode())
-                                .name(c.getName())
-                                .category(c.getCategory())
-                                .framework(c.getFramework())
-                                .description(c.getDescription())
-                                .build();
-                    })
+                    .map(tc -> ControlSummaryDto.from(tc.getControlLibrary()))
                     .collect(Collectors.toList());
         }
 
