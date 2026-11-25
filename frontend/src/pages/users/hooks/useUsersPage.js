@@ -13,12 +13,12 @@ import {
   getAllOrganizationUsers,
   getOrganizationUser,
   getOrganizationRoles,
-  getOrganizationDepartments,
   onboardUser,
   updateUserStatus,
   assignUserRole,
   filterOrganizationUsers,
 } from "../../../service/usersApi.js"
+import { getDepartments } from "../../../service/departmentApi.js"
 
 import {
   ALLOWED_ROLES,
@@ -98,16 +98,23 @@ export function useUsersPage() {
     setToastVisible(true)
   }
 
+  // Only active departments can receive users/roles (backend rejects inactive ones).
+  // The full `departments` list is still used to display existing memberships.
+  const activeDepartments = useMemo(
+    () => departments.filter((d) => d.active !== false),
+    [departments]
+  )
+
   // ── Departments available when onboarding (role-scoped) ───────────────────
   // ORG_ADMIN → all departments; DEPT_HEAD → only their own department(s)
   const onboardAvailableDepartments = useMemo(() => {
-    if (currentRole === "ORG_ADMIN") return departments
+    if (currentRole === "ORG_ADMIN") return activeDepartments
     if (currentRole === "DEPT_HEAD") {
       const effectiveDeptIds = myDeptIds.map(Number)
-      return departments.filter((d) => effectiveDeptIds.includes(Number(d.id)))
+      return activeDepartments.filter((d) => effectiveDeptIds.includes(Number(d.id)))
     }
     return []
-  }, [currentRole, myDeptIds, departments])
+  }, [currentRole, myDeptIds, activeDepartments])
 
   // ── Active Dept Head users available to Org Admins for role assignment ────
   const deptHeadUsers = useMemo(() => {
@@ -125,24 +132,23 @@ export function useUsersPage() {
 
   // Departments NOT yet assigned to the selected user (for DEPT_HEAD assign) 
   const availableAssignDepartments = useMemo(() => {
-    if (!selectedAssignUser) return departments
+    if (!selectedAssignUser) return activeDepartments
     const currentDeptIds = getUserDepartmentIds(selectedAssignUser).map(Number)
-    return departments.filter((d) => !currentDeptIds.includes(Number(d.id)))
-  }, [selectedAssignUser, departments])
+    return activeDepartments.filter((d) => !currentDeptIds.includes(Number(d.id)))
+  }, [selectedAssignUser, activeDepartments])
 
-  // Departments the selected user ALREADY belongs to (for ORG_INTERNAL_AUDITOR assign) 
+  // Departments the selected user ALREADY belongs to (for ORG_INTERNAL_AUDITOR assign)
   const selectedUserCurrentDepartments = useMemo(() => {
     if (!selectedAssignUser) return []
     const currentDeptIds = getUserDepartmentIds(selectedAssignUser).map(Number)
-    return departments.filter((d) => currentDeptIds.includes(Number(d.id)))
-  }, [selectedAssignUser, departments])
+    return activeDepartments.filter((d) => currentDeptIds.includes(Number(d.id)))
+  }, [selectedAssignUser, activeDepartments])
 
-  //  Load departments 
+  //  Load departments (backend scopes the list to the caller's organization)
   const loadDepartments = useCallback(async () => {
     if (!orgId) return
     try {
-      const res = await getOrganizationDepartments(orgId)
-      setDepartments(Array.isArray(res) ? res : [])
+      setDepartments(await getDepartments())
     } catch (err) {
       console.error("Failed to load departments:", err)
       setDepartments([])

@@ -73,19 +73,6 @@ export const filterOrganizationUsers = async (orgId, filters = {}) => {
 }
 
 /**
- * Fetch all departments for an organization.
- * @param {number} orgId
- * @returns {Promise<Array<{ id: number, name: string }>>}
- */
-export const getOrganizationDepartments = async (orgId) => {
-  const key = `org-departments:${orgId}`
-  return getCached(key, async () => {
-    const res = await api.get("/api/v1/departments")
-    return res.data
-  })
-}
-
-/**
  * Onboard (create) a new user in the organization.
  * @param {number} orgId
  * @param {{ email: string, firstName: string, lastName: string, roleName: string, departmentId?: number }} data
