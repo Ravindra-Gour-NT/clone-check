@@ -297,6 +297,23 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("BAD_REQUEST", errorDetails));
     }
 
+    /** Another user changed the same record first (JPA @Version, edge case #30). */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Object>> handleOptimisticLock(
+            org.springframework.orm.ObjectOptimisticLockingFailureException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Concurrent update rejected on {}: {}", request.getRequestURI(), ex.getMessage());
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.CONFLICT.value())
+                .errorCode("CONFLICT")
+                .message("This item was changed by someone else. Refresh and try again.")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("CONFLICT", errorDetails));
+    }
+
     /** Upload larger than spring.servlet.multipart.max-file-size. */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(

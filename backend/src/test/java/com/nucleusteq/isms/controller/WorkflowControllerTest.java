@@ -76,6 +76,17 @@ class WorkflowControllerTest {
     }
 
     @Test
+    void concurrentUpdate_returns409() throws Exception {
+        when(workflowService.startExternalReview(eq(10L), eq(50L), any()))
+                .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                        com.nucleusteq.isms.model.ProjectControl.class, 50L));
+
+        mockMvc.perform(post("/api/v1/projects/10/controls/50/external-review/start"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
     void getQueue_unknownStage_returns400() throws Exception {
         mockMvc.perform(get("/api/v1/workflow/queue").param("stage", "NOPE"))
                 .andExpect(status().isBadRequest());

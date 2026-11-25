@@ -26,6 +26,11 @@ public class ProjectControl {
     @Column(name = "id")
     private Long id;
 
+    /** Optimistic lock (V14): concurrent transitions on the same control fail with 409 instead of overwriting. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id", nullable = false)
     private Project project;
