@@ -8,10 +8,8 @@ import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import { getOrganizations } from "../../service/OrganizationApi.js"
 import {
-  createProject,
-  deleteProject,
   getProjects,
-  updateProject,
+  projectApi,
 } from "../../service/projectApi.js"
 import { templateApi } from "../../service/templateApi.js"
 import "./projects-content.css"
@@ -42,11 +40,6 @@ function getRoleName(role) {
 export function ProjectsContent() {
   const userState = useSelector((state) => state.user || {})
   const userObj = userState.userObj
-  const currentUserId =
-    userObj?.userId ??
-    userObj?.data?.userId ??
-    userObj?.user?.userId ??
-    userObj?.data?.user?.userId
   const role = getRoleName(
     userState.role ??
       userObj?.role ??
@@ -140,46 +133,30 @@ export function ProjectsContent() {
     event.preventDefault()
     setErrorMessage("")
 
-    if (
-      !editingProject &&
-      (!Number.isSafeInteger(Number(currentUserId)) || Number(currentUserId) <= 0)
-    ) {
-      setErrorMessage("Your user ID was not found. Sign in again before assigning a project.")
-      return
-    }
-
     setSaving(true)
 
     try {
+      // Org-scoped v1 API: allot deep-clones the template's controls into the project
       if (editingProject) {
-        const savedProject = await updateProject(editingProject.id, {
+        await projectApi.updateProject(editingProject.organizationId, editingProject.id, {
           name: form.name.trim(),
           status: form.status,
         })
-        setProjects((current) =>
-          current.map((project) =>
-            project.id === savedProject.id ? savedProject : project
-          )
-        )
         setToastMessage("Project updated.")
       } else {
-        const savedProject = await createProject({
-          organizationId: Number(form.organizationId),
+        const savedProject = await projectApi.allotProject(Number(form.organizationId), {
           templateId: Number(form.templateId),
           name: form.name.trim(),
-          status: "ACTIVE",
-          createdByUserId: Number(currentUserId),
         })
-        setToastMessage("Project assigned.")
-        if (page === 1) {
-          setProjects((current) =>
-            [savedProject, ...current.filter((project) => project.id !== savedProject.id)]
-              .slice(0, PAGE_SIZE)
-          )
-          setTotalProjects((current) => current + 1)
-        } else {
-          setPage(1)
-        }
+        const count = savedProject?.totalControls
+        setToastMessage(
+          count != null ? `Project assigned with ${count} controls.` : "Project assigned."
+        )
+      }
+      if (page === 1) {
+        await loadProjects(1)
+      } else {
+        setPage(1)
       }
 
       setToastVisible(true)
@@ -206,12 +183,13 @@ export function ProjectsContent() {
   }
 
   const handleDelete = async (project) => {
-    if (!window.confirm(`Delete "${project.name}"? This cannot be undone.`)) return
+    if (!window.confirm(`Archive "${project.name}"? Its controls and evidence are kept.`)) return
 
     setErrorMessage("")
     try {
-      await deleteProject(project.id)
-      setToastMessage("Project deleted.")
+      // Soft delete: status becomes ARCHIVED, nothing is removed
+      await projectApi.archiveProject(project.organizationId, project.id)
+      setToastMessage("Project archived.")
       setToastVisible(true)
       await loadProjects(page)
     } catch (error) {
@@ -298,8 +276,8 @@ export function ProjectsContent() {
                         <Button
                           variant="icon"
                           icon={iconTrash}
-                          aria-label={`Delete ${project.name}`}
-                          title="Delete project"
+                          aria-label={`Archive ${project.name}`}
+                          title="Archive project"
                           onClick={() => handleDelete(project)}
                         />
                       </td>
@@ -420,7 +398,8 @@ export function ProjectsContent() {
                   }
                 >
                   <option value="ACTIVE">Active</option>
-                  <option value="INACTIVE">Inactive</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="ARCHIVED">Archived</option>
                 </select>
               </label>
             )}

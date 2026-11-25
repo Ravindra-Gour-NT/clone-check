@@ -43,7 +43,9 @@ export const projectApi = {
   },
 }
 
-// Legacy /api/projects CRUD used by ProjectsContent.jsx (PR #31)
+// Cross-organization project list for the Projects page (read-only).
+// Create/update/archive go through projectApi (org-scoped v1) so templates are deep-cloned
+// and nothing is hard-deleted.
 export async function getProjects({ page = 0, size = 20, organizationId } = {}) {
   const { data } = await api.get("/api/projects", {
     params: {
@@ -53,23 +55,4 @@ export async function getProjects({ page = 0, size = 20, organizationId } = {}) 
     },
   })
   return data
-}
-
-export async function getProject(id) {
-  const { data } = await api.get(`/api/projects/${id}`)
-  return data
-}
-
-export async function createProject(project) {
-  const { data } = await api.post("/api/projects", project)
-  return data
-}
-
-export async function updateProject(id, { name, status }) {
-  const { data } = await api.put(`/api/projects/${id}`, { name, status })
-  return data
-}
-
-export async function deleteProject(id) {
-  await api.delete(`/api/projects/${id}`)
 }

@@ -1,8 +1,6 @@
 package com.nucleusteq.isms.controller;
 
-import com.nucleusteq.isms.dto.ProjectRequestDto;
 import com.nucleusteq.isms.dto.ProjectResponseDto;
-import com.nucleusteq.isms.dto.ProjectUpdateRequestDto;
 import com.nucleusteq.isms.service.ProjectService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,17 +16,6 @@ import org.springframework.web.bind.annotation.*;
 public class ProjectController {
 
     private final ProjectService projectService;
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('PORTAL_ADMIN')")
-    public ProjectResponseDto createProject(
-            @Valid @RequestBody
-            ProjectRequestDto requestDto
-    ) {
-
-        return projectService.createProject(requestDto);
-    }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
@@ -51,27 +38,4 @@ public class ProjectController {
         return projectService.getProjectById(id);
     }
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasRole('PORTAL_ADMIN')")
-    public ProjectResponseDto updateProject(
-            @PathVariable Long id,
-            @Valid @RequestBody
-            ProjectUpdateRequestDto requestDto
-    ) {
-
-        return projectService.updateProject(
-                id,
-                requestDto
-        );
-    }
-
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('PORTAL_ADMIN')")
-    public void deleteProject(
-            @PathVariable Long id
-    ) {
-
-        projectService.deleteProject(id);
-    }
 }
