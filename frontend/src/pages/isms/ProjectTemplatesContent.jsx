@@ -8,6 +8,7 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
 import { templateApi } from "../../service/templateApi.js"
+import iconPencil from "../../assets/icons/pencil.svg"
 
 const PAGE_SIZE = 10
 
@@ -17,6 +18,8 @@ export function ProjectTemplatesContent() {
   const [searchQuery, setSearchQuery] = useState("")
   const [page, setPage] = useState(1)
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  // Template detail being viewed/edited (null = drawer in create mode)
+  const [editingTemplate, setEditingTemplate] = useState(null)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
 
@@ -52,15 +55,37 @@ export function ProjectTemplatesContent() {
   const totalPages = Math.max(1, Math.ceil(filteredTemplates.length / PAGE_SIZE))
   const paginatedTemplates = filteredTemplates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
-  const handleCreateTemplate = async (templateData) => {
+  const closeDrawer = () => {
+    setCreateModalOpen(false)
+    setEditingTemplate(null)
+  }
+
+  const openEdit = async (templateId) => {
     try {
-      const created = await templateApi.createTemplate(templateData)
-      setTemplates((prev) => [created, ...prev])
-      setCreateModalOpen(false)
-      showToast(`Project Template "${created.name}" created successfully!`)
+      setEditingTemplate(await templateApi.getTemplateById(templateId))
+      setCreateModalOpen(true)
     } catch (err) {
-      console.error("Failed to create template:", err)
-      showToast(err.response?.data?.message || "Failed to create project template")
+      console.error("Failed to load template:", err)
+      showToast(err.response?.data?.message || "Failed to load project template")
+    }
+  }
+
+  // Drawer stays open (keeping the user's input) when the save fails
+  const handleSaveTemplate = async (templateData) => {
+    try {
+      if (editingTemplate) {
+        const updated = await templateApi.updateTemplate(editingTemplate.id, templateData)
+        setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
+        showToast(`Project Template "${updated.name}" updated (${updated.controlCount} controls)`)
+      } else {
+        const created = await templateApi.createTemplate(templateData)
+        setTemplates((prev) => [created, ...prev])
+        showToast(`Project Template "${created.name}" created with ${created.controlCount} controls`)
+      }
+      closeDrawer()
+    } catch (err) {
+      console.error("Failed to save template:", err)
+      showToast(err.response?.data?.message || "Failed to save project template")
     }
   }
 
@@ -155,6 +180,13 @@ export function ProjectTemplatesContent() {
                       {template.createdAt ? new Date(template.createdAt).toLocaleDateString() : "—"}
                     </td>
                     <td className="template-actions">
+                      <Button
+                        variant="icon"
+                        icon={iconPencil}
+                        aria-label={`View or edit ${template.name}`}
+                        title="View / Edit"
+                        onClick={() => openEdit(template.id)}
+                      />
                       <button
                         className="action-btn delete-btn"
                         title="Deactivate template"
@@ -182,8 +214,9 @@ export function ProjectTemplatesContent() {
       {createModalOpen && (
         <CreateProjectTemplateDrawer
           open={createModalOpen}
-          onClose={() => setCreateModalOpen(false)}
-          onSubmit={handleCreateTemplate}
+          template={editingTemplate}
+          onClose={closeDrawer}
+          onSubmit={handleSaveTemplate}
         />
       )}
 

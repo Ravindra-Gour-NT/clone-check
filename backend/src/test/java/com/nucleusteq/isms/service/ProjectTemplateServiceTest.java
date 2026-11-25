@@ -72,6 +72,7 @@ class ProjectTemplateServiceTest {
         ProjectTemplateRequest request = ProjectTemplateRequest.builder()
                 .name("SOC2 Base")
                 .framework("soc2")
+                .description("  Annual SOC 2 audit  ")
                 .controlLibraryIds(List.of(1L, 3L))
                 .build();
         when(templateRepository.existsByName("SOC2 Base")).thenReturn(false);
@@ -84,6 +85,7 @@ class ProjectTemplateServiceTest {
         assertEquals(2, response.getControlCount());
         assertEquals("SOC2", response.getFramework());
         assertEquals("CONTROL-3", response.getControls().get(1).getCode());
+        assertEquals("Annual SOC 2 audit", response.getDescription());
     }
 
     @Test

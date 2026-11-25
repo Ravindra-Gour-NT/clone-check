@@ -34,6 +34,9 @@ public class ProjectTemplate {
     @Column(name = "version", length = 50)
     private String version;
 
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;

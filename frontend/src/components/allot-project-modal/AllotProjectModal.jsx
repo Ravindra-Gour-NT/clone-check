@@ -47,6 +47,9 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
     }
   }, [open, organization])
 
+  const selectedTemplate = templates.find((t) => String(t.id) === String(templateId))
+  const selectedControlCount = selectedTemplate?.controlCount ?? 0
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!templateId) {
@@ -121,6 +124,20 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
                 </option>
               ))}
             </select>
+          )}
+          {selectedTemplate && (
+            <span
+              role="note"
+              style={{
+                fontWeight: 400,
+                fontSize: "0.8125rem",
+                color: selectedControlCount > 0 ? "#166534" : "#b45309",
+              }}
+            >
+              {selectedControlCount > 0
+                ? `${selectedControlCount} control${selectedControlCount !== 1 ? "s" : ""} will be copied into this project and become visible in Project Scoping, where the Org Admin assigns them to departments.`
+                : "This template has no controls, so the project will have no controls to scope or assign. Add controls to the template first (Project Templates → Edit)."}
+            </span>
           )}
         </label>
 
