@@ -1,272 +1,364 @@
-import React, { useState, useMemo, useEffect } from "react"
+import React, { useCallback, useEffect, useMemo, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
-import "../../pages/isms/isms-dashboard.css"
-import "./review-queue-content.css"
 import { Button } from "../../components/button/Button.jsx"
-import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
-import { Pagination } from "../../components/pagination/Pagination.jsx"
-import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
+import { Modal } from "../../components/modal/Modal.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
-import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
-import { getControls } from "../../service/controlApi.js"
-import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
-import { getAllCriteria } from "../../service/trustCriteriaApi.js"
+import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
+import { CommentModal } from "../../components/control-workflow/CommentModal.jsx"
+import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
+import { useWorkflowOrganization } from "../../components/control-workflow/useWorkflowOrganization.js"
+import { workflowApi } from "../../service/workflowApi.js"
+import { getUsersByDepartment } from "../../service/usersApi.js"
+import { getApiErrorMessage } from "../../utils/apiError.js"
+import { hasAnyRole } from "../../utils/authClaims.js"
+import { normalizeRoleName } from "../users/utils/usersHelpers.js"
 
-const PAGE_SIZE = 10
+/**
+ * One tab per workflow queue (backend GET /api/v1/workflow/queue?stage=...).
+ * `viewRoles` may open the queue; `actRoles` may run its actions (mirrors backend @PreAuthorize).
+ */
+const STAGES = [
+  {
+    key: "ASSIGNMENT",
+    label: "Assign Collector",
+    help: "Controls assigned to your department that need an evidence collector.",
+    viewRoles: ["DEPT_HEAD", "ORG_ADMIN", "PORTAL_ADMIN"],
+    actRoles: ["DEPT_HEAD", "ORG_ADMIN", "PORTAL_ADMIN"],
+  },
+  {
+    key: "DEPT_REVIEW",
+    label: "Department Review",
+    help: "Submitted evidence waiting for department review. Accept sends it to org-level review; reject returns it to the collector.",
+    viewRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
+    actRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
+  },
+  {
+    key: "ORG_REVIEW",
+    label: "Org Review",
+    help: "Department-approved evidence waiting for the org-level internal review.",
+    viewRoles: ["ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
+    actRoles: ["ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
+  },
+  {
+    key: "EXTERNAL_REVIEW",
+    label: "External Audit",
+    help: "Internally accepted controls. Start the external review, then accept (finalizes and locks) or log a gap (back to department review).",
+    viewRoles: ["EXTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
+    actRoles: ["EXTERNAL_AUDITOR", "PORTAL_ADMIN"],
+  },
+]
 
-function normalizeReviewItem(d) {
-  const evidenceTotal = d.evidencePointCount ?? 0
-  const evidenceWithFile = d.evidencePointsWithFileCount ?? 0
-  return {
-    id: d.id,
-    controlCode: d.controlCode ?? null,
-    title: d.controlStatement,
-    familyId: d.controlFamilyId,
-    tscId: d.trustServicesCriteriaId,
-    isActive: d.isActive !== false,
-    evidenceTotal,
-    evidenceWithFile,
-    updatedDate: d.updatedAt,
-    // Proxy for PRD Step 9 ("In Review - External Auditor"): fully-uploaded, active controls.
-    // The backend has no 12-step workflow status field yet, so "audit-ready" is approximated
-    // the same way Dashboard.jsx computes "Evidence Completed".
-    auditReady: d.isActive !== false && evidenceTotal > 0 && evidenceWithFile === evidenceTotal,
+/**
+ * Comment rules per action: required actions need at least 5 characters.
+ * call(projectId, controlId, comment) -> updated control
+ */
+const ACTIONS = {
+  deptAccept: { label: "Accept", title: "Accept evidence (department)", minLength: 0, call: workflowApi.deptAccept, variant: "primary" },
+  deptReject: { label: "Reject", title: "Reject evidence (back to collector)", minLength: 5, call: workflowApi.deptReject, variant: "danger" },
+  orgAccept: { label: "Accept", title: "Accept evidence (org review)", minLength: 0, call: workflowApi.orgAccept, variant: "primary" },
+  orgReject: { label: "Reject", title: "Reject evidence (back to collector)", minLength: 5, call: workflowApi.orgReject, variant: "danger" },
+  externalStart: { label: "Start Review", title: "Start external review", minLength: 0, call: workflowApi.externalStart, variant: "secondary" },
+  externalAccept: { label: "Accept & Finalize", title: "Accept and finalize (control is locked)", minLength: 0, call: workflowApi.externalAccept, variant: "primary" },
+  externalGap: { label: "Log Gap", title: "Log a gap (back to department review)", minLength: 5, call: workflowApi.externalGap, variant: "danger" },
+}
+
+function actionsFor(control) {
+  switch (control.currentStatus) {
+    case "SUBMITTED":
+    case "DEPT_REVIEW":
+      return ["deptAccept", "deptReject"]
+    case "ORG_REVIEW":
+      return ["orgAccept", "orgReject"]
+    case "INTERNAL_ACCEPTED":
+      return ["externalStart"]
+    case "EXTERNAL_REVIEW":
+      return ["externalAccept", "externalGap"]
+    default:
+      return []
   }
 }
 
-/**
- * External Auditor "Review Queue" (PRD MVP2 §5.1): controls at Step 9, filtered to
- * "audit-ready" evidence awaiting external acceptance/rejection.
- *
- * Accept/Reject are LOCAL ONLY: there is no backend workflow-transition endpoint yet
- * (12-step FSM isn't implemented), so decisions here don't persist past a page refresh.
- */
 export function ReviewQueueContent() {
-  const [items, setItems] = useState([])
-  const [familyLookup, setFamilyLookup] = useState({})
-  const [tscLookup, setTscLookup] = useState({})
-  const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState("")
-  const [page, setPage] = useState(1)
-  const [showReviewed, setShowReviewed] = useState(false)
-  const [decisions, setDecisions] = useState({}) // { [controlId]: "accepted" | "rejected" }
-  const [itemForEvidence, setItemForEvidence] = useState(null)
-  const [toastVisible, setToastVisible] = useState(false)
-  const [toastMessage, setToastMessage] = useState("")
+  const { claims, orgId, setOrgId, organizations, needsPicker } = useWorkflowOrganization()
+  const stages = useMemo(() => STAGES.filter((s) => hasAnyRole(claims, ...s.viewRoles)), [claims])
 
-  useEffect(() => {
-    let cancelled = false
+  const [stageKey, setStageKey] = useState(stages[0]?.key ?? null)
+  const [queue, setQueue] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+  const [toast, setToast] = useState("")
+  const [pending, setPending] = useState(null) // { control, actionKey }
+  const [assignTarget, setAssignTarget] = useState(null)
+  const [historyTarget, setHistoryTarget] = useState(null)
+
+  const stage = stages.find((s) => s.key === stageKey)
+  const canAct = stage ? hasAnyRole(claims, ...stage.actRoles) : false
+
+  const loadQueue = useCallback(async () => {
+    if (!stageKey || !orgId) return
     setLoading(true)
-    async function load() {
-      try {
-        const [controlsRes, familiesRes, criteriaRes] = await Promise.all([
-          getControls(),
-          getAllControlFamilies().catch(() => null),
-          getAllCriteria().catch(() => null),
-        ])
-        if (cancelled) return
-        const list = Array.isArray(controlsRes)
-          ? controlsRes.map(normalizeReviewItem).filter((i) => i.auditReady)
-          : []
-        setItems(list)
-        if (Array.isArray(familiesRes)) {
-          setFamilyLookup(Object.fromEntries(familiesRes.map((f) => [f.controlFamilyId ?? f.id, f.name])))
-        }
-        if (Array.isArray(criteriaRes)) {
-          setTscLookup(Object.fromEntries(criteriaRes.map((c) => [c.trustServicesCriteriaId ?? c.id, c.name])))
-        }
-      } catch (err) {
-        console.error("Failed to load review queue", err)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+    setError("")
+    try {
+      setQueue(await workflowApi.getQueue(stageKey, needsPicker ? orgId : undefined))
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not load the queue"))
+      setQueue([])
+    } finally {
+      setLoading(false)
     }
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const metrics = useMemo(() => {
-    const decided = Object.values(decisions)
-    return {
-      awaiting: items.filter((i) => !decisions[i.id]).length,
-      accepted: decided.filter((d) => d === "accepted").length,
-      rejected: decided.filter((d) => d === "rejected").length,
-    }
-  }, [items, decisions])
-
-  const filteredItems = useMemo(() => {
-    let list = items.filter((i) => (showReviewed ? true : !decisions[i.id]))
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase()
-      list = list.filter((i) => (i.title || "").toLowerCase().includes(q) || (i.controlCode || "").toLowerCase().includes(q))
-    }
-    return list
-  }, [items, decisions, showReviewed, searchQuery])
-
-  const totalCount = filteredItems.length
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
-  const safePage = Math.min(Math.max(1, page), totalPages)
+  }, [stageKey, orgId, needsPicker])
 
   useEffect(() => {
-    if (page !== safePage) setPage(safePage)
-  }, [safePage, page])
+    loadQueue()
+  }, [loadQueue])
 
-  const paginatedItems = useMemo(
-    () => filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filteredItems, safePage]
-  )
-
-  const handleDecision = (item, decision) => {
-    setDecisions((prev) => ({ ...prev, [item.id]: decision }))
-    setToastMessage(
-      `"${item.controlCode ?? item.title}" marked ${decision} (local only — backend workflow transition not yet implemented).`
-    )
-    setToastVisible(true)
+  const runAction = async (comment) => {
+    const { control, actionKey } = pending
+    try {
+      const updated = await ACTIONS[actionKey].call(control.projectId, control.id, comment)
+      // keep the row only while the control is still waiting in this queue (e.g. external start → external review)
+      setQueue((list) =>
+        stageMatches(stageKey, updated)
+          ? list.map((c) => (c.id === updated.id ? updated : c))
+          : list.filter((c) => c.id !== updated.id)
+      )
+      setToast(`${control.controlCode}: ${updated.currentStatus.replaceAll("_", " ").toLowerCase()}`)
+      setPending(null)
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Action failed"))
+      throw err
+    }
   }
 
+  if (stages.length === 0) {
+    return (
+      <div className="tsc-content">
+        <h2 className="tsc-title">Review Queue</h2>
+        <div className="cw-empty">Your role has no review or assignment queue.</div>
+      </div>
+    )
+  }
+
+  const action = pending ? ACTIONS[pending.actionKey] : null
+
   return (
-    <div className="tsc-content controls-content review-queue-content">
+    <div className="tsc-content">
       <div className="tsc-header-row">
         <div>
           <h2 className="tsc-title">Review Queue</h2>
-          <p className="tsc-subtitle">
-            Controls with fully-uploaded, audit-ready evidence &mdash; the External Auditor's Step 9
-            checkpoint. Accept moves toward Finalized; Reject sends evidence back for remediation.
-          </p>
+          <p className="tsc-subtitle">{stage?.help}</p>
         </div>
         <div className="tsc-header-actions">
-          <Searchbar
-            placeholder="Search by title or control code"
-            value={searchQuery}
-            onChange={(value) => {
-              setSearchQuery(value)
-              setPage(1)
-            }}
-            ariaLabel="Search Review Queue"
-          />
-          <label className="scoping-toggle-label">
-            <input type="checkbox" checked={showReviewed} onChange={(e) => setShowReviewed(e.target.checked)} />{" "}
-            Show reviewed
-          </label>
+          {needsPicker && (
+            <label className="cw-field">
+              <span>Organization</span>
+              <select value={orgId ?? ""} onChange={(e) => setOrgId(Number(e.target.value))}>
+                {organizations.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <Button variant="ghost" onClick={loadQueue}>Refresh</Button>
         </div>
       </div>
 
-      <div className="review-queue-metrics">
-        <div className="isms-dashboard__card">
-          <div className="isms-dashboard__metric-title">Awaiting Review</div>
-          <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.awaiting}</span>
-          </div>
-        </div>
-        <div className="isms-dashboard__card">
-          <div className="isms-dashboard__metric-title">Accepted</div>
-          <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.accepted}</span>
-          </div>
-          <div className="isms-dashboard__metric-sub review-queue-note">Local only, this session</div>
-        </div>
-        <div className="isms-dashboard__card">
-          <div className="isms-dashboard__metric-title">Rejected</div>
-          <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.rejected}</span>
-          </div>
-          <div className="isms-dashboard__metric-sub review-queue-note">Local only, this session</div>
-        </div>
+      <div className="cw-tabs" role="tablist">
+        {stages.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            role="tab"
+            aria-selected={s.key === stageKey}
+            className={`cw-tab ${s.key === stageKey ? "is-active" : ""}`}
+            onClick={() => setStageKey(s.key)}
+          >
+            {s.label}
+            {s.key === stageKey && !loading && <span className="cw-tab-count">{queue.length}</span>}
+          </button>
+        ))}
       </div>
+
+      {error && <div className="cw-error" role="alert">{error}</div>}
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading review queue...</div>
-      ) : paginatedItems.length === 0 ? (
-        <div className="isms-content-placeholder">
-          {searchQuery ? "No controls match your search." : "No audit-ready controls waiting for review."}
-        </div>
+        <div className="isms-content-placeholder">Loading queue...</div>
+      ) : queue.length === 0 ? (
+        <div className="cw-empty">Nothing is waiting in this queue.</div>
       ) : (
-        <>
-          <div className="controls-table-wrap">
-            <table className="controls-table">
-              <thead>
-                <tr>
-                  <th className="controls-table-th-id">Control Code</th>
-                  <th className="controls-table-th-title">Title</th>
-                  <th className="controls-table-th-family">Control Family</th>
-                  <th className="controls-table-th-tsc">Trust Service Criteria</th>
-                  <th className="controls-table-th-date">Last Updated</th>
-                  <th className="controls-table-th-status">Decision</th>
-                  <th className="controls-table-th-actions">Actions</th>
+        <div className="cw-table-wrapper">
+          <table className="controls-table">
+            <thead>
+              <tr>
+                <th>Control</th>
+                <th>Project</th>
+                <th>Department</th>
+                <th>Collector</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {queue.map((control) => (
+                <tr key={control.id}>
+                  <td>
+                    <strong>{control.controlCode}</strong>
+                    <div className="cw-control-name">{control.controlName}</div>
+                  </td>
+                  <td>{control.projectName}</td>
+                  <td>{control.assignedDeptName || "—"}</td>
+                  <td>{control.assignedUserName || <span className="cw-muted">Not assigned</span>}</td>
+                  <td><StatusPill status={control.currentStatus} /></td>
+                  <td>
+                    <div className="cw-actions">
+                      <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
+                        {stageKey === "ASSIGNMENT" ? "History" : "Evidence & History"}
+                      </Button>
+                      {canAct && stageKey === "ASSIGNMENT" && (
+                        <Button variant="primary" onClick={() => setAssignTarget(control)}>
+                          {control.assignedUserId ? "Reassign" : "Assign Collector"}
+                        </Button>
+                      )}
+                      {canAct && stageKey !== "ASSIGNMENT" &&
+                        actionsFor(control).map((key) => (
+                          <Button key={key} variant={ACTIONS[key].variant} onClick={() => setPending({ control, actionKey: key })}>
+                            {ACTIONS[key].label}
+                          </Button>
+                        ))}
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {paginatedItems.map((item) => {
-                  const familyLabel = (familyLookup[item.familyId] ?? item.familyId) || "—"
-                  const tscLabel = (tscLookup[item.tscId] ?? item.tscId) || "—"
-                  const decision = decisions[item.id]
-                  return (
-                    <tr key={item.id}>
-                      <td className="controls-table-td-id">{item.controlCode ?? item.id}</td>
-                      <td className="controls-table-td-title">{item.title}</td>
-                      <td className="controls-table-td-family">
-                        <span className="controls-table-badge controls-table-badge--family" title={familyLabel}>
-                          {familyLabel}
-                        </span>
-                      </td>
-                      <td className="controls-table-td-tsc">
-                        <span className="controls-table-badge controls-table-badge--tsc" title={tscLabel}>
-                          {tscLabel}
-                        </span>
-                      </td>
-                      <td className="controls-table-td-date">
-                        <DateDisplay value={item.updatedDate} />
-                      </td>
-                      <td className="controls-table-td-status">
-                        {decision ? (
-                          <span className={`review-queue-decision-badge review-queue-decision-badge--${decision}`}>
-                            {decision === "accepted" ? "Accepted" : "Rejected"}
-                          </span>
-                        ) : (
-                          <span className="review-queue-decision-badge">Pending</span>
-                        )}
-                      </td>
-                      <td className="controls-table-td-actions">
-                        <div className="review-queue-actions-row">
-                          <Button variant="secondary" onClick={() => setItemForEvidence(item)}>
-                            View Evidence
-                          </Button>
-                          <Button variant="primary" onClick={() => handleDecision(item, "accepted")}>
-                            Accept
-                          </Button>
-                          <Button variant="danger" onClick={() => handleDecision(item, "rejected")}>
-                            Reject
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination
-            totalLabel="Controls Awaiting Review"
-            totalCount={totalCount}
-            page={safePage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        </>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      <ManageEvidenceDrawer
-        open={!!itemForEvidence}
-        onClose={() => setItemForEvidence(null)}
-        controlId={itemForEvidence?.id}
-        controlCode={itemForEvidence?.controlCode}
+      <CommentModal
+        open={Boolean(pending)}
+        title={action ? `${action.title} — ${pending.control.controlCode}` : ""}
+        confirmLabel={action?.label ?? "Confirm"}
+        confirmVariant={action?.variant === "danger" ? "danger" : "primary"}
+        minLength={action?.minLength ?? 0}
+        onConfirm={runAction}
+        onClose={() => setPending(null)}
       />
 
-      <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
+      {assignTarget && (
+        <AssignCollectorModal
+          control={assignTarget}
+          orgId={orgId}
+          onClose={() => setAssignTarget(null)}
+          onAssigned={(updated) => {
+            setQueue((list) => list.map((c) => (c.id === updated.id ? updated : c)))
+            setAssignTarget(null)
+            setToast(`${updated.controlCode} assigned to ${updated.assignedUserName}`)
+          }}
+        />
+      )}
+
+      <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
+      <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
     </div>
+  )
+}
+
+/** Whether a control in `status` still belongs to the queue `stageKey` (mirrors WorkflowQueueStage). */
+function stageMatches(stageKey, control) {
+  const byStage = {
+    ASSIGNMENT: ["ALLOCATED_DEPT", "ALLOCATED_COLLECTOR"],
+    DEPT_REVIEW: ["SUBMITTED", "DEPT_REVIEW"],
+    ORG_REVIEW: ["ORG_REVIEW"],
+    EXTERNAL_REVIEW: ["INTERNAL_ACCEPTED", "EXTERNAL_REVIEW"],
+  }
+  return (byStage[stageKey] ?? []).includes(control.currentStatus)
+}
+
+/** Lists active users who hold EVIDENCE_COLLECTOR in the control's department (backend rule #31/#32). */
+function AssignCollectorModal({ control, orgId, onClose, onAssigned }) {
+  const [collectors, setCollectors] = useState([])
+  const [collectorUserId, setCollectorUserId] = useState(control.assignedUserId ? String(control.assignedUserId) : "")
+  const [dueDate, setDueDate] = useState(control.dueDate || "")
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    getUsersByDepartment(orgId, control.assignedDeptId, { size: 200 })
+      .then((page) => {
+        const users = (page?.content ?? []).filter(
+          (u) =>
+            (u.isActive === true || u.status === "ACTIVE") &&
+            (u.roleAssignments ?? []).some(
+              (ra) =>
+                normalizeRoleName(ra.roleName) === "EVIDENCE_COLLECTOR" &&
+                (ra.departments ?? []).some((d) => Number(d.id) === Number(control.assignedDeptId))
+            )
+        )
+        setCollectors(users)
+      })
+      .catch((err) => setError(getApiErrorMessage(err, "Could not load department users")))
+      .finally(() => setLoading(false))
+  }, [orgId, control.assignedDeptId])
+
+  const submit = async () => {
+    if (!collectorUserId) return
+    setBusy(true)
+    setError("")
+    try {
+      onAssigned(await workflowApi.assignCollector(control.projectId, control.id, {
+        collectorUserId: Number(collectorUserId),
+        dueDate,
+      }))
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not assign collector"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Assign Collector — ${control.controlCode}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={submit} disabled={!collectorUserId || busy}>
+            {busy ? "Assigning..." : "Assign"}
+          </Button>
+        </>
+      }
+    >
+      <div className="cw-form">
+        <p className="cw-muted">{control.controlName} · {control.assignedDeptName}</p>
+        {error && <div className="cw-error" role="alert">{error}</div>}
+        <label className="cw-field">
+          <span>Evidence collector *</span>
+          {loading ? (
+            <span className="cw-muted">Loading...</span>
+          ) : collectors.length === 0 ? (
+            <span className="cw-muted">
+              No active Evidence Collector in {control.assignedDeptName}. Onboard one on the Users page first.
+            </span>
+          ) : (
+            <select value={collectorUserId} onChange={(e) => setCollectorUserId(e.target.value)}>
+              <option value="">Select collector…</option>
+              {collectors.map((u) => (
+                <option key={u.userId} value={u.userId}>
+                  {[u.firstName, u.lastName].filter(Boolean).join(" ")} ({u.email})
+                </option>
+              ))}
+            </select>
+          )}
+        </label>
+        <label className="cw-field">
+          <span>Due date (optional)</span>
+          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </label>
+      </div>
+    </Modal>
   )
 }

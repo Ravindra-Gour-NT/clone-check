@@ -1,275 +1,241 @@
-import React, { useState, useMemo, useEffect } from "react"
+import React, { useCallback, useEffect, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
-import "../../pages/isms/isms-dashboard.css"
-import "./my-tasks-content.css"
 import { Button } from "../../components/button/Button.jsx"
-import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
-import { Pagination } from "../../components/pagination/Pagination.jsx"
-import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
-import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
-import { getControls } from "../../service/controlApi.js"
-import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
+import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { Toast } from "../../components/toast/Toast.jsx"
+import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
+import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
+import { workflowApi } from "../../service/workflowApi.js"
+import { getApiErrorMessage } from "../../utils/apiError.js"
 
-const PAGE_SIZE = 10
-
-function normalizeTask(d) {
-  const evidenceTotal = d.evidencePointCount ?? 0
-  const evidenceWithFile = d.evidencePointsWithFileCount ?? 0
-  return {
-    id: d.id,
-    controlCode: d.controlCode ?? null,
-    title: d.controlStatement,
-    familyId: d.controlFamilyId,
-    isActive: d.isActive !== false,
-    evidenceTotal,
-    evidenceWithFile,
-    updatedDate: d.updatedAt,
-    taskStatus:
-      evidenceTotal === 0
-        ? null
-        : evidenceWithFile === 0
-        ? "not-started"
-        : evidenceWithFile < evidenceTotal
-        ? "in-progress"
-        : "completed",
-  }
-}
-
-const STATUS_LABELS = {
-  "not-started": "Not Started",
-  "in-progress": "In Progress",
-  completed: "Completed",
-}
-
-function TaskEvidenceBar({ total, withFile }) {
-  const totalNum = Number(total) || 0
-  const withFileNum = Number(withFile) || 0
-  const percent = totalNum === 0 ? 0 : Math.round((withFileNum / totalNum) * 100)
-  const isComplete = totalNum > 0 && percent === 100
-  return (
-    <div className="controls-table-evidence-bar" role="img" aria-label={`Evidence ${percent}%`}>
-      <div className="controls-table-evidence-bar-track">
-        <div
-          className={`controls-table-evidence-bar-fill ${isComplete ? "controls-table-evidence-bar-fill--complete" : ""}`}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-      <span className={`controls-table-evidence-bar-label ${isComplete ? "controls-table-evidence-bar-label--complete" : ""}`}>
-        {withFileNum}/{totalNum}
-      </span>
-    </div>
-  )
-}
+const MAX_PDF_BYTES = 5 * 1024 * 1024
+const CAN_SUBMIT = new Set(["IN_PROGRESS", "SELF_REVIEW", "INTERNAL_REJECTED"])
+const DONE = new Set(["SUBMITTED", "DEPT_REVIEW", "ORG_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", "EXTERNAL_ACCEPTED", "FINALIZED"])
 
 /**
- * Evidence Collector "My Tasks" queue (PRD MVP2 §5.1).
- * Shows active controls with outstanding evidence uploads (Steps 2-5 of the 12-step workflow).
- * Note: the backend has no per-user assignment or dueDate field yet, so this queue is scoped
- * to "all pending evidence work" rather than "work assigned to me" until that lands.
+ * My Tasks (Evidence Collector): controls assigned to me.
+ * ALLOCATED_COLLECTOR → Start work → IN_PROGRESS → (optional) Self review → Upload PDF + Submit → SUBMITTED.
+ * Rejected controls come back as IN_PROGRESS with the reviewer's comment in History.
  */
 export function MyTasksContent() {
   const [tasks, setTasks] = useState([])
-  const [familyLookup, setFamilyLookup] = useState({})
   const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState("pending") // "pending" | "not-started" | "in-progress" | "completed" | "all"
-  const [page, setPage] = useState(1)
-  const [taskForEvidence, setTaskForEvidence] = useState(null)
+  const [error, setError] = useState("")
+  const [toast, setToast] = useState("")
+  const [showCompleted, setShowCompleted] = useState(false)
+  const [submitTarget, setSubmitTarget] = useState(null)
+  const [historyTarget, setHistoryTarget] = useState(null)
+  const [busyId, setBusyId] = useState(null)
 
-  const loadTasks = async () => {
+  const loadTasks = useCallback(async () => {
+    setLoading(true)
+    setError("")
     try {
-      const [controlsRes, familiesRes] = await Promise.all([
-        getControls(),
-        getAllControlFamilies().catch(() => null),
-      ])
-      const list = Array.isArray(controlsRes)
-        ? controlsRes.map(normalizeTask).filter((t) => t.isActive && t.taskStatus != null)
-        : []
-      setTasks(list)
-      if (Array.isArray(familiesRes)) {
-        setFamilyLookup(Object.fromEntries(familiesRes.map((f) => [f.controlFamilyId ?? f.id, f.name])))
-      }
+      setTasks(await workflowApi.getMyTasks())
     } catch (err) {
-      console.error("Failed to load tasks", err)
+      setError(getApiErrorMessage(err, "Could not load your tasks"))
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    setLoading(true)
-    loadTasks()
   }, [])
 
-  const metrics = useMemo(() => {
-    const notStarted = tasks.filter((t) => t.taskStatus === "not-started").length
-    const inProgress = tasks.filter((t) => t.taskStatus === "in-progress").length
-    const completed = tasks.filter((t) => t.taskStatus === "completed").length
-    return { notStarted, inProgress, completed }
-  }, [tasks])
-
-  const filteredTasks = useMemo(() => {
-    let list = tasks
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase()
-      list = list.filter((t) => (t.title || "").toLowerCase().includes(q) || (t.controlCode || "").toLowerCase().includes(q))
-    }
-    if (statusFilter === "pending") list = list.filter((t) => t.taskStatus !== "completed")
-    else if (statusFilter !== "all") list = list.filter((t) => t.taskStatus === statusFilter)
-    return [...list].sort((a, b) => new Date(a.updatedDate ?? 0) - new Date(b.updatedDate ?? 0))
-  }, [tasks, searchQuery, statusFilter])
-
-  const totalCount = filteredTasks.length
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
-  const safePage = Math.min(Math.max(1, page), totalPages)
-
   useEffect(() => {
-    if (page !== safePage) setPage(safePage)
-  }, [safePage, page])
+    loadTasks()
+  }, [loadTasks])
 
-  const paginatedTasks = useMemo(
-    () => filteredTasks.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filteredTasks, safePage]
-  )
+  const replaceTask = (updated) => setTasks((list) => list.map((t) => (t.id === updated.id ? updated : t)))
+
+  const runAction = async (task, action, successMessage) => {
+    setBusyId(task.id)
+    setError("")
+    try {
+      replaceTask(await action(task.projectId, task.id))
+      setToast(successMessage)
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Action failed"))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const visible = tasks.filter((t) => showCompleted || !DONE.has(t.currentStatus))
+  const openCount = tasks.filter((t) => !DONE.has(t.currentStatus)).length
 
   return (
-    <div className="tsc-content controls-content my-tasks-content">
+    <div className="tsc-content">
       <div className="tsc-header-row">
         <div>
           <h2 className="tsc-title">My Tasks</h2>
           <p className="tsc-subtitle">
-            Active controls with outstanding evidence uploads. Attach files to move a control toward
-            submission.
+            {openCount} open task(s). Start work, collect evidence, then upload a PDF and submit it for review.
           </p>
         </div>
         <div className="tsc-header-actions">
-          <Searchbar
-            placeholder="Search by title or control code"
-            value={searchQuery}
-            onChange={(value) => {
-              setSearchQuery(value)
-              setPage(1)
-            }}
-            ariaLabel="Search My Tasks"
-          />
-          <select
-            className="controls-status-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by Task Status"
-          >
-            <option value="pending">Pending (default)</option>
-            <option value="not-started">Not Started</option>
-            <option value="in-progress">In Progress</option>
-            <option value="completed">Completed</option>
-            <option value="all">All</option>
-          </select>
+          <label className="cw-field" style={{ flexDirection: "row", alignItems: "center" }}>
+            <input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} />
+            <span>Show submitted / completed</span>
+          </label>
+          <Button variant="ghost" onClick={loadTasks}>Refresh</Button>
         </div>
       </div>
 
-      <div className="my-tasks-metrics">
-        <div className="isms-dashboard__card">
-          <div className="isms-dashboard__metric-title">Not Started</div>
-          <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.notStarted}</span>
-          </div>
-        </div>
-        <div className="isms-dashboard__card">
-          <div className="isms-dashboard__metric-title">In Progress</div>
-          <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.inProgress}</span>
-          </div>
-        </div>
-        <div className="isms-dashboard__card">
-          <div className="isms-dashboard__metric-title">Completed</div>
-          <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.completed}</span>
-          </div>
-        </div>
-      </div>
+      {error && <div className="cw-error" role="alert">{error}</div>}
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading tasks...</div>
-      ) : paginatedTasks.length === 0 ? (
-        <div className="isms-content-placeholder">
-          {searchQuery ? "No tasks match your search." : "No pending evidence tasks. You're all caught up."}
-        </div>
+        <div className="isms-content-placeholder">Loading your tasks...</div>
+      ) : visible.length === 0 ? (
+        <div className="cw-empty">No tasks assigned to you right now.</div>
       ) : (
-        <>
-          <div className="controls-table-wrap">
-            <table className="controls-table my-tasks-table">
-              <thead>
-                <tr>
-                  <th className="controls-table-th-id">Control Code</th>
-                  <th className="controls-table-th-title">Title</th>
-                  <th className="controls-table-th-family">Control Family</th>
-                  <th className="controls-table-th-evidence">Evidence</th>
-                  <th className="controls-table-th-status">Task Status</th>
-                  <th className="controls-table-th-date">Last Updated</th>
-                  <th className="controls-table-th-date" title="Requires a backend dueDate field (not yet available)">
-                    Due Date
-                  </th>
-                  <th className="controls-table-th-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedTasks.map((task) => {
-                  const familyLabel = (familyLookup[task.familyId] ?? task.familyId) || "—"
-                  return (
-                    <tr key={task.id}>
-                      <td className="controls-table-td-id">{task.controlCode ?? task.id}</td>
-                      <td className="controls-table-td-title">{task.title}</td>
-                      <td className="controls-table-td-family">
-                        <span className="controls-table-badge controls-table-badge--family" title={familyLabel}>
-                          {familyLabel}
-                        </span>
-                      </td>
-                      <td className="controls-table-td-evidence">
-                        <TaskEvidenceBar total={task.evidenceTotal} withFile={task.evidenceWithFile} />
-                      </td>
-                      <td className="controls-table-td-status">
-                        <span
-                          className={`controls-table-status-label controls-table-status-label--${
-                            task.taskStatus === "completed" ? "active" : "inactive"
-                          }`}
-                        >
-                          {STATUS_LABELS[task.taskStatus]}
-                        </span>
-                      </td>
-                      <td className="controls-table-td-date">
-                        <DateDisplay value={task.updatedDate} />
-                      </td>
-                      <td className="controls-table-td-date my-tasks-note">Not set</td>
-                      <td className="controls-table-td-actions">
-                        <Button variant="secondary" onClick={() => setTaskForEvidence(task)}>
-                          Upload Evidence
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination
-            totalLabel="Tasks"
-            totalCount={totalCount}
-            page={safePage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        </>
+        <div className="cw-table-wrapper">
+          <table className="controls-table">
+            <thead>
+              <tr>
+                <th>Control</th>
+                <th>Project</th>
+                <th>Department</th>
+                <th>Status</th>
+                <th>Due</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((task) => {
+                const busy = busyId === task.id
+                return (
+                  <tr key={task.id}>
+                    <td>
+                      <strong>{task.controlCode}</strong>
+                      <div className="cw-control-name">{task.controlName}</div>
+                    </td>
+                    <td>{task.projectName}</td>
+                    <td>{task.assignedDeptName || "—"}</td>
+                    <td><StatusPill status={task.currentStatus} /></td>
+                    <td>{task.dueDate || "—"}</td>
+                    <td>
+                      <div className="cw-actions">
+                        {task.currentStatus === "ALLOCATED_COLLECTOR" && (
+                          <Button variant="primary" disabled={busy}
+                            onClick={() => runAction(task, workflowApi.startProgress, `Started ${task.controlCode}`)}>
+                            Start Work
+                          </Button>
+                        )}
+                        {task.currentStatus === "IN_PROGRESS" && (
+                          <Button variant="secondary" disabled={busy}
+                            onClick={() => runAction(task, workflowApi.selfReview, `${task.controlCode} moved to self review`)}>
+                            Self Review
+                          </Button>
+                        )}
+                        {CAN_SUBMIT.has(task.currentStatus) && (
+                          <Button variant="primary" disabled={busy} onClick={() => setSubmitTarget(task)}>
+                            Upload &amp; Submit
+                          </Button>
+                        )}
+                        <Button variant="ghost" onClick={() => setHistoryTarget(task)}>History</Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      <ManageEvidenceDrawer
-        open={!!taskForEvidence}
-        onClose={() => setTaskForEvidence(null)}
-        controlId={taskForEvidence?.id}
-        controlCode={taskForEvidence?.controlCode}
-        onEvidenceUpdated={loadTasks}
-      />
+      {submitTarget && (
+        <SubmitEvidenceDrawer
+          task={submitTarget}
+          onClose={() => setSubmitTarget(null)}
+          onSubmitted={(updated) => {
+            replaceTask(updated)
+            setSubmitTarget(null)
+            setToast(`Evidence submitted for ${updated.controlCode}`)
+          }}
+        />
+      )}
+
+      <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
+      <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
     </div>
+  )
+}
+
+/** Upload one PDF (≤ 5 MB) and submit it with a description. */
+function SubmitEvidenceDrawer({ task, onClose, onSubmitted }) {
+  const [file, setFile] = useState(null)
+  const [description, setDescription] = useState("")
+  const [comment, setComment] = useState("")
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const pickFile = (picked) => {
+    setError("")
+    if (!picked) return setFile(null)
+    if (!picked.name.toLowerCase().endsWith(".pdf")) {
+      setFile(null)
+      return setError("Only PDF files are accepted")
+    }
+    if (picked.size > MAX_PDF_BYTES) {
+      setFile(null)
+      return setError("File size exceeds 5MB limit")
+    }
+    setFile(picked)
+  }
+
+  const descriptionOk = description.trim().length >= 5
+  const canSubmit = Boolean(file) && descriptionOk && !busy
+
+  const submit = async () => {
+    if (!canSubmit) return
+    setBusy(true)
+    setError("")
+    try {
+      const uploaded = await workflowApi.uploadEvidence(task.projectId, task.id, file)
+      const updated = await workflowApi.submitEvidence(task.projectId, task.id, {
+        fileUrl: uploaded.fileUrl,
+        fileName: uploaded.fileName,
+        description: description.trim(),
+        comment: comment.trim(),
+      })
+      onSubmitted(updated)
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not submit evidence"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Drawer
+      open
+      onClose={busy ? () => {} : onClose}
+      title={`Submit Evidence — ${task.controlCode}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={submit} disabled={!canSubmit}>
+            {busy ? "Uploading..." : "Upload & Submit"}
+          </Button>
+        </>
+      }
+    >
+      <div className="cw-form">
+        <p className="cw-muted">{task.controlName}</p>
+        {error && <div className="cw-error" role="alert">{error}</div>}
+        <label className="cw-field">
+          <span>Evidence file (PDF, max 5 MB) *</span>
+          <input type="file" accept="application/pdf,.pdf" onChange={(e) => pickFile(e.target.files?.[0])} />
+          {file && <small className="cw-hint">{file.name} · {(file.size / 1024).toFixed(0)} KB</small>}
+        </label>
+        <label className="cw-field">
+          <span>How does this evidence satisfy the control? * (5–2000 characters)</span>
+          <textarea rows={5} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <label className="cw-field">
+          <span>Comment for the reviewer (optional)</span>
+          <textarea rows={2} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
+        </label>
+      </div>
+    </Drawer>
   )
 }
