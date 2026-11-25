@@ -35,6 +35,7 @@ public class ProjectTemplate {
     private String version;
 
     @Column(name = "is_active", nullable = false)
+    @Builder.Default
     private Boolean isActive = true;
 
     @CreationTimestamp
@@ -46,5 +47,6 @@ public class ProjectTemplate {
     private OffsetDateTime updatedAt;
 
     @OneToMany(mappedBy = "template", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<TemplateControl> templateControls = new ArrayList<>();
 }

@@ -13,6 +13,7 @@ export function Toggle({
   variant = "primary",
   className = "",
   ariaLabel,
+  disabled = false,
 }) {
   return (
     <button
@@ -22,6 +23,7 @@ export function Toggle({
       className={`toggle toggle--${variant} ${className}`.trim()}
       onClick={() => onChange(!checked)}
       aria-label={ariaLabel ?? (checked ? "On" : "Off")}
+      disabled={disabled}
     >
       <span className="toggle__track" />
     </button>
