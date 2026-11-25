@@ -19,6 +19,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -84,6 +86,24 @@ class WorkflowControllerTest {
         mockMvc.perform(post("/api/v1/projects/10/controls/50/external-review/start"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void getQueue_withoutStage_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/workflow/queue"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void uploadEvidence_withoutFile_returns400() throws Exception {
+        mockMvc.perform(multipart("/api/v1/projects/10/controls/50/evidence/upload"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void wrongHttpMethod_returns405() throws Exception {
+        mockMvc.perform(delete("/api/v1/workflow/queue").param("stage", "ORG_REVIEW"))
+                .andExpect(status().isMethodNotAllowed());
     }
 
     @Test
