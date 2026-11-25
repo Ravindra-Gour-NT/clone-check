@@ -95,6 +95,18 @@ public class SecurityConfig {
                         .requestMatchers("/api/template/**", "/api/v1/templates/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
                         .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
 
+                        // MVP2 Project allocation — Portal Admin allots templates to orgs
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/organizations/*/projects/allot")
+                                .hasRole("PORTAL_ADMIN")
+                        // MVP2 Custom projects — Org Admin or Portal Admin
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/organizations/*/projects/custom")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        // MVP2 Archive — Portal Admin only
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/organizations/*/projects/*")
+                                .hasRole("PORTAL_ADMIN")
+                        // MVP2 Project read/update — Org Admin and Portal Admin
+                        .requestMatchers("/api/v1/organizations/*/projects/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+
                         // Organization Admin endpoints
                         .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
                         .requestMatchers("/api/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
