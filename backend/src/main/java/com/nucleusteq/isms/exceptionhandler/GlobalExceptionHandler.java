@@ -297,6 +297,23 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("BAD_REQUEST", errorDetails));
     }
 
+    /** Upload larger than spring.servlet.multipart.max-file-size. */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.PAYLOAD_TOO_LARGE.value())
+                .errorCode("PAYLOAD_TOO_LARGE")
+                .message("File size exceeds the upload limit")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiResponse.error("PAYLOAD_TOO_LARGE", errorDetails));
+    }
+
     /**
      * Missing or malformed JSON body (e.g. a reject call without its required comment body).
      * Previously fell through to the generic handler and returned 500.

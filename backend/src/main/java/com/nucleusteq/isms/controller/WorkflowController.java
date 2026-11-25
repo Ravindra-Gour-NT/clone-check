@@ -8,7 +8,13 @@ import com.nucleusteq.isms.service.WorkflowFsmService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.nucleusteq.isms.model.Evidence;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -56,6 +62,34 @@ public class WorkflowController {
     ) {
         ProjectControlDto updated = workflowService.moveToSelfReview(projectId, controlId, request);
         return ResponseEntity.ok(ApiResponse.success("Control moved to SELF_REVIEW", updated));
+    }
+
+    /** Step 1 of submission: upload the evidence PDF (max 5 MB). Returns the fileUrl for submit-evidence. */
+    @PostMapping(value = "/projects/{projectId}/controls/{controlId}/evidence/upload",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    public ResponseEntity<ApiResponse<EvidenceUploadResponse>> uploadEvidence(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @RequestParam("file") MultipartFile file
+    ) {
+        EvidenceUploadResponse uploaded = workflowService.uploadEvidenceFile(projectId, controlId, file);
+        return ResponseEntity.ok(ApiResponse.success("Evidence file uploaded", uploaded));
+    }
+
+    @GetMapping("/projects/{projectId}/controls/{controlId}/evidence/{evidenceId}/file")
+    public ResponseEntity<Resource> downloadEvidence(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId
+    ) {
+        Evidence evidence = workflowService.loadEvidenceForDownload(projectId, controlId, evidenceId);
+        Resource file = workflowService.loadEvidenceFile(evidence);
+        String name = evidence.getFileName() != null ? evidence.getFileName() : "evidence.pdf";
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(name).build().toString())
+                .body(file);
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/submit-evidence")
