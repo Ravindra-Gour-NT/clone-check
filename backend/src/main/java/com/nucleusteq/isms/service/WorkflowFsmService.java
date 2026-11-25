@@ -12,8 +12,14 @@ import com.nucleusteq.isms.repository.*;
 import com.nucleusteq.isms.security.AuthorizationContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
 
 import java.util.List;
 import java.util.Set;
@@ -36,6 +42,20 @@ import java.util.stream.Collectors;
 @Slf4j
 public class WorkflowFsmService {
 
+    /** PRD: project-control evidence is PDF only, max 5 MB (edge cases #24-#26). */
+    static final long MAX_EVIDENCE_BYTES = 5L * 1024 * 1024;
+    /**
+     * Storage slot used for project-control evidence keys ({projectControlId}/0/{uuid}_{name});
+     * MVP-1 control evidence ids start at 1, so keys never clash.
+     */
+    private static final long PROJECT_EVIDENCE_SLOT = 0L;
+
+    /** States in which the collector may upload/submit evidence. */
+    private static final Set<String> EVIDENCE_EDITABLE_STATUSES = Set.of(
+            ProjectControlStatus.IN_PROGRESS.name(),
+            ProjectControlStatus.SELF_REVIEW.name(),
+            ProjectControlStatus.INTERNAL_REJECTED.name());
+
     private final ProjectControlRepository projectControlRepository;
     private final CollectorAssignmentRepository collectorAssignmentRepository;
     private final EvidenceRepository evidenceRepository;
@@ -44,6 +64,65 @@ public class WorkflowFsmService {
     private final UserRoleMappingRepository userRoleMappingRepository;
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
+    private final FileStorageService fileStorageService;
+
+    /**
+     * Stores an evidence PDF for a control the caller may submit evidence for. The returned
+     * fileUrl is then passed to {@link #submitEvidence}. Nothing changes state here.
+     */
+    @Transactional(readOnly = true)
+    public EvidenceUploadResponse uploadEvidenceFile(Long projectId, Long controlId, MultipartFile file) {
+        authorizationService.validateAnyRole(
+                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+        validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
+        if (!EVIDENCE_EDITABLE_STATUSES.contains(pc.getCurrentStatus())) {
+            throw new IllegalArgumentException(
+                    "Evidence can only be uploaded while the control is IN_PROGRESS or SELF_REVIEW (current: "
+                            + pc.getCurrentStatus() + ")");
+        }
+
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Evidence file is required");
+        }
+        if (file.getSize() > MAX_EVIDENCE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "File size exceeds 5MB limit");
+        }
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().trim();
+        boolean pdfName = name.toLowerCase().endsWith(".pdf");
+        boolean pdfType = file.getContentType() == null || file.getContentType().toLowerCase().contains("pdf");
+        if (!pdfName || !pdfType) {
+            throw new IllegalArgumentException("Only PDF files are accepted");
+        }
+
+        try {
+            String key = fileStorageService.saveEvidenceFile(file, pc.getId(), PROJECT_EVIDENCE_SLOT);
+            log.info("Stored evidence file for project control id={} key={}", pc.getId(), key);
+            return EvidenceUploadResponse.builder().fileUrl(key).fileName(name).sizeBytes(file.getSize()).build();
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not store evidence file", e);
+        }
+    }
+
+    /** Loads a stored evidence file after checking it belongs to the control the caller can access. */
+    @Transactional(readOnly = true)
+    public Evidence loadEvidenceForDownload(Long projectId, Long controlId, Long evidenceId) {
+        helper.loadControlAndValidateAccess(projectId, controlId);
+        Evidence evidence = evidenceRepository.findById(evidenceId)
+                .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
+        return evidence;
+    }
+
+    public Resource loadEvidenceFile(Evidence evidence) {
+        try {
+            return fileStorageService.getEvidenceFileResource(evidence.getFileUrl());
+        } catch (IOException e) {
+            throw new ResourceNotFoundException("Evidence file not found");
+        }
+    }
 
     @Transactional
     public ProjectControlDto assignCollector(Long projectId, Long controlId, CollectorAssignRequest request) {
@@ -149,11 +228,7 @@ public class WorkflowFsmService {
         User actor = helper.loadCurrentUser();
         validateCollectorOwnershipIfCollectorOnly(pc, actor);
 
-        Set<String> allowedFrom = Set.of(
-                ProjectControlStatus.IN_PROGRESS.name(),
-                ProjectControlStatus.SELF_REVIEW.name(),
-                ProjectControlStatus.INTERNAL_REJECTED.name()
-        );
+        Set<String> allowedFrom = EVIDENCE_EDITABLE_STATUSES;
         if (!allowedFrom.contains(pc.getCurrentStatus())) {
             throw new IllegalArgumentException(
                     "Invalid state transition from " + pc.getCurrentStatus() + " to SUBMITTED");

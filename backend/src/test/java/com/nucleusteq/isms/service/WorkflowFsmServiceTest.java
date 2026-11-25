@@ -17,6 +17,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +40,7 @@ class WorkflowFsmServiceTest {
     @Mock private UserRoleMappingRepository userRoleMappingRepository;
     @Mock private AuthorizationService authorizationService;
     @Mock private ProjectControlHelper helper;
+    @Mock private FileStorageService fileStorageService;
 
     @InjectMocks
     private WorkflowFsmService workflowService;
@@ -299,6 +302,71 @@ class WorkflowFsmServiceTest {
         assertThatThrownBy(() -> workflowService.getQueue(WorkflowQueueStage.ORG_REVIEW, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("organizationId is required");
+    }
+
+    @Test
+    void uploadEvidence_pdfUnder5Mb_isStored() throws Exception {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        stubUploadAccess();
+        MockMultipartFile pdf = new MockMultipartFile("file", "backup-policy.pdf", "application/pdf", new byte[1024]);
+        when(fileStorageService.saveEvidenceFile(pdf, 50L, 0L)).thenReturn("50/0/uuid_backup-policy.pdf");
+
+        var res = workflowService.uploadEvidenceFile(10L, 50L, pdf);
+
+        assertThat(res.getFileUrl()).isEqualTo("50/0/uuid_backup-policy.pdf");
+        assertThat(res.getFileName()).isEqualTo("backup-policy.pdf");
+        assertThat(control.getCurrentStatus()).isEqualTo("IN_PROGRESS"); // upload alone does not transition
+    }
+
+    @Test
+    void uploadEvidence_nonPdf_isRejected() {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        stubUploadAccess();
+        MockMultipartFile png = new MockMultipartFile("file", "screenshot.png", "image/png", new byte[10]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, png))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Only PDF");
+    }
+
+    @Test
+    void uploadEvidence_over5Mb_returns413() {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        stubUploadAccess();
+        MockMultipartFile big = new MockMultipartFile("file", "big.pdf", "application/pdf",
+                new byte[(int) WorkflowFsmService.MAX_EVIDENCE_BYTES + 1]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, big))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("5MB");
+    }
+
+    @Test
+    void uploadEvidence_beforeWorkStarted_isRejected() {
+        control.setCurrentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name());
+        stubUploadAccess();
+        MockMultipartFile pdf = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[10]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, pdf))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("IN_PROGRESS or SELF_REVIEW");
+    }
+
+    @Test
+    void downloadEvidence_fromAnotherControl_isNotFound() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        ProjectControl other = ProjectControl.builder().id(77L).build();
+        when(evidenceRepository.findById(9L)).thenReturn(Optional.of(Evidence.builder().id(9L).projectControl(other).build()));
+
+        assertThatThrownBy(() -> workflowService.loadEvidenceForDownload(10L, 50L, 9L))
+                .isInstanceOf(com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException.class);
+    }
+
+    private void stubUploadAccess() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).build());
     }
 
     private void stubTransition(User actor) {
