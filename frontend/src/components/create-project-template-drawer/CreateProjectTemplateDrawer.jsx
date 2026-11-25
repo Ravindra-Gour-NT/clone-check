@@ -7,6 +7,8 @@ import "./create-project-template-drawer.css"
 
 const EMPTY_FORM = {
   name: "",
+  framework: "ISO27001",
+  version: "",
   description: "",
   selectedControlIds: new Set(),
 }
@@ -105,23 +107,27 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
   })
 
   const nameTrim = (form.name || "").trim()
+  const frameworkTrim = (form.framework || "").trim()
   const isNameFilled = nameTrim.length > 0
+  const isFrameworkFilled = frameworkTrim.length > 0
   const isControlsSelected = form.selectedControlIds.size > 0
-  const isFormValid = isNameFilled && isControlsSelected
+  const isFormValid = isNameFilled && isFrameworkFilled && isControlsSelected
 
   const handleSubmit = () => {
-    if (!isFormValid) return
     const err = {}
     if (!isNameFilled) err.name = "Template name is required"
+    if (!isFrameworkFilled) err.framework = "Framework is required"
     if (!isControlsSelected) err.controls = "At least one control must be selected"
-    
+
     setErrors(err)
     if (Object.keys(err).length > 0) return
 
     onSubmit({
       name: nameTrim,
+      framework: frameworkTrim,
+      version: (form.version || "").trim() || null,
       description: (form.description || "").trim(),
-      selectedControlIds: Array.from(form.selectedControlIds),
+      controlLibraryIds: Array.from(form.selectedControlIds),
     })
     onClose()
   }
@@ -164,6 +170,42 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit }) {
             {errors.name}
           </span>
         )}
+      </div>
+
+      <div className="drawer-field drawer-field--float">
+        <label className="drawer-field-label" htmlFor="template-framework">
+          Framework <span className="modal-required">*</span>
+        </label>
+        <select
+          id="template-framework"
+          className={`drawer-input ${errors.framework ? "drawer-field--error" : ""}`}
+          value={form.framework}
+          onChange={(e) => handleChange("framework", e.target.value)}
+        >
+          <option value="ISO27001">ISO 27001</option>
+          <option value="SOC2">SOC 2</option>
+          <option value="GDPR">GDPR</option>
+          <option value="HIPAA">HIPAA</option>
+          <option value="NIST">NIST</option>
+          <option value="PCI_DSS">PCI DSS</option>
+        </select>
+        {errors.framework && (
+          <span className="drawer-field-error">{errors.framework}</span>
+        )}
+      </div>
+
+      <div className={`drawer-field ${form.version ? "drawer-field--float" : ""}`}>
+        <label className="drawer-field-label" htmlFor="template-version">
+          Version <span className="drawer-field-optional">(optional, e.g. 2022)</span>
+        </label>
+        <input
+          type="text"
+          id="template-version"
+          className="drawer-input"
+          value={form.version}
+          onChange={(e) => handleChange("version", e.target.value)}
+          placeholder=" "
+        />
       </div>
 
       <div className={`drawer-field ${form.description ? "drawer-field--float" : ""}`}>

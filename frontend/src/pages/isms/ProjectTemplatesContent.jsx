@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-templates-content.css"
@@ -7,61 +7,81 @@ import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
+import { templateApi } from "../../service/templateApi.js"
 
 const PAGE_SIZE = 10
 
 export function ProjectTemplatesContent() {
   const [templates, setTemplates] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [page, setPage] = useState(1)
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
-  const [toastType, setToastType] = useState("success")
+
+  const showToast = (msg) => {
+    setToastMessage(msg)
+    setToastVisible(true)
+  }
+
+  const loadTemplates = useCallback(async () => {
+    setLoading(true)
+    try {
+      const list = await templateApi.getAllTemplates()
+      setTemplates(Array.isArray(list) ? list : [])
+    } catch (err) {
+      console.error("Failed to fetch project templates:", err)
+      setTemplates([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadTemplates()
+  }, [loadTemplates])
 
   // Filter templates based on search query
   const filteredTemplates = templates.filter(
     (template) =>
-      template.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      template.framework.toLowerCase().includes(searchQuery.toLowerCase())
+      (template.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (template.framework || "").toLowerCase().includes(searchQuery.toLowerCase())
   )
 
-  const totalPages = Math.ceil(filteredTemplates.length / PAGE_SIZE)
+  const totalPages = Math.max(1, Math.ceil(filteredTemplates.length / PAGE_SIZE))
   const paginatedTemplates = filteredTemplates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
-  const handleCreateTemplate = (templateData) => {
-    // TODO: Call API to create template
-    console.log("Creating template:", templateData)
-    
-    // Mock: Add to list
-    const newTemplate = {
-      id: templates.length + 1,
-      ...templateData,
-      controlCount: 0,
-      createdAt: new Date().toISOString().split("T")[0],
+  const handleCreateTemplate = async (templateData) => {
+    try {
+      const created = await templateApi.createTemplate(templateData)
+      setTemplates((prev) => [created, ...prev])
+      setCreateModalOpen(false)
+      showToast(`Project Template "${created.name}" created successfully!`)
+    } catch (err) {
+      console.error("Failed to create template:", err)
+      showToast(err.response?.data?.message || "Failed to create project template")
     }
-    setTemplates([newTemplate, ...templates])
-    setCreateModalOpen(false)
-    setToastMessage("Project Template created successfully!")
-    setToastType("success")
-    setToastVisible(true)
   }
 
-  const handleDeleteTemplate = (templateId) => {
-    // TODO: Call API to delete template
-    console.log("Deleting template:", templateId)
-    
-    // Mock: Remove from list
-    setTemplates(templates.filter((t) => t.id !== templateId))
-    setToastMessage("Project Template deleted successfully!")
-    setToastType("success")
-    setToastVisible(true)
+  const handleToggleStatus = async (templateId) => {
+    try {
+      const updated = await templateApi.toggleTemplateStatus(templateId)
+      setTemplates((prev) => prev.map((t) => (t.id === templateId ? updated : t)))
+      showToast(`Template "${updated.name}" is now ${updated.isActive ? "Active" : "Inactive"}`)
+    } catch (err) {
+      console.error("Failed to toggle template status:", err)
+    }
   }
 
-  const handleEditTemplate = (templateId) => {
-    // TODO: Navigate to edit view or open edit modal
-    console.log("Editing template:", templateId)
+  const handleDeleteTemplate = async (templateId) => {
+    try {
+      await templateApi.deleteTemplate(templateId, "Deactivated via UI")
+      await loadTemplates()
+      showToast("Project Template deactivated successfully!")
+    } catch (err) {
+      console.error("Failed to deactivate template:", err)
+    }
   }
 
   return (
@@ -86,7 +106,9 @@ export function ProjectTemplatesContent() {
         </div>
       </div>
 
-      {paginatedTemplates.length === 0 ? (
+      {loading ? (
+        <div className="isms-content-placeholder">Loading project templates...</div>
+      ) : paginatedTemplates.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery
             ? "No templates match your search. Try adjusting your filters."
@@ -116,25 +138,26 @@ export function ProjectTemplatesContent() {
                         {template.framework}
                       </span>
                     </td>
-                    <td className="template-version">{template.version}</td>
-                    <td className="control-count">{template.controlCount}</td>
+                    <td className="template-version">{template.version || "—"}</td>
+                    <td className="control-count">{template.controlCount ?? 0}</td>
                     <td>
-                      <span className={`status-badge ${template.isActive ? "active" : "inactive"}`}>
+                      <button
+                        type="button"
+                        className={`status-badge ${template.isActive ? "active" : "inactive"}`}
+                        style={{ border: "none", cursor: "pointer" }}
+                        title="Click to toggle Active/Inactive"
+                        onClick={() => handleToggleStatus(template.id)}
+                      >
                         {template.isActive ? "Active" : "Inactive"}
-                      </span>
+                      </button>
                     </td>
-                    <td className="template-date">{template.createdAt}</td>
+                    <td className="template-date">
+                      {template.createdAt ? new Date(template.createdAt).toLocaleDateString() : "—"}
+                    </td>
                     <td className="template-actions">
                       <button
-                        className="action-btn edit-btn"
-                        title="Edit template"
-                        onClick={() => handleEditTemplate(template.id)}
-                      >
-                        ✏️
-                      </button>
-                      <button
                         className="action-btn delete-btn"
-                        title="Delete template"
+                        title="Deactivate template"
                         onClick={() => handleDeleteTemplate(template.id)}
                       >
                         🗑️
@@ -164,13 +187,11 @@ export function ProjectTemplatesContent() {
         />
       )}
 
-      {toastVisible && (
-        <Toast
-          message={toastMessage}
-          type={toastType}
-          onClose={() => setToastVisible(false)}
-        />
-      )}
+      <Toast
+        visible={toastVisible}
+        message={toastMessage}
+        onClose={() => setToastVisible(false)}
+      />
     </div>
   )
 }

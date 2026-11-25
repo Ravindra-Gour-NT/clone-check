@@ -9,6 +9,7 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
 import iconEye from "../../assets/icons/eye.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
+import { AllotProjectModal } from "../../components/allot-project-modal/AllotProjectModal.jsx"
 import {
   createOrganization,
   getOrganizations,
@@ -118,6 +119,7 @@ export function OrganizationsContent() {
   const [submitting, setSubmitting] = useState(false)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
+  const [allotOrg, setAllotOrg] = useState(null)
   const mockMode = organizationApiUsesMockData()
 
   const loadLocationCountries = useCallback(async () => {
@@ -504,6 +506,16 @@ export function OrganizationsContent() {
           <div className="organizations-row-actions">
             <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
             <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
+            {String(row.status || "").toUpperCase() === "ACTIVE" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAllotOrg(row)}
+                title="Allot Project Template"
+              >
+                Allot Project
+              </Button>
+            )}
           </div>
         )} />
         </div>
@@ -618,6 +630,18 @@ export function OrganizationsContent() {
           </section>
         </div>}
       </Drawer>
+
+      <AllotProjectModal
+        open={!!allotOrg}
+        organization={allotOrg}
+        onClose={() => setAllotOrg(null)}
+        onSuccess={(created) => {
+          setToastMessage(
+            `Project "${created.name}" allotted with ${created.totalControls ?? 0} inherited controls!`
+          )
+          setToastVisible(true)
+        }}
+      />
 
       <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
     </div>
