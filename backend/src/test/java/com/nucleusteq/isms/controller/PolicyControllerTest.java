@@ -1,6 +1,5 @@
 package com.nucleusteq.isms.controller;
 
-import com.nucleusteq.isms.utils.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.service.FileStorageService;
@@ -26,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = PolicyController.class)
 @AutoConfigureMockMvc(addFilters = false)
-class PolicyControllerTest {
+class PolicyControllerTest extends WebMvcSecurityMocks {
     @Autowired
     private MockMvc mockMvc;
 
@@ -38,9 +37,6 @@ class PolicyControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @MockBean
-    private JwtTokenProvider tokenProvider;
 
     @Test
     @DisplayName("Should return all policies")

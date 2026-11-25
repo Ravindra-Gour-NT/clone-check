@@ -1,6 +1,5 @@
 package com.nucleusteq.isms.controller;
 
-import com.nucleusteq.isms.utils.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nucleusteq.isms.dto.ControlFamilyRequest;
 import com.nucleusteq.isms.dto.ControlFamilyResponse;
@@ -24,15 +23,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 
 @WebMvcTest(controllers = ControlFamilyController.class)
 @AutoConfigureMockMvc(addFilters = false)
-class ControlFamilyControllerTest {
+class ControlFamilyControllerTest extends WebMvcSecurityMocks {
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockBean
     private ControlFamilyService service;
-    @MockBean
-    private JwtTokenProvider tokenProvider;
     @Autowired
     private ObjectMapper objectMapper;
 
