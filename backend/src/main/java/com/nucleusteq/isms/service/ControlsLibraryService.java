@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.template.ControlSummaryDto;
+import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.ControlsLibrary;
 import com.nucleusteq.isms.repository.ControlsLibraryRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,43 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ControlsLibraryService {
 
+    /** MVP-1 controls are organised under SOC 2 Trust Services Criteria (same rule as V11). */
+    static final String MVP1_FRAMEWORK = "SOC2";
+
     private final ControlsLibraryRepository controlsLibraryRepository;
+
+    /**
+     * Keeps the global catalog in step with an MVP-1 control (matched on code, which is immutable).
+     * Existing library rows are updated, never deleted: allotted projects reference them.
+     * Inactive controls that are not yet in the library are not added (same rule as V11).
+     */
+    @Transactional
+    public void syncFromControl(Control control) {
+        ControlsLibrary entry = controlsLibraryRepository.findByCode(control.getControlCode()).orElse(null);
+        if (entry == null) {
+            if (!Boolean.TRUE.equals(control.getIsActive())) {
+                return;
+            }
+            entry = ControlsLibrary.builder()
+                    .code(control.getControlCode())
+                    .framework(MVP1_FRAMEWORK)
+                    .build();
+        } else if (entry.getOrganization() != null) {
+            log.warn("Control code {} belongs to an org-specific library control; not synced", control.getControlCode());
+            return;
+        }
+
+        String statement = control.getControlStatement();
+        entry.setName(truncate(statement, 255));
+        entry.setDescription(control.getControlDefinition() != null ? control.getControlDefinition() : statement);
+        entry.setCategory(control.getControlFamilies() != null ? truncate(control.getControlFamilies().getName(), 100) : null);
+        entry.setPolicy(control.getPolicy());
+        controlsLibraryRepository.save(entry);
+    }
+
+    private static String truncate(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
+    }
 
     @Transactional(readOnly = true)
     public List<ControlSummaryDto> listGlobal(String framework) {

@@ -69,6 +69,9 @@ public class ControlService {
     private FileStorageService fileStorageService;
 
     @Autowired
+    private ControlsLibraryService controlsLibraryService;
+
+    @Autowired
     private AuditService auditService;
 
     // GET ALL CONTROLS (single query with associations; no evidence for list)
@@ -196,6 +199,7 @@ public class ControlService {
         }
 
         control = controlRepository.save(control);
+        controlsLibraryService.syncFromControl(control);
 
         List<ControlEvidenceItemRequest> evidencePoints = request.getEvidencePoints();
         if (evidencePoints != null && !evidencePoints.isEmpty()) {
@@ -301,6 +305,7 @@ public class ControlService {
         }
 
         control = controlRepository.save(control);
+        controlsLibraryService.syncFromControl(control);
         Long userId = user.getUserId();
 
         auditService.log(
@@ -529,6 +534,7 @@ public class ControlService {
                     control.setIsActive(true);
 
                     Control saved = controlRepository.save(control);
+                    controlsLibraryService.syncFromControl(saved);
 
                     successList.add(convertToDTO(saved));
 
