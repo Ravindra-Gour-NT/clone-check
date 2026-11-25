@@ -4,6 +4,7 @@ import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
 import com.nucleusteq.isms.dto.workflow.*;
 import com.nucleusteq.isms.enums.ProjectControlStatus;
 import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.enums.WorkflowQueueStage;
 import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.*;
@@ -16,9 +17,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Milestone 4: 12-Step FSM Workflow Engine (BE-2).
+ *
+ * <pre>
+ * ALLOCATED_DEPT -> ALLOCATED_COLLECTOR -> IN_PROGRESS -> SELF_REVIEW -> SUBMITTED
+ *   -> (dept accept) ORG_REVIEW -> (org accept) INTERNAL_ACCEPTED
+ *   -> (external start) EXTERNAL_REVIEW -> (external accept) EXTERNAL_ACCEPTED -> FINALIZED (system)
+ * Rejections: dept/org reject -> IN_PROGRESS (comment required); external gap -> DEPT_REVIEW (comment required)
+ * </pre>
  * Enforces allowed state transitions, role/assignment checks, FINALIZED lock,
  * mandatory rejection/gap comments, evidence persistence, and immutable audit history.
  */
@@ -32,6 +41,7 @@ public class WorkflowFsmService {
     private final EvidenceRepository evidenceRepository;
     private final StatusHistoryRepository statusHistoryRepository;
     private final UserRepository userRepository;
+    private final UserRoleMappingRepository userRoleMappingRepository;
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
 
@@ -43,6 +53,10 @@ public class WorkflowFsmService {
         helper.ensureNotDisabled(pc);
 
         validateDeptScopeIfDeptScoped(pc);
+        if (pc.getAssignedDept() == null) {
+            throw new IllegalArgumentException(
+                    "Assign this control to a department before assigning a collector");
+        }
 
         User collector = userRepository.findById(request.getCollectorUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Collector user not found with id: " + request.getCollectorUserId()));
@@ -54,6 +68,7 @@ public class WorkflowFsmService {
                 || !collector.getOrganization().getId().equals(pc.getOrganization().getId())) {
             throw new IllegalArgumentException("Collector user does not belong to this project's organization");
         }
+        validateCollectorRoleInDepartment(collector, pc);
 
         String current = pc.getCurrentStatus();
         if (!Set.of(ProjectControlStatus.ALLOCATED_DEPT.name(), ProjectControlStatus.ALLOCATED_COLLECTOR.name())
@@ -174,7 +189,6 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR,
-                UserRoleType.ORG_INTERNAL_AUDITOR,
                 UserRoleType.ORG_ADMIN,
                 UserRoleType.PORTAL_ADMIN
         );
@@ -185,11 +199,64 @@ public class WorkflowFsmService {
         return transitionState(
                 pc,
                 Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
+                ProjectControlStatus.ORG_REVIEW,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "Accepted by department review; sent to org-level internal review"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto orgReviewAccept(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.ORG_REVIEW.name()),
                 ProjectControlStatus.INTERNAL_ACCEPTED,
                 actor,
                 request != null ? request.getComment() : null,
                 false,
-                "Accepted by department/internal review"
+                "Accepted by org-level internal review"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto orgReviewReject(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.ORG_REVIEW.name()),
+                ProjectControlStatus.IN_PROGRESS,
+                actor,
+                request != null ? request.getComment() : null,
+                true,
+                null
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto startExternalReview(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.INTERNAL_ACCEPTED.name()),
+                ProjectControlStatus.EXTERNAL_REVIEW,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "External review started"
         );
     }
 
@@ -198,7 +265,6 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR,
-                UserRoleType.ORG_INTERNAL_AUDITOR,
                 UserRoleType.ORG_ADMIN,
                 UserRoleType.PORTAL_ADMIN
         );
@@ -223,14 +289,24 @@ public class WorkflowFsmService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         User actor = helper.loadCurrentUser();
 
-        return transitionState(
+        transitionState(
                 pc,
-                Set.of(ProjectControlStatus.INTERNAL_ACCEPTED.name(), ProjectControlStatus.EXTERNAL_REVIEW.name()),
-                ProjectControlStatus.FINALIZED,
+                Set.of(ProjectControlStatus.EXTERNAL_REVIEW.name()),
+                ProjectControlStatus.EXTERNAL_ACCEPTED,
                 actor,
                 request != null ? request.getComment() : null,
                 false,
-                "Finalized and locked by external auditor"
+                "Accepted by external auditor"
+        );
+        // Step 12: the system locks the accepted control for the audit period
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.EXTERNAL_ACCEPTED.name()),
+                ProjectControlStatus.FINALIZED,
+                actor,
+                null,
+                false,
+                "Finalized and locked after external acceptance"
         );
     }
 
@@ -242,7 +318,7 @@ public class WorkflowFsmService {
 
         return transitionState(
                 pc,
-                Set.of(ProjectControlStatus.INTERNAL_ACCEPTED.name(), ProjectControlStatus.EXTERNAL_REVIEW.name()),
+                Set.of(ProjectControlStatus.EXTERNAL_REVIEW.name()),
                 ProjectControlStatus.DEPT_REVIEW,
                 actor,
                 request != null ? request.getComment() : null,
@@ -256,6 +332,44 @@ public class WorkflowFsmService {
         Long currentUserId = authorizationService.getCurrentUserId();
         return projectControlRepository.findActiveTasksByAssignedUserId(currentUserId)
                 .stream()
+                .map(helper::mapToDto)
+                .toList();
+    }
+
+    /**
+     * Controls waiting at a workflow stage in the caller's organization. Department-scoped stages are
+     * limited to the caller's departments unless the caller is an Org Admin / Portal Admin.
+     *
+     * @param organizationId required for Portal Admin (no own organization); ignored for others
+     */
+    @Transactional(readOnly = true)
+    public List<ProjectControlDto> getQueue(WorkflowQueueStage stage, Long organizationId) {
+        AuthorizationContext ctx = authorizationService.getCurrentContext();
+        validateQueueRole(stage, ctx);
+
+        Long orgId = ctx.hasRole(UserRoleType.PORTAL_ADMIN) ? organizationId : ctx.getOrganizationId();
+        if (orgId == null) {
+            throw new IllegalArgumentException("organizationId is required");
+        }
+
+        Set<String> statuses = stage.getStatuses().stream().map(Enum::name).collect(Collectors.toSet());
+        boolean orgWide = !stage.isDepartmentScoped()
+                || ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+
+        List<ProjectControl> controls;
+        if (orgWide) {
+            controls = projectControlRepository.findQueue(orgId, statuses);
+        } else {
+            Set<Long> deptIds = ctx.getDepartmentIds();
+            if (deptIds == null || deptIds.isEmpty()) {
+                return List.of();
+            }
+            controls = projectControlRepository.findQueueForDepartments(orgId, statuses, deptIds);
+        }
+
+        return controls.stream()
+                // assignment needs a department first (allotment leaves it empty)
+                .filter(pc -> stage != WorkflowQueueStage.ASSIGNMENT || pc.getAssignedDept() != null)
                 .map(helper::mapToDto)
                 .toList();
     }
@@ -333,6 +447,39 @@ public class WorkflowFsmService {
         log.info("FSM transition controlId={}: {} -> {} by userId={}",
                 pc.getId(), currentStatus, targetStatus.name(), actor.getUserId());
         return helper.mapToDto(pc);
+    }
+
+    private void validateQueueRole(WorkflowQueueStage stage, AuthorizationContext ctx) {
+        UserRoleType[] allowed = switch (stage) {
+            case ASSIGNMENT -> new UserRoleType[]{
+                    UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case DEPT_REVIEW -> new UserRoleType[]{
+                    UserRoleType.DEPT_HEAD, UserRoleType.DEPT_INTERNAL_AUDITOR,
+                    UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case ORG_REVIEW -> new UserRoleType[]{
+                    UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case EXTERNAL_REVIEW -> new UserRoleType[]{
+                    UserRoleType.EXTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+        };
+        if (!ctx.hasAnyRole(allowed)) {
+            throw new AccessDeniedException("You do not have access to the " + stage.name() + " queue");
+        }
+    }
+
+    /** Edge cases #31/#32: the collector must hold EVIDENCE_COLLECTOR in the control's department. */
+    private void validateCollectorRoleInDepartment(User collector, ProjectControl pc) {
+        Long deptId = pc.getAssignedDept().getId();
+        boolean isCollectorInDept = userRoleMappingRepository
+                .findByUser_UserIdAndOrganization_Id(collector.getUserId(), pc.getOrganization().getId())
+                .stream()
+                .anyMatch(m -> m.getRole() != null
+                        && UserRoleType.EVIDENCE_COLLECTOR.name().equalsIgnoreCase(m.getRole().getName())
+                        && m.getDepartment() != null
+                        && deptId.equals(m.getDepartment().getId()));
+        if (!isCollectorInDept) {
+            throw new IllegalArgumentException("User must have the EVIDENCE_COLLECTOR role in department '"
+                    + pc.getAssignedDept().getName() + "'");
+        }
     }
 
     private void validateCollectorOwnershipIfCollectorOnly(ProjectControl pc, User actor) {

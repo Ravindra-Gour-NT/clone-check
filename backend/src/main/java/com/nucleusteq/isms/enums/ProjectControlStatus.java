@@ -10,6 +10,8 @@ public enum ProjectControlStatus {
     SELF_REVIEW,
     SUBMITTED,
     DEPT_REVIEW,
+    /** Org-level internal review (ORG_INTERNAL_AUDITOR / ORG_ADMIN) after department acceptance. */
+    ORG_REVIEW,
     INTERNAL_ACCEPTED,
     INTERNAL_REJECTED,
     EXTERNAL_REVIEW,

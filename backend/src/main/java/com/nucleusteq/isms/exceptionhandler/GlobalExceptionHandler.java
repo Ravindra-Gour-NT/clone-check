@@ -298,6 +298,30 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Missing or malformed JSON body (e.g. a reject call without its required comment body).
+     * Previously fell through to the generic handler and returned 500.
+     */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Object>> handleUnreadableBody(
+            org.springframework.http.converter.HttpMessageNotReadableException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Unreadable request body on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .errorCode("BAD_REQUEST")
+                .message("Request body is missing or is not valid JSON")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("BAD_REQUEST", errorDetails));
+    }
+
+    /**
      * Handles resource not found (e.g. entity not found, invalid file type).
      * Returns 404 with the exception message so the client can display it.
      */

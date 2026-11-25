@@ -28,6 +28,11 @@ import java.util.List;
 @Slf4j
 public class ProjectScopingService {
 
+    /** A control can be scoped out only before evidence work starts (edge case #17). */
+    private static final java.util.Set<String> DISABLEABLE_STATUSES = java.util.Set.of(
+            ProjectControlStatus.ALLOCATED_DEPT.name(),
+            ProjectControlStatus.ALLOCATED_COLLECTOR.name());
+
     private final ProjectControlRepository projectControlRepository;
     private final ControlsLibraryRepository controlsLibraryRepository;
     private final OrganizationDepartmentRepository organizationDepartmentRepository;
@@ -70,8 +75,14 @@ public class ProjectScopingService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
 
         helper.ensureNotFinalized(pc);
+        // Edge case #15: idempotent (e.g. double click) -> return current state
         if (Boolean.TRUE.equals(pc.getIsDisabled())) {
-            throw new IllegalArgumentException("Control is already disabled");
+            return helper.mapToDto(pc);
+        }
+        // Edge case #17: once evidence work has started the control must finish or be rejected first
+        if (!DISABLEABLE_STATUSES.contains(pc.getCurrentStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot disable a control that is already in workflow (status: " + pc.getCurrentStatus() + ")");
         }
 
         User actor = helper.loadCurrentUser();
@@ -94,8 +105,9 @@ public class ProjectScopingService {
         authorizationService.validateAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
 
+        // Edge case #16: idempotent -> return current state
         if (!Boolean.TRUE.equals(pc.getIsDisabled())) {
-            throw new IllegalArgumentException("Control is not disabled");
+            return helper.mapToDto(pc);
         }
 
         User actor = helper.loadCurrentUser();
