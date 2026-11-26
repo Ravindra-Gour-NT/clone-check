@@ -61,8 +61,8 @@ export function AssignRoleDrawer({
           <Button variant="ghost" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onSubmit} disabled={loading}>
-            {loading ? "Assigning…" : "Assign Role"}
+          <Button variant="primary" onClick={onSubmit} loading={loading}>
+            Assign Role
           </Button>
         </>
       }

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import { useSelector } from "react-redux"
 import { Button } from "../../components/button/Button.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
@@ -514,7 +515,7 @@ export function DepartmentsContent() {
       {/* Department table */}
       {loading ? (
         <div className="departments-state">
-          Loading departments…
+          <LoadingSpinner label="Loading departments..." size="large" />
         </div>
       ) : rows.length === 0 ? (
         <div className="departments-state">
@@ -582,13 +583,9 @@ export function DepartmentsContent() {
             <Button
               variant="primary"
               onClick={handleSave}
-              disabled={saving}
+              loading={saving}
             >
-              {saving
-                ? "Saving…"
-                : editingId
-                  ? "Save changes"
-                  : "Create department"}
+              {editingId ? "Save changes" : "Create department"}
             </Button>
           </>
         }
@@ -713,7 +710,7 @@ export function DepartmentsContent() {
           </div>
         ) : (
           <div className="departments-state">
-            Loading…
+            <LoadingSpinner label="Loading department details..." size="large" />
           </div>
         )}
       </Drawer>

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "../../pages/isms/isms-dashboard.css"
@@ -190,7 +191,9 @@ export function MyTasksContent() {
       </div>
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading tasks...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading tasks..." size="large" />
+        </div>
       ) : paginatedTasks.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery ? "No tasks match your search." : "No pending evidence tasks. You're all caught up."}

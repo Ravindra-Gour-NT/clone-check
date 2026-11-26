@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { getControls } from "../../service/controlApi.js"
 import "../drawer/drawer.css"
 import "./create-project-template-drawer.css"
@@ -313,7 +314,9 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
           {showControlDropdown && (
             <div className="drawer-multiselect-dropdown">
               {loading ? (
-                <div className="drawer-multiselect-loading">Loading controls...</div>
+                <div className="drawer-multiselect-loading">
+                  <LoadingSpinner label="Loading controls..." />
+                </div>
               ) : filteredControls.length === 0 ? (
                 <div className="drawer-multiselect-empty">
                   {controlSearchQuery ? "No controls match your search" : "No controls available"}

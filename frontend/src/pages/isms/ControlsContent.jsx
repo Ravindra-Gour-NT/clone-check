@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { AddControlModal } from "../../components/add-control-modal/AddControlModal.jsx"
 import { ControlsTable } from "../../components/controls-table/ControlsTable.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
@@ -278,23 +279,31 @@ export function ControlsContent() {
         </div>
       </div>
 
-      <ControlsTable
-        data={paginatedControls}
-        familyLookup={familyLookup}
-        tscLookup={tscLookup}
-        onEdit={openEditDrawer}
-        onManageEvidence={openManageEvidenceDrawer}
-        onDelete={openDeleteDrawer}
-        isDeleteDisabled={isDeleteDisabled}
-      />
+      {loading ? (
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading controls..." size="large" />
+        </div>
+      ) : (
+        <>
+          <ControlsTable
+            data={paginatedControls}
+            familyLookup={familyLookup}
+            tscLookup={tscLookup}
+            onEdit={openEditDrawer}
+            onManageEvidence={openManageEvidenceDrawer}
+            onDelete={openDeleteDrawer}
+            isDeleteDisabled={isDeleteDisabled}
+          />
 
-      <Pagination
-        totalLabel="Controls"
-        totalCount={totalCount}
-        page={safePage}
-        totalPages={totalPages}
-        onPageChange={setPage}
-      />
+          <Pagination
+            totalLabel="Controls"
+            totalCount={totalCount}
+            page={safePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
+        </>
+      )}
 
       <AddControlModal
         open={addModalOpen}

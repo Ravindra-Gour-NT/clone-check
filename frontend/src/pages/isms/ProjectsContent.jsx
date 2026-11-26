@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react"
 import { useSelector } from "react-redux"
 import { Button } from "../../components/button/Button.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
@@ -309,9 +310,8 @@ export function ProjectsContent() {
       )}
 
       {loading ? (
-        <div className="projects-loading" role="status" aria-live="polite">
-          <span className="projects-loading-spinner" aria-hidden="true" />
-          Loading projects...
+        <div className="projects-loading">
+          <LoadingSpinner label="Loading projects..." size="large" />
         </div>
       ) : projects.length === 0 ? (
         <div className="isms-content-placeholder">
@@ -391,9 +391,10 @@ export function ProjectsContent() {
               variant="primary"
               type="submit"
               form="project-assignment-form"
-              disabled={saving || optionsLoading}
+              disabled={optionsLoading}
+              loading={saving}
             >
-              {saving ? "Saving..." : editingProject ? "Save changes" : "Assign project"}
+              {editingProject ? "Save changes" : "Assign project"}
             </Button>
           </>
         }
@@ -425,6 +426,7 @@ export function ProjectsContent() {
                   <Button
                     variant="secondary"
                     disabled={optionsLoading}
+                    loading={optionsLoading}
                     onClick={searchOrganizationOptions}
                   >
                     Search
@@ -462,12 +464,13 @@ export function ProjectsContent() {
                         optionsLoading ||
                         organizationSearch.trim() !== organizationOptionsSearch
                       }
+                      loading={optionsLoading}
                       onClick={() => loadOrganizationOptions({
                         pageNumber: organizationOptionsPage + 1,
                         append: true,
                       })}
                     >
-                      {optionsLoading ? "Loading..." : "Load more"}
+                      Load more
                     </Button>
                   )}
                 </div>
@@ -526,7 +529,9 @@ export function ProjectsContent() {
           </div>
 
           {optionsLoading && (
-            <div className="isms-content-placeholder">Loading assignment options...</div>
+            <div className="isms-content-placeholder">
+              <LoadingSpinner label="Loading assignment options..." size="large" />
+            </div>
           )}
         </form>
       </Drawer>

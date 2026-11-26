@@ -1,4 +1,5 @@
 import React from "react"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { useForgetPassword } from "./hooks/useForgetPassword.js"
 import { FORGET_PASSWORD_TEXTS } from "./constants/forgetPasswordConstants.js"
 import "../../assets/css/custom-css/LoginForm.css"
@@ -76,7 +77,9 @@ function ForgetPassword() {
                   type="submit"
                   className="login-button"
                   disabled={isSubmitting}
+                  aria-busy={isSubmitting || undefined}
                 >
+                  {isSubmitting && <LoadingSpinner size="small" />}
                   {isSubmitting
                     ? FORGET_PASSWORD_TEXTS.submittingButton
                     : FORGET_PASSWORD_TEXTS.submitButton}

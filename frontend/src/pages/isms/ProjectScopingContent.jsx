@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-scoping-content.css"
@@ -319,7 +320,9 @@ export function ProjectScopingContent() {
       {errorMessage ? (
         <div className="isms-content-placeholder" role="alert">{errorMessage}</div>
       ) : loading || projectControlsLoading ? (
-        <div className="isms-content-placeholder">Loading project controls...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading project controls..." size="large" />
+        </div>
       ) : projects.length === 0 ? (
         <div className="isms-content-placeholder">No projects are assigned to your organization.</div>
       ) : pageControls.length === 0 ? (

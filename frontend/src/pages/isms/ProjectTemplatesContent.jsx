@@ -3,6 +3,7 @@ import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-templates-content.css"
 import { Button } from "../../components/button/Button.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
@@ -212,7 +213,9 @@ export function ProjectTemplatesContent() {
       </div>
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading project templates...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading project templates..." size="large" />
+        </div>
       ) : filteredTemplates.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery
@@ -262,7 +265,9 @@ export function ProjectTemplatesContent() {
         footer={<Button variant="primary" onClick={() => setDetailsOpen(false)}>Close</Button>}
       >
         {detailsLoading ? (
-          <div className="isms-content-placeholder">Loading template details...</div>
+          <div className="isms-content-placeholder">
+            <LoadingSpinner label="Loading template details..." size="large" />
+          </div>
         ) : selectedTemplate ? (
           <div className="project-template-details">
             <section>

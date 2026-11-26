@@ -4,6 +4,7 @@ import "../../assets/css/custom-css/controls.css"
 import "../../pages/isms/isms-dashboard.css"
 import "./review-queue-content.css"
 import { Button } from "../../components/button/Button.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
@@ -178,7 +179,9 @@ export function ReviewQueueContent() {
       </div>
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading review queue...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading review queue..." size="large" />
+        </div>
       ) : paginatedItems.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery ? "No controls match your search." : "No audit-ready controls waiting for review."}

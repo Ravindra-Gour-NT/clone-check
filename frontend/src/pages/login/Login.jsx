@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react"
 import { useNavigate, Link } from "react-router-dom"
 import { useDispatch, useSelector } from "react-redux"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { loginUser, clearError } from "../../store/slice/userSlice.js"
 import { isValidLoginEmail, isValidPassword } from "../../utility/validators/InputValidator.js"
 import { showSuccessMessage, showErrorMessage } from "../../service/messageService.js"
@@ -114,7 +115,13 @@ function Login() {
             </div>
           </div>
 
-          <button type="submit" className="login-button" disabled={loading}>
+          <button
+            type="submit"
+            className="login-button"
+            disabled={loading}
+            aria-busy={loading || undefined}
+          >
+            {loading && <LoadingSpinner size="small" />}
             {loading ? "Signing in…" : "Login"}
           </button>
         </form>
