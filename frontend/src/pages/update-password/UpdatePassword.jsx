@@ -1,4 +1,5 @@
 import React from "react"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { useUpdatePassword } from "./hooks/useUpdatePassword.js"
 import { UPDATE_PASSWORD_TEXTS } from "./constants/updatePasswordConstants.js"
 import iconEye from "../../assets/icons/eye.svg"
@@ -157,7 +158,9 @@ function UpdatePassword() {
                   type="submit"
                   className="login-button"
                   disabled={isSubmitting}
+                  aria-busy={isSubmitting || undefined}
                 >
+                  {isSubmitting && <LoadingSpinner size="small" />}
                   {isSubmitting
                     ? UPDATE_PASSWORD_TEXTS.submittingButton
                     : UPDATE_PASSWORD_TEXTS.submitButton}

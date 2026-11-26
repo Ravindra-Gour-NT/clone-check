@@ -41,8 +41,8 @@ export function OnboardUserDrawer({
           <Button variant="ghost" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onSubmit} disabled={loading}>
-            {loading ? "Onboarding…" : "Onboard User"}
+          <Button variant="primary" onClick={onSubmit} loading={loading}>
+            Onboard User
           </Button>
         </>
       }

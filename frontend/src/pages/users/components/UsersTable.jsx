@@ -8,6 +8,7 @@
  */
 import React, { useRef } from "react"
 import { Toggle } from "../../../components/toggle/Toggle.jsx"
+import { LoadingSpinner } from "../../../components/loading-spinner/LoadingSpinner.jsx"
 import { getInitials, getUserRoles, getDepartmentDisplay } from "../utils/usersHelpers.js"
 import { ROLE_LABELS } from "../constants/usersConstants.js"
 
@@ -58,7 +59,9 @@ export function UsersTable({
   if (loading) {
     return (
       <div className="users-table-wrap">
-        <div className="users-loading">Loading users…</div>
+        <div className="users-loading">
+          <LoadingSpinner label="Loading users..." size="large" />
+        </div>
       </div>
     )
   }

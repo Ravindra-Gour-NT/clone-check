@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react"
 import { useSelector } from "react-redux"
 import Header from "../../components/Header.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { getControls } from "../../service/controlApi.js"
 import "../../assets/css/custom-css/Dashboard.css"
 
@@ -67,7 +68,7 @@ function Dashboard() {
 
           {loading ? (
               <div className="dashboard-loading">
-                Loading dashboard...
+                <LoadingSpinner label="Loading dashboard..." size="large" />
               </div>
           ) : (
               <section className="dashboard-metrics">

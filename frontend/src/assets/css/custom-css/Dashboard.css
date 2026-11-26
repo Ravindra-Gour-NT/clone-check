@@ -25,6 +25,14 @@
   font-size: var(--font-size-2xl);
 }
 
+.dashboard-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 12rem;
+  color: var(--color-text-muted);
+}
+
 .dashboard-metrics {
   margin-top: 20px;
   display: grid;

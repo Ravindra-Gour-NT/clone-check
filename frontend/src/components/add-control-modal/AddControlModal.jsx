@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Toggle } from "../toggle/Toggle.jsx"
 import { getControlById } from "../../service/controlApi.js"
@@ -302,7 +303,9 @@ export function AddControlModal({
   if (isEdit && loadingEdit && useDrawer) {
     return (
       <Drawer open={open} onClose={onClose} title="Edit Control" panelClassName="drawer-panel--wide" footer={null}>
-        <div className="add-control-modal-body" style={{ padding: "2rem", textAlign: "center" }}>Loading control...</div>
+        <div className="add-control-modal-body" style={{ padding: "2rem", textAlign: "center" }}>
+          <LoadingSpinner label="Loading control..." size="large" />
+        </div>
       </Drawer>
     )
   }

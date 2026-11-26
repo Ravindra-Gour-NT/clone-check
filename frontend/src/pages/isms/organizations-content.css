@@ -200,6 +200,8 @@
 }
 
 .organizations-field-hint {
+  display: inline-flex;
+  align-items: center;
   color: var(--text-secondary, #64748b);
   font-size: 11px;
 }

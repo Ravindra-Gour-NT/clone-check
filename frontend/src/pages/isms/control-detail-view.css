@@ -24,6 +24,14 @@
   font-family: var(--detail-sans);
 }
 
+.control-detail-view--loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  color: var(--color-text-muted);
+}
+
 /* ----- Back bar (top) ----- */
 .control-detail-view__back-bar {
   padding: var(--space-8) var(--space-24);
@@ -142,6 +150,9 @@
 }
 
 .control-detail-view__attach-evidence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
   font-family: var(--detail-sans);
   font-size: var(--font-size-2xl);
   color: var(--color-primary-110);
@@ -237,6 +248,9 @@
 }
 
 .control-detail-view__attached-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
   font-family: var(--detail-sans);
   font-size: var(--font-size-xl);
   color: var(--color-primary-110);

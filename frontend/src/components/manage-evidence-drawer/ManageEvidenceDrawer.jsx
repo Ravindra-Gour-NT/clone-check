@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
@@ -174,8 +175,8 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
           }
       >
         {loading && (
-            <div className="manage-evidence-loading" aria-live="polite">
-              Loading evidence…
+            <div className="manage-evidence-loading">
+              <LoadingSpinner label="Loading evidence..." size="large" />
             </div>
         )}
         {error && (
@@ -186,10 +187,12 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
         {!loading && control && (
             <div className="manage-evidence-layout">
               {isBusyOverlay && (
-                <div className="manage-evidence-upload-overlay" aria-live="polite" aria-busy="true">
+                <div className="manage-evidence-upload-overlay" aria-busy="true">
                   <div className="manage-evidence-upload-loader">
-                    <span className="manage-evidence-upload-spinner" aria-hidden="true" />
-                    <span>{isUploadingAny ? "Uploading file..." : "Deleting file..."}</span>
+                    <LoadingSpinner
+                      label={isUploadingAny ? "Uploading file..." : "Deleting file..."}
+                      size="large"
+                    />
                   </div>
                 </div>
               )}
@@ -262,11 +265,12 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                 variant="secondary"
                                 onClick={() => handleAttachClick(e.id)}
                                 disabled={isUploading}
+                                loading={isUploading}
                                 className="manage-evidence-btn-add"
                                 aria-label="Attach evidence"
                                 title="Attach evidence"
                               >
-                                +
+                                {!isUploading && "+"}
                               </Button>
                             </td>
                             <td className="manage-evidence-cell-file">
@@ -330,6 +334,7 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                         <Button
                                           variant="icon"
                                           icon={iconEye}
+                                          loading={isViewing}
                                           aria-label="View"
                                           title="View"
                                           onClick={() => handleView(e.id, att.id)}
@@ -339,6 +344,7 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                         <Button
                                           variant="icon"
                                           icon={iconTrash}
+                                          loading={isDeleting}
                                           aria-label="Delete"
                                           title="Remove"
                                           onClick={() => handleDeleteFile(e.id, att.id)}
