@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface ControlRepository extends JpaRepository<Control, Long> {
 
@@ -20,6 +21,12 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
 
     @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId = :policyId")
     List<Control> findByPolicyPolicyIdWithAssociations(@Param("policyId") Long policyId);
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId IN :policyIds")
+    List<Control> findByPolicyIdsWithAssociations(@Param("policyIds") Collection<Long> policyIds);
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.controlCode IN :codes")
+    List<Control> findByControlCodesWithAssociations(@Param("codes") Collection<String> codes);
 
     List<Control> findByTrustServicesCriteria(
             TrustServicesCriteria trustServicesCriteria);
