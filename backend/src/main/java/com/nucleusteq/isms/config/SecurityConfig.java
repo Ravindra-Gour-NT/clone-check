@@ -89,10 +89,13 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
-                        // Protected endpoints - Portal Admin only
-                        .requestMatchers("/api/policies/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/controls/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/template/**", "/api/v1/templates/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        // Catalog endpoints enforce role and record ownership in their services.
+                        .requestMatchers("/api/controls/**", "/api/policies/**",
+                                "/api/trust-services-criteria/**", "/api/control-families/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers("/api/v1/templates/**").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/v1/controls-library/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
                         .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
 
                         // MVP2 Project allocation — Portal Admin allots templates to orgs
