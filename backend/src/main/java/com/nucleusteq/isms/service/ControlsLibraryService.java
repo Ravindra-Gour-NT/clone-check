@@ -3,6 +3,7 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.template.ControlSummaryDto;
 import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.ControlsLibrary;
+import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.repository.ControlsLibraryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class ControlsLibraryService {
     static final String MVP1_FRAMEWORK = "SOC2";
 
     private final ControlsLibraryRepository controlsLibraryRepository;
+    private final OrganizationCatalogScopeService catalogScope;
 
     /**
      * Keeps the global catalog in step with an MVP-1 control (matched on code, which is immutable).
@@ -37,6 +39,9 @@ public class ControlsLibraryService {
     @Transactional
     public void syncFromControl(Control control) {
         ControlsLibrary entry = controlsLibraryRepository.findByCode(control.getControlCode()).orElse(null);
+        Organization owner = control.getPolicy() != null
+                ? control.getPolicy().getOrganization()
+                : null;
         if (entry == null) {
             if (!Boolean.TRUE.equals(control.getIsActive())) {
                 return;
@@ -44,10 +49,14 @@ public class ControlsLibraryService {
             entry = ControlsLibrary.builder()
                     .code(control.getControlCode())
                     .framework(MVP1_FRAMEWORK)
+                    .organization(owner)
                     .build();
-        } else if (entry.getOrganization() != null) {
-            log.warn("Control code {} belongs to an org-specific library control; not synced", control.getControlCode());
-            return;
+        } else if (!java.util.Objects.equals(
+                entry.getOrganization() != null ? entry.getOrganization().getId() : null,
+                owner != null ? owner.getId() : null)) {
+            throw new IllegalArgumentException(
+                    "Control code is already used by a different catalog owner: "
+                            + control.getControlCode());
         }
 
         String statement = control.getControlStatement();
@@ -64,9 +73,13 @@ public class ControlsLibraryService {
 
     @Transactional(readOnly = true)
     public List<ControlSummaryDto> listGlobal(String framework) {
-        List<ControlsLibrary> controls = (framework == null || framework.isBlank())
-                ? controlsLibraryRepository.findByOrganizationIsNullOrderByCodeAsc()
-                : controlsLibraryRepository.findByOrganizationIsNullAndFrameworkIgnoreCaseOrderByCodeAsc(framework.trim());
+        List<ControlsLibrary> controls = catalogScope.visibleLibraryControls().stream()
+                .filter(control -> framework == null || framework.isBlank()
+                        || framework.trim().equalsIgnoreCase(control.getFramework()))
+                .sorted(java.util.Comparator.comparing(
+                        ControlsLibrary::getCode,
+                        java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
         return controls.stream().map(ControlSummaryDto::from).collect(Collectors.toList());
     }
 

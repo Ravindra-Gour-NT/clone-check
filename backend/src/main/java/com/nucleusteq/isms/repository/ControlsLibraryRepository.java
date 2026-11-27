@@ -24,4 +24,6 @@ public interface ControlsLibraryRepository extends JpaRepository<ControlsLibrary
     List<ControlsLibrary> findByOrganizationIsNullOrderByCodeAsc();
 
     List<ControlsLibrary> findByOrganizationIsNullAndFrameworkIgnoreCaseOrderByCodeAsc(String framework);
+
+    List<ControlsLibrary> findByOrganization_IdOrderByCodeAsc(Long organizationId);
 }

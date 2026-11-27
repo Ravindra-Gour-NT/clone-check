@@ -32,25 +32,27 @@ class ControlsLibraryServiceTest {
     @Mock
     private ControlsLibraryRepository controlsLibraryRepository;
 
+    @Mock
+    private OrganizationCatalogScopeService catalogScope;
+
     @InjectMocks
     private ControlsLibraryService controlsLibraryService;
 
     @Test
     void listGlobalWithoutFrameworkReturnsWholeGlobalCatalog() {
-        when(controlsLibraryRepository.findByOrganizationIsNullOrderByCodeAsc())
+        when(catalogScope.visibleLibraryControls())
                 .thenReturn(List.of(control(1L, null)));
 
         List<ControlSummaryDto> result = controlsLibraryService.listGlobal(" ");
 
         assertEquals(1, result.size());
         assertEquals("CC-1", result.get(0).getCode());
-        verify(controlsLibraryRepository, never())
-                .findByOrganizationIsNullAndFrameworkIgnoreCaseOrderByCodeAsc(any());
+        verify(controlsLibraryRepository, never()).findAll();
     }
 
     @Test
     void listGlobalFiltersByFramework() {
-        when(controlsLibraryRepository.findByOrganizationIsNullAndFrameworkIgnoreCaseOrderByCodeAsc("SOC2"))
+        when(catalogScope.visibleLibraryControls())
                 .thenReturn(List.of(control(1L, null)));
 
         assertEquals(1, controlsLibraryService.listGlobal(" SOC2 ").size());

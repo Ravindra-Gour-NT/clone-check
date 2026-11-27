@@ -22,7 +22,7 @@ public class ControlsLibraryController {
 
     /** Global control catalog used to build project templates. Optional framework filter (e.g. SOC2). */
     @GetMapping
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_HEAD')")
     public ResponseEntity<ApiResponse<List<ControlSummaryDto>>> listGlobal(
             @RequestParam(required = false) String framework) {
         return ResponseEntity.ok(ApiResponse.success(
