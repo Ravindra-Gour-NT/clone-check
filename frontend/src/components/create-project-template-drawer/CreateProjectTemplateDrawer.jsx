@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { templateApi } from "../../service/templateApi.js"
 import "../drawer/drawer.css"
 import "./create-project-template-drawer.css"
@@ -162,11 +163,11 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, template 
       panelClassName="drawer-panel--wide"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid || submitting}>
-            {submitting ? "Saving..." : isEdit ? "Save Changes" : "Create Template"}
+          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid} loading={submitting}>
+            {isEdit ? "Save Changes" : "Create Template"}
           </Button>
         </>
       }
@@ -280,7 +281,9 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, template 
           {showControlDropdown && (
             <div className="drawer-multiselect-dropdown">
               {loading ? (
-                <div className="drawer-multiselect-loading">Loading controls...</div>
+                <div className="drawer-multiselect-loading">
+                  <LoadingSpinner label="Loading controls..." />
+                </div>
               ) : filteredControls.length === 0 ? (
                 <div className="drawer-multiselect-empty">
                   {controlSearchQuery ? "No controls match your search" : "No controls available"}

@@ -13,6 +13,7 @@ import {
 } from "../../service/projectApi.js"
 import { templateApi } from "../../service/templateApi.js"
 import "./projects-content.css"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
 const PAGE_SIZE = 20
 const EMPTY_FORM = {
@@ -232,9 +233,8 @@ export function ProjectsContent() {
       )}
 
       {loading ? (
-        <div className="projects-loading" role="status" aria-live="polite">
-          <span className="projects-loading-spinner" aria-hidden="true" />
-          Loading projects...
+        <div className="projects-loading">
+          <LoadingSpinner label="Loading projects..." size="large" />
         </div>
       ) : projects.length === 0 ? (
         <div className="isms-content-placeholder">
@@ -314,9 +314,10 @@ export function ProjectsContent() {
               variant="primary"
               type="submit"
               form="project-assignment-form"
-              disabled={saving || optionsLoading}
+              disabled={optionsLoading}
+              loading={saving}
             >
-              {saving ? "Saving..." : editingProject ? "Save changes" : "Assign project"}
+              {editingProject ? "Save changes" : "Assign project"}
             </Button>
           </>
         }
@@ -406,7 +407,9 @@ export function ProjectsContent() {
           </div>
 
           {optionsLoading && (
-            <div className="isms-content-placeholder">Loading assignment options...</div>
+            <div className="isms-content-placeholder">
+              <LoadingSpinner label="Loading assignment options..." size="large" />
+            </div>
           )}
         </form>
       </Drawer>

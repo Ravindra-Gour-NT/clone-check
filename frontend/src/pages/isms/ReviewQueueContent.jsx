@@ -11,6 +11,7 @@ import { useWorkflowOrganization } from "../../components/control-workflow/useWo
 import { workflowApi } from "../../service/workflowApi.js"
 import { getUsersByDepartment } from "../../service/usersApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { hasAnyRole } from "../../utils/authClaims.js"
 import { normalizeRoleName } from "../users/utils/usersHelpers.js"
 
@@ -183,7 +184,9 @@ export function ReviewQueueContent() {
       {error && <div className="cw-error" role="alert">{error}</div>}
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading queue...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading queue..." size="large" />
+        </div>
       ) : queue.length === 0 ? (
         <div className="cw-empty">Nothing is waiting in this queue.</div>
       ) : (
@@ -326,8 +329,8 @@ function AssignCollectorModal({ control, orgId, onClose, onAssigned }) {
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={!collectorUserId || busy}>
-            {busy ? "Assigning..." : "Assign"}
+          <Button variant="primary" onClick={submit} disabled={!collectorUserId} loading={busy}>
+            Assign
           </Button>
         </>
       }
@@ -338,7 +341,7 @@ function AssignCollectorModal({ control, orgId, onClose, onAssigned }) {
         <label className="cw-field">
           <span>Evidence collector *</span>
           {loading ? (
-            <span className="cw-muted">Loading...</span>
+            <LoadingSpinner size="small" label="Loading collectors..." />
           ) : collectors.length === 0 ? (
             <span className="cw-muted">
               No active Evidence Collector in {control.assignedDeptName}. Onboard one on the Users page first.

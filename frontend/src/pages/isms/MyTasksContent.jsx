@@ -6,6 +6,7 @@ import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
 import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { workflowApi } from "../../service/workflowApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
 
@@ -83,7 +84,9 @@ export function MyTasksContent() {
       {error && <div className="cw-error" role="alert">{error}</div>}
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading your tasks...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading your tasks..." size="large" />
+        </div>
       ) : visible.length === 0 ? (
         <div className="cw-empty">No tasks assigned to you right now.</div>
       ) : (
@@ -213,8 +216,8 @@ function SubmitEvidenceDrawer({ task, onClose, onSubmitted }) {
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={!canSubmit}>
-            {busy ? "Uploading..." : "Upload & Submit"}
+          <Button variant="primary" onClick={submit} disabled={!canSubmit} loading={busy}>
+            Upload & Submit
           </Button>
         </>
       }

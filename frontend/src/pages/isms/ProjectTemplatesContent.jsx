@@ -9,6 +9,7 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
 import { templateApi } from "../../service/templateApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import iconPencil from "../../assets/icons/pencil.svg"
 
 const PAGE_SIZE = 10
@@ -133,7 +134,9 @@ export function ProjectTemplatesContent() {
       </div>
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading project templates...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading project templates..." size="large" />
+        </div>
       ) : paginatedTemplates.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery

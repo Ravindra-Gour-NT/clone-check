@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react"
 import { Modal } from "../modal/Modal.jsx"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { templateApi } from "../../service/templateApi.js"
 import { projectApi } from "../../service/projectApi.js"
 
@@ -95,9 +96,10 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
           <Button
             variant="primary"
             onClick={handleSubmit}
-            disabled={submitting || loadingTemplates || templates.length === 0}
+            disabled={loadingTemplates || templates.length === 0}
+            loading={submitting}
           >
-            {submitting ? "Allotting..." : "Allot Project"}
+            Allot Project
           </Button>
         </>
       }
@@ -106,7 +108,7 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
         <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.875rem", fontWeight: 500 }}>
           <span>Project Template *</span>
           {loadingTemplates ? (
-            <span style={{ color: "#64748b", fontWeight: 400 }}>Loading active templates...</span>
+            <LoadingSpinner size="small" label="Loading active templates..." />
           ) : templates.length === 0 ? (
             <span style={{ color: "#dc2626", fontWeight: 400 }}>
               No active templates found. Create an active template first.

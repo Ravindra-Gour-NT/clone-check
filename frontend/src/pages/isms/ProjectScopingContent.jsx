@@ -13,6 +13,7 @@ import { scopingApi } from "../../service/workflowApi.js"
 import { templateApi } from "../../service/templateApi.js"
 import { getDepartments } from "../../service/departmentApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { hasAnyRole } from "../../utils/authClaims.js"
 
 /** Statuses in which a control can still be scoped out (backend rule, edge case #17). */
@@ -246,7 +247,9 @@ export function ProjectScopingContent() {
       {error && <div className="cw-error" role="alert">{error}</div>}
 
       {loading ? (
-        <div className="isms-content-placeholder">Loading project controls...</div>
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading project controls..." size="large" />
+        </div>
       ) : controls.length === 0 ? (
         <div className="cw-empty">
           {projectId ? "No controls match these filters." : "Allot a project template to this organization first."}
@@ -395,8 +398,8 @@ function SupplementalControlModal({ projectId, departments, existingLibraryIds, 
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={!controlLibraryId || busy}>
-            {busy ? "Adding..." : "Add Control"}
+          <Button variant="primary" onClick={submit} disabled={!controlLibraryId} loading={busy}>
+            Add Control
           </Button>
         </>
       }

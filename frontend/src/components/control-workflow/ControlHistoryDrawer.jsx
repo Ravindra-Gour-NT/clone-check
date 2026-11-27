@@ -4,6 +4,7 @@ import { Button } from "../button/Button.jsx"
 import { workflowApi } from "../../service/workflowApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
 import { StatusPill } from "./StatusPill.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import "./control-workflow.css"
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString() : "—")
@@ -74,7 +75,7 @@ export function ControlHistoryDrawer({ control, onClose }) {
 
           {error && <div className="cw-error" role="alert">{error}</div>}
           {loading ? (
-            <p className="cw-muted">Loading...</p>
+            <LoadingSpinner label="Loading history..." size="large" />
           ) : (
             <>
               <h3 className="cw-section-title">Evidence ({evidence.length})</h3>

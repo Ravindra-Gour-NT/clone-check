@@ -25,6 +25,7 @@ import {
   getCountryStates,
 } from "../../service/locationApi.js"
 import "./organizations-content.css"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
 
 const EMPTY_FORM = {
@@ -546,7 +547,11 @@ const handleView = async (row) => {
         </label>
       </div>
 
-      {loading ? <div className="organizations-state">Loading organizations…</div> : tableRows.length ? (
+      {loading ? (
+        <div className="organizations-state">
+          <LoadingSpinner label="Loading organizations..." size="large" />
+        </div>
+      ) : tableRows.length ? (
         <div className="organizations-table-wrap">
         <Table key={`${statusFilter}:${searchQuery}`} columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
           <div className="organizations-row-actions">
@@ -568,7 +573,7 @@ const handleView = async (row) => {
       ) : <div className="organizations-state"><strong>No organizations found.</strong><p>Try another search/status or add an organization.</p></div>}
 
       <Drawer open={formOpen} onClose={() => setFormOpen(false)} title={editingId ? "Edit Organization" : "Add Organization"} panelClassName="drawer-panel--wide" footer={(
-        <><Button variant="ghost" onClick={() => setFormOpen(false)}>Cancel</Button><Button variant="primary" disabled={submitting} onClick={handleSave}>{submitting ? "Saving…" : editingId ? "Save Changes" : "Create Organization"}</Button></>
+        <><Button variant="ghost" onClick={() => setFormOpen(false)} disabled={submitting}>Cancel</Button><Button variant="primary" loading={submitting} onClick={handleSave}>{editingId ? "Save Changes" : "Create Organization"}</Button></>
       )}>
         <div className="organizations-form-section">
           <h3>Organization Details</h3>
@@ -595,7 +600,7 @@ const handleView = async (row) => {
               label="Country"
               list="organization-country-options"
               value={form.country}
-              hint={countriesLoading ? "Loading countries…" : countriesError}
+              hint={countriesLoading ? <LoadingSpinner size="small" label="Loading countries..." /> : countriesError}
               autoComplete="country-name"
               onChange={handleCountryChange}
             />
@@ -606,7 +611,7 @@ const handleView = async (row) => {
               label="State / Province"
               list="organization-state-options"
               value={form.state}
-              hint={statesLoading ? "Loading state/province suggestions…" : statesError}
+              hint={statesLoading ? <LoadingSpinner size="small" label="Loading state/province suggestions..." /> : statesError}
               onChange={handleStateChange}
             />
             <datalist id="organization-state-options">
@@ -616,7 +621,7 @@ const handleView = async (row) => {
               label="City"
               list="organization-city-options"
               value={form.city}
-              hint={citiesLoading ? "Loading city suggestions…" : citiesError}
+              hint={citiesLoading ? <LoadingSpinner size="small" label="Loading city suggestions..." /> : citiesError}
               onChange={(value) => updateField("city", value)}
             />
             <datalist id="organization-city-options">
