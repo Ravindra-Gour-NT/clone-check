@@ -69,6 +69,7 @@ export function AddControlModal({
   families = [],
   criteria = [],
   policies = [],
+  allowIndependentMappings = false,
   onSubmit,
   useDrawer = false,
 }) {
@@ -76,6 +77,12 @@ export function AddControlModal({
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
   const [loadingEdit, setLoadingEdit] = useState(false)
+  const availableFamilies = allowIndependentMappings
+    ? families
+    : families.filter((family) => String(family.policyId) === String(form.policyId))
+  const availableCriteria = allowIndependentMappings
+    ? criteria
+    : criteria.filter((criterion) => String(criterion.policyId) === String(form.policyId))
 
   useEffect(() => {
     if (!open) return
@@ -109,13 +116,38 @@ export function AddControlModal({
         .catch(() => setErrors({ fetch: "Failed to load control" }))
         .finally(() => setLoadingEdit(false))
     } else {
-      setForm({ ...EMPTY_FORM, reasonForEdit: "" })
+      const firstSelectablePolicy = policies.find((policy) => policy.canSelect !== false)
+      setForm({
+        ...EMPTY_FORM,
+        policyId: firstSelectablePolicy?.id ?? "",
+        reasonForEdit: "",
+      })
       setErrors({})
     }
   }, [open, isEdit, controlId])
 
   const handleChange = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => {
+      if (field !== "policyId" || allowIndependentMappings) {
+        return { ...prev, [field]: value }
+      }
+      const familyMatches = families.some(
+        (family) =>
+          String(family.id) === String(prev.controlFamilyId) &&
+          String(family.policyId) === String(value)
+      )
+      const criteriaMatches = criteria.some(
+        (criterion) =>
+          String(criterion.id) === String(prev.trustServicesCriteriaId) &&
+          String(criterion.policyId) === String(value)
+      )
+      return {
+        ...prev,
+        policyId: value,
+        controlFamilyId: familyMatches ? prev.controlFamilyId : "",
+        trustServicesCriteriaId: criteriaMatches ? prev.trustServicesCriteriaId : "",
+      }
+    })
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }))
   }
 
@@ -418,7 +450,7 @@ export function AddControlModal({
                     aria-invalid={!!errors.controlFamilyId}
                     aria-describedby={errors.controlFamilyId ? "control-family-error" : undefined}
                   >
-                    <option value="">NA</option>
+                    <option value="">{families.length ? "Select Control Family" : "No control families loaded"}</option>
                     {families.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.title ?? f.name}
@@ -442,7 +474,7 @@ export function AddControlModal({
                     aria-invalid={!!errors.trustServicesCriteriaId}
                     aria-describedby={errors.trustServicesCriteriaId ? "control-tsc-error" : undefined}
                   >
-                    <option value="">NA</option>
+                    <option value="">{criteria.length ? "Select Trust Service Criteria" : "No criteria loaded"}</option>
                     {criteria.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title ?? c.name}
@@ -466,10 +498,10 @@ export function AddControlModal({
                     aria-invalid={!!errors.policyId}
                     aria-describedby={errors.policyId ? "control-policy-error" : undefined}
                   >
-                    <option value="">NA</option>
+                    <option value="">{policies.length ? "Select Policy" : "No policies loaded"}</option>
                     {policies.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
+                      <option key={p.id} value={p.id} disabled={p.canSelect === false}>
+                        {p.name}{p.labelSuffix ?? ""}
                       </option>
                     ))}
                   </select>

@@ -6,7 +6,7 @@ const CACHE_KEY_FAMILIES = "control-families"
 export const getAllControlFamilies = async () => {
     return getCached(CACHE_KEY_FAMILIES, async () => {
         const res = await api.get("/api/control-families")
-        return res.data
+        return res.data?.data ?? res.data
     })
 }
 

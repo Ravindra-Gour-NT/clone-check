@@ -14,6 +14,7 @@ import { getControls, createControl, updateControl, deleteControl } from "../../
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js"
 import { getAllPolicies } from "../../service/policyApi.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 
 const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 const PAGE_SIZE = 10
@@ -26,6 +27,7 @@ function normalizeControlFromApi(d) {
     familyId: d.controlFamilyId,
     tscId: d.trustServicesCriteriaId,
     policyId: d.policyId ?? null,
+    createdByUserId: d.createdByUserId ?? null,
 
     workflowStatus: d.status || "NOT_STARTED",
     isActive: d.isActive !== false,
@@ -41,6 +43,12 @@ function normalizeControlFromApi(d) {
 const EMPTY_CONTROLS = []
 
 export function ControlsContent() {
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") &&
+    !hasAnyRole(claims, "ORG_ADMIN", "ADMIN", "PORTAL_ADMIN")
+  const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [controlsList, setControlsList] = useState(EMPTY_CONTROLS)
   const [statusByRow, setStatusByRow] = useState({})
   const [loading, setLoading] = useState(true)
@@ -59,6 +67,7 @@ export function ControlsContent() {
   const [apiFamilies, setApiFamilies] = useState([])
   const [apiCriteria, setApiCriteria] = useState([])
   const [apiPolicies, setApiPolicies] = useState([])
+  const [catalogOptionsLoading, setCatalogOptionsLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
@@ -67,29 +76,56 @@ export function ControlsContent() {
       try {
         const controlsRes = await getControls()
         setControlsList(controlsRes.map(normalizeControlFromApi))
-        const [familiesRes, criteriaRes, policiesRes] = await Promise.all([
-          getAllControlFamilies().catch(() => null),
-          getAllCriteria().catch(() => null),
-          getAllPolicies().catch(() => null),
+        const catalogResults = await Promise.allSettled([
+          getAllControlFamilies(),
+          getAllCriteria(),
+          getAllPolicies(),
         ])
         if (cancelled) return
+        const failures = []
+        const readList = (result, label) => {
+          if (result.status === "rejected") {
+            failures.push(`${label}: ${result.reason?.response?.data?.message || result.reason?.message || "request failed"}`)
+            return []
+          }
+          if (!Array.isArray(result.value)) {
+            failures.push(`${label}: unexpected response format`)
+            return []
+          }
+          return result.value
+        }
+        const familiesRes = readList(catalogResults[0], "Control Families")
+        const criteriaRes = readList(catalogResults[1], "Trust Service Criteria")
+        const policiesRes = readList(catalogResults[2], "Policies")
         if (Array.isArray(controlsRes)) {
           const list = controlsRes.map(normalizeControlFromApi)
           setControlsList(list)
           setStatusByRow(Object.fromEntries(list.map((c) => [c.id, c.isActive])))
         }
-        if (Array.isArray(familiesRes)) {
-          setApiFamilies(familiesRes.map((f) => ({ id: f.controlFamilyId ?? f.id, title: f.name })))
-        }
-        if (Array.isArray(criteriaRes)) {
-          setApiCriteria(criteriaRes.map((c) => ({ id: c.trustServicesCriteriaId ?? c.id, title: c.name })))
-        }
-        if (Array.isArray(policiesRes)) {
-          setApiPolicies(policiesRes.map((p) => ({ id: p.policyId ?? p.id, name: p.name })))
+        setApiFamilies(familiesRes.map((f) => ({
+          id: f.controlFamilyId ?? f.id,
+          title: f.name,
+          policyId: f.policyId ?? null,
+        })))
+        setApiCriteria(criteriaRes.map((c) => ({
+          id: c.trustServicesCriteriaId ?? c.id,
+          title: c.name,
+          policyId: c.policyId ?? null,
+        })))
+        setApiPolicies(policiesRes.map((p) => ({
+          id: p.policyId ?? p.id,
+          name: p.name,
+          organizationId: p.organizationId ?? null,
+          createdByUserId: p.createdByUserId ?? null,
+        })))
+        if (failures.length) {
+          setToastMessage(`Catalog options failed to load: ${failures.join("; ")}`)
+          setToastVisible(true)
         }
       } catch (err) {
         console.error("Failed to load controls", err)
       } finally {
+        if (!cancelled) setCatalogOptionsLoading(false)
         if (!cancelled) setLoading(false)
       }
     }
@@ -97,9 +133,29 @@ export function ControlsContent() {
     return () => { cancelled = true }
   }, [])
 
+  const policiesForModal = apiPolicies.map((policy) => {
+    const canSelect = isPortalAdmin ||
+      Boolean(policy.organizationId) &&
+      (!isDepartmentHead ||
+        Number(policy.createdByUserId) === Number(claims.userId))
+    return {
+      ...policy,
+      canSelect,
+      labelSuffix: !isPortalAdmin && !policy.organizationId
+        ? " (assigned project; view only)"
+        : "",
+    }
+  })
   const familiesForModal = apiFamilies
   const criteriaForModal = apiCriteria
-  const policiesForModal = apiPolicies
+
+  const canManageControl = (control) => {
+    if (isPortalAdmin) return true
+    const policy = apiPolicies.find((item) => String(item.id) === String(control.policyId))
+    if (!policy?.organizationId) return false
+    return !isDepartmentHead ||
+      Number(control.createdByUserId) === Number(claims.userId)
+  }
 
   const familyLookup = useMemo(() => {
     const fromApi = Object.fromEntries(apiFamilies.map((f) => [f.id, f.title]))
@@ -139,6 +195,7 @@ export function ControlsContent() {
   }
 
   const handleAddControlSubmit = async (payload) => {
+    if (!canCreateCatalog) return
     try {
       const created = await createControl(payload)
       const normalized = normalizeControlFromApi(created)
@@ -155,6 +212,7 @@ export function ControlsContent() {
   }
 
   const openEditDrawer = (control) => {
+    if (!canManageControl(control)) return
     setEditingControl(control)
   }
 
@@ -181,7 +239,7 @@ export function ControlsContent() {
   }
 
   const handleEditControlSubmit = async (payload) => {
-    if (!editingControl?.id) return
+    if (!editingControl?.id || !canManageControl(editingControl)) return
     try {
       const updated = await updateControl(editingControl.id, payload)
       const normalized = normalizeControlFromApi(updated)
@@ -199,6 +257,7 @@ export function ControlsContent() {
   }
 
   const openDeleteDrawer = (row) => {
+    if (!canManageControl(row)) return
     setItemToDelete(row)
     setDeleteForm(DELETE_FORM_EMPTY)
     setDeleteFormErrors({})
@@ -224,7 +283,7 @@ export function ControlsContent() {
   const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
 
   const handleConfirmDelete = async () => {
-    if (!itemToDelete) return
+    if (!itemToDelete || !canManageControl(itemToDelete)) return
     const err = {}
     if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
     if (deleteForm.confirmName.trim() !== confirmValue.trim())
@@ -247,8 +306,7 @@ export function ControlsContent() {
     setToastVisible(true)
   }
 
-  /** Delete is allowed for all controls; drawer requires confirmation and reason. */
-  const isDeleteDisabled = () => false
+  const isDeleteDisabled = (control) => !canManageControl(control)
 
   return (
     <div className="tsc-content controls-content">
@@ -273,9 +331,16 @@ export function ControlsContent() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
-          <Button variant="primary" onClick={openAddModal}>
-            Add Control
-          </Button>
+          {canCreateCatalog && (
+            <Button
+              variant="primary"
+              onClick={openAddModal}
+              disabled={catalogOptionsLoading}
+              title={catalogOptionsLoading ? "Loading control catalog options..." : undefined}
+            >
+              Add Control
+            </Button>
+          )}
         </div>
       </div>
 
@@ -293,6 +358,7 @@ export function ControlsContent() {
             onManageEvidence={openManageEvidenceDrawer}
             onDelete={openDeleteDrawer}
             isDeleteDisabled={isDeleteDisabled}
+            canManageRow={canManageControl}
           />
 
           <Pagination
@@ -305,28 +371,34 @@ export function ControlsContent() {
         </>
       )}
 
-      <AddControlModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        mode="add"
-        families={familiesForModal}
-        criteria={criteriaForModal}
-        policies={policiesForModal}
-        onSubmit={handleAddControlSubmit}
-        useDrawer={true}
-      />
+      {canCreateCatalog && (
+        <AddControlModal
+          open={addModalOpen}
+          onClose={() => setAddModalOpen(false)}
+          mode="add"
+          families={familiesForModal}
+          criteria={criteriaForModal}
+          policies={policiesForModal}
+          allowIndependentMappings
+          onSubmit={handleAddControlSubmit}
+          useDrawer={true}
+        />
+      )}
 
-      <AddControlModal
-        open={!!editingControl}
-        onClose={() => setEditingControl(null)}
-        mode="edit"
-        controlId={editingControl?.id}
-        families={familiesForModal}
-        criteria={criteriaForModal}
-        policies={policiesForModal}
-        onSubmit={handleEditControlSubmit}
-        useDrawer={true}
-      />
+      {editingControl && canManageControl(editingControl) && (
+        <AddControlModal
+          open={!!editingControl}
+          onClose={() => setEditingControl(null)}
+          mode="edit"
+          controlId={editingControl?.id}
+          families={familiesForModal}
+          criteria={criteriaForModal}
+          policies={policiesForModal}
+          allowIndependentMappings
+          onSubmit={handleEditControlSubmit}
+          useDrawer={true}
+        />
+      )}
 
       <ManageEvidenceDrawer
         open={!!controlForEvidence}
@@ -402,7 +474,12 @@ export function ControlsContent() {
         )}
       </Drawer>
 
-      <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
+      <Toast
+        message={toastMessage}
+        visible={toastVisible}
+        onClose={() => setToastVisible(false)}
+        type={toastMessage.startsWith("Catalog options failed to load:") ? "error" : "success"}
+      />
     </div>
   )
 }

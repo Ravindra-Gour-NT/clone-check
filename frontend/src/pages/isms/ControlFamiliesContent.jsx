@@ -16,6 +16,8 @@ import {
   deleteControlFamily,
 } from "../../service/ControlFamilyApi.js"
 import {validateDescription, validateTitle} from "../../utils/validations.js"
+import { getAllPolicies } from "../../service/policyApi.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 
 const COLUMNS = [
   { id: "id", label: "ID" },
@@ -44,7 +46,15 @@ const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdi
 const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 
 export function ControlFamiliesContent() {
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") &&
+    !hasAnyRole(claims, "ORG_ADMIN", "ADMIN", "PORTAL_ADMIN")
+  const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [familiesList, setFamiliesList] = useState([])
+  const [policies, setPolicies] = useState([])
+  const [policyId, setPolicyId] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingFamily, setEditingFamily] = useState(null)
@@ -71,9 +81,37 @@ export function ControlFamiliesContent() {
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
   useEffect(() => {
-    const fetchFamilies = async () => {
+    const fetchData = async () => {
       try {
-        await loadFamilies();
+        const [familyList, policyList] = await Promise.all([
+          getAllControlFamilies(),
+          getAllPolicies(),
+        ])
+        setFamiliesList(familyList.map((family) => ({
+          id: family.controlFamilyId,
+          title: family.name,
+          description: family.description,
+          mappedControlCount: family.mappedControlCount ?? 0,
+          status: family.status === "ACTIVE",
+          createdDate: family.createdAt,
+          lastUpdated: family.updatedAt,
+          policyId: family.policyId,
+          createdBy: family.createdBy ?? null,
+        })))
+        const accessiblePolicies = policyList.map((policy) => ({
+          id: policy.policyId ?? policy.id,
+          name: policy.name,
+          organizationId: policy.organizationId ?? null,
+          createdByUserId: policy.createdByUserId ?? null,
+        }))
+        setPolicies(accessiblePolicies)
+        const creatablePolicy = accessiblePolicies.find((policy) =>
+          isPortalAdmin ||
+            (policy.organizationId &&
+              (!isDepartmentHead ||
+                Number(policy.createdByUserId) === Number(claims.userId)))
+        )
+        if (creatablePolicy) setPolicyId(String(creatablePolicy.id))
       } catch (e) {
         console.error(e);
         setToastMessage("Error loading families!");
@@ -81,7 +119,7 @@ export function ControlFamiliesContent() {
       }
     };
 
-    fetchFamilies();
+    fetchData();
   }, []);
 
   const loadFamilies = async () => {
@@ -95,25 +133,44 @@ export function ControlFamiliesContent() {
       status: f.status === "ACTIVE",
       createdDate: f.createdAt,
       lastUpdated: f.updatedAt,
-      policyId: f.policyId
+      policyId: f.policyId,
+      createdBy: f.createdBy ?? null,
     }))
 
     setFamiliesList(mapped)
   }
 
   const handleCreateFamily = async ({ name, description }) => {
-    await createControlFamily({
-      policyId: 1,
-      name: name,
-      description: description,
-    })
-
-    await loadFamilies()
-    setToastMessage("Control family created successfully.")
+    if (!canCreateCatalog || !creatablePolicies.some((policy) => String(policy.id) === String(policyId))) return
+    try {
+      await createControlFamily({
+        policyId: Number(policyId),
+        name,
+        description,
+      })
+      await loadFamilies()
+      setToastMessage("Control family created successfully.")
+    } catch (error) {
+      setToastMessage(error?.response?.data?.message || "Could not create control family.")
+    }
     setToastVisible(true)
   }
 
+  const canManageFamily = (row) => {
+    if (isPortalAdmin) return true
+    const policy = policies.find((item) => Number(item.id) === Number(row.policyId))
+    if (!policy?.organizationId) return false
+    return !isDepartmentHead || Number(row.createdBy) === Number(claims.userId)
+  }
+  const creatablePolicies = policies.filter((policy) =>
+    isPortalAdmin ||
+      (policy.organizationId &&
+        (!isDepartmentHead ||
+          Number(policy.createdByUserId) === Number(claims.userId)))
+  )
+
   const openEditDrawer = (row) => {
+    if (!canManageFamily(row)) return
     setEditingFamily(row)
     setEditForm({
       title: row.title,
@@ -155,7 +212,7 @@ export function ControlFamiliesContent() {
   }
 
   const handleSaveEdit = async () => {
-    if (!validateEditForm() || !editingFamily) return
+    if (!validateEditForm() || !editingFamily || !canManageFamily(editingFamily)) return
     try{
       const newStatus = editForm.status
       await updateControlFamily(editingFamily.id, {
@@ -185,6 +242,7 @@ export function ControlFamiliesContent() {
   const mappedCount = editingFamily?.mappedControlCount ?? 0
 
   const openDeleteDrawer = (row) => {
+    if (!canManageFamily(row)) return
     setItemToDelete(row)
     setDeleteForm(DELETE_FORM_EMPTY)
     setDeleteFormErrors({})
@@ -216,7 +274,7 @@ export function ControlFamiliesContent() {
   }
 
   const handleConfirmDelete = async () => {
-    if (!canConfirmDelete || !itemToDelete) return
+    if (!canConfirmDelete || !itemToDelete || !canManageFamily(itemToDelete)) return
     if (!validateDeleteForm()) return
     try {
       await deleteControlFamily(itemToDelete.id, deleteForm.reasonForDeletion)
@@ -242,9 +300,30 @@ export function ControlFamiliesContent() {
             onChange={setSearchQuery}
             aria-label="Search Control Families"
           />
-          <Button variant="primary" onClick={openCreateDrawer}>
-            Add New Control Family
-          </Button>
+          {canCreateCatalog && (
+            <>
+              <label className="cw-field">
+                <span>Policy for new family</span>
+                <select
+                  value={policyId}
+                  onChange={(event) => setPolicyId(event.target.value)}
+                  disabled={creatablePolicies.length === 0}
+                >
+                  {creatablePolicies.length === 0 && <option value="">Create an organization policy first</option>}
+                  {creatablePolicies.map((policy) => (
+                    <option key={policy.id} value={policy.id}>{policy.name}</option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                variant="primary"
+                onClick={openCreateDrawer}
+                disabled={!creatablePolicies.some((policy) => String(policy.id) === String(policyId))}
+              >
+                Add New Control Family
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -254,25 +333,29 @@ export function ControlFamiliesContent() {
         getRowId={(r) => r.id}
         totalLabel="Control Families"
         renderActions={(row) => (
-          <>
-            <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
-            <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
-          </>
+          canManageFamily(row) ? (
+            <>
+              <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
+              <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
+            </>
+          ) : null
         )}
       />
-      <CreateEntityDrawer
-        open={createDrawerOpen}
-        onClose={closeCreateDrawer}
-        title="Create New Control Family"
-        submitButtonLabel="Create Control Family"
-        existingNames={familiesList.map((r) => r.title)}
-        onSubmit={handleCreateFamily}
-        nameLabel="Name"
-        descriptionLabel="Description"
-      />
+      {canCreateCatalog && (
+        <CreateEntityDrawer
+          open={createDrawerOpen}
+          onClose={closeCreateDrawer}
+          title="Create New Control Family"
+          submitButtonLabel="Create Control Family"
+          existingNames={familiesList.map((r) => r.title)}
+          onSubmit={handleCreateFamily}
+          nameLabel="Name"
+          descriptionLabel="Description"
+        />
+      )}
 
       <Drawer
-        open={editDrawerOpen}
+        open={editDrawerOpen && canManageFamily(editingFamily)}
         onClose={closeEditDrawer}
         title="Edit Control Family"
         footer={
@@ -389,7 +472,7 @@ export function ControlFamiliesContent() {
       </Drawer>
 
       <Drawer
-        open={deleteDrawerOpen}
+        open={deleteDrawerOpen && canManageFamily(itemToDelete)}
         onClose={closeDeleteDrawer}
         title="Delete Control Family"
         variant="danger"
