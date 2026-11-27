@@ -1,0 +1,436 @@
+package com.nucleusteq.isms.service;
+
+import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.model.*;
+import com.nucleusteq.isms.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Resolves catalog visibility from the authenticated user's organization and role assignments.
+ */
+@Service
+@RequiredArgsConstructor
+public class OrganizationCatalogScopeService {
+
+    private final AuthorizationService authorizationService;
+    private final ProjectControlRepository projectControlRepository;
+    private final PolicyRepository policyRepository;
+    private final ControlRepository controlRepository;
+    private final TrustServicesCriteriaRepository criteriaRepository;
+    private final ControlFamiliesRepository controlFamiliesRepository;
+    private final ControlsLibraryRepository controlsLibraryRepository;
+
+    public void requireCatalogRole() {
+        authorizationService.validateAnyRole(
+                UserRoleType.PORTAL_ADMIN,
+                UserRoleType.ORG_ADMIN,
+                UserRoleType.DEPT_HEAD
+        );
+    }
+
+    public boolean isPortalAdmin() {
+        return authorizationService.getCurrentContext().hasRole(UserRoleType.PORTAL_ADMIN);
+    }
+
+    public boolean isOrganizationAdmin() {
+        return authorizationService.getCurrentContext().hasRole(UserRoleType.ORG_ADMIN);
+    }
+
+    public boolean isDepartmentHead() {
+        return authorizationService.getCurrentContext().hasRole(UserRoleType.DEPT_HEAD);
+    }
+
+    public boolean isDepartmentHeadOnly() {
+        return isDepartmentHead() && !isOrganizationAdmin() && !isPortalAdmin();
+    }
+
+    public void requirePortalAdmin() {
+        authorizationService.validateRole(UserRoleType.PORTAL_ADMIN);
+    }
+
+    public Long currentOrganizationId() {
+        return authorizationService.getCurrentContext().getOrganizationId();
+    }
+
+    public Long currentUserId() {
+        return authorizationService.getCurrentUserId();
+    }
+
+    private List<ProjectControl> assignedProjectControls() {
+        if (isPortalAdmin()) {
+            return List.of();
+        }
+        Long organizationId = currentOrganizationId();
+        if (organizationId == null) {
+            return List.of();
+        }
+        if (isDepartmentHeadOnly()) {
+            Set<Long> departmentIds =
+                    authorizationService.getCurrentContext().getDepartmentIds();
+            if (departmentIds == null || departmentIds.isEmpty()) {
+                return List.of();
+            }
+            return projectControlRepository.findCatalogScopeForDepartments(
+                    organizationId, departmentIds);
+        }
+        return projectControlRepository.findCatalogScopeForOrganization(organizationId);
+    }
+
+    private List<Policy> customPolicies() {
+        if (isPortalAdmin() || currentOrganizationId() == null) {
+            return List.of();
+        }
+        List<Policy> policies =
+                policyRepository.findByOrganization_Id(currentOrganizationId());
+        if (isDepartmentHeadOnly()) {
+            Long userId = currentUserId();
+            return policies.stream()
+                    .filter(policy -> policy.getCreatedBy() != null
+                            && userId.equals(policy.getCreatedBy().getUserId()))
+                    .toList();
+        }
+        return policies;
+    }
+
+    private Set<Long> customPolicyIds() {
+        Set<Long> ids = new LinkedHashSet<>();
+        customPolicies().forEach(policy -> ids.add(policy.getPolicyId()));
+        return ids;
+    }
+
+    private Set<Long> visiblePolicyIds() {
+        Set<Long> ids = customPolicyIds();
+        Set<String> assignedControlCodes = new LinkedHashSet<>();
+        for (ProjectControl projectControl : assignedProjectControls()) {
+            assignedControlCodes.add(projectControl.getControlLibrary().getCode());
+            Policy policy = projectControl.getPolicy() != null
+                    ? projectControl.getPolicy()
+                    : projectControl.getControlLibrary().getPolicy();
+            if (policy != null) {
+                ids.add(policy.getPolicyId());
+            }
+        }
+        if (!assignedControlCodes.isEmpty()) {
+            controlRepository.findByControlCodesWithAssociations(assignedControlCodes)
+                    .stream()
+                    .map(Control::getPolicy)
+                    .filter(java.util.Objects::nonNull)
+                    .map(Policy::getPolicyId)
+                    .forEach(ids::add);
+        }
+        return ids;
+    }
+
+    public List<Policy> visiblePolicies() {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return policyRepository.findAllWithAssociations().stream()
+                    .filter(this::isPortalVisiblePolicy)
+                    .toList();
+        }
+        Set<Long> ids = visiblePolicyIds();
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return policyRepository.findByPolicyIdInWithAssociations(ids);
+    }
+
+    public boolean canViewPolicy(Policy policy) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisiblePolicy(policy);
+        }
+        return policy != null && visiblePolicyIds().contains(policy.getPolicyId());
+    }
+
+    private boolean isPortalVisiblePolicy(Policy policy) {
+        return policy != null
+                && policy.getOrganization() == null
+                && !isCreatedByOrganizationUser(policy.getCreatedBy());
+    }
+
+    private boolean isCreatedByOrganizationUser(User user) {
+        return user != null && user.getOrganization() != null;
+    }
+
+    public boolean canManagePolicy(Policy policy) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisiblePolicy(policy);
+        }
+        if (policy == null || policy.getOrganization() == null
+                || !java.util.Objects.equals(
+                        currentOrganizationId(), policy.getOrganization().getId())) {
+            return false;
+        }
+        return !isDepartmentHeadOnly()
+                || (policy.getCreatedBy() != null
+                    && currentUserId().equals(policy.getCreatedBy().getUserId()));
+    }
+
+    public void requireManagePolicy(Policy policy) {
+        if (!canManagePolicy(policy)) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "You cannot manage this organization's policy");
+        }
+    }
+
+    public List<Control> visibleControls() {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return controlRepository.findAllWithAssociations().stream()
+                    .filter(this::isPortalVisibleControl)
+                    .toList();
+        }
+
+        Set<Long> customIds = customPolicyIds();
+        Set<String> projectControlCodes = new LinkedHashSet<>();
+        assignedProjectControls().forEach(projectControl ->
+                projectControlCodes.add(projectControl.getControlLibrary().getCode()));
+
+        Map<Long, Control> visible = new LinkedHashMap<>();
+        if (!customIds.isEmpty()) {
+            controlRepository.findByPolicyIdsWithAssociations(customIds)
+                    .stream()
+                    .filter(this::isCurrentCreatorRecord)
+                    .forEach(control -> visible.put(control.getControlId(), control));
+        }
+        if (!projectControlCodes.isEmpty()) {
+            controlRepository.findByControlCodesWithAssociations(projectControlCodes)
+                    .forEach(control -> visible.put(control.getControlId(), control));
+        }
+        return new ArrayList<>(visible.values());
+    }
+
+    private boolean isPortalVisibleControl(Control control) {
+        return control != null
+                && (control.getPolicy() == null
+                    || isPortalVisiblePolicy(control.getPolicy()))
+                && !isCreatedByOrganizationUser(control.getCreatedBy());
+    }
+
+    private boolean isCurrentCreatorRecord(Control control) {
+        if (!isDepartmentHeadOnly() || control.getPolicy() == null
+                || control.getPolicy().getOrganization() == null) {
+            return true;
+        }
+        return control.getCreatedBy() != null
+                && currentUserId().equals(control.getCreatedBy().getUserId());
+    }
+
+    public boolean canViewControl(Control control) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisibleControl(control);
+        }
+        return control != null && visibleControls().stream()
+                .anyMatch(visible -> visible.getControlId().equals(control.getControlId()));
+    }
+
+    public boolean canManageControl(Control control) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisibleControl(control);
+        }
+        if (control == null || !canManagePolicy(control.getPolicy())) {
+            return false;
+        }
+        return !isDepartmentHeadOnly()
+                || (control.getCreatedBy() != null
+                    && currentUserId().equals(control.getCreatedBy().getUserId()));
+    }
+
+    public void requireManageControl(Control control) {
+        if (!canManageControl(control)) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "Only organization-owned custom controls can be managed");
+        }
+    }
+
+    public List<TrustServicesCriteria> visibleCriteria() {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return criteriaRepository.findAllWithAssociations().stream()
+                    .filter(this::isPortalVisibleCriteria)
+                    .toList();
+        }
+        Set<Long> visibleIds = new LinkedHashSet<>();
+        visibleControls().stream()
+                .map(Control::getTrustServicesCriteria)
+                .filter(java.util.Objects::nonNull)
+                .map(TrustServicesCriteria::getTrustServicesCriteriaId)
+                .forEach(visibleIds::add);
+
+        Set<Long> customIds = customPolicyIds();
+        Map<Long, TrustServicesCriteria> visible = new LinkedHashMap<>();
+        if (!visibleIds.isEmpty()) {
+            criteriaRepository.findByIdsWithAssociations(visibleIds)
+                    .forEach(criteria -> visible.put(
+                            criteria.getTrustServicesCriteriaId(), criteria));
+        }
+        if (!customIds.isEmpty()) {
+            criteriaRepository.findByPolicyIdsWithAssociations(customIds).stream()
+                    .filter(this::isCurrentCreatorRecord)
+                    .forEach(criteria -> visible.put(
+                            criteria.getTrustServicesCriteriaId(), criteria));
+        }
+        return new ArrayList<>(visible.values());
+    }
+
+    private boolean isPortalVisibleCriteria(TrustServicesCriteria criteria) {
+        return criteria != null
+                && isPortalVisiblePolicy(criteria.getPolicy())
+                && !isCreatedByOrganizationUser(criteria.getCreatedBy());
+    }
+
+    private boolean isCurrentCreatorRecord(TrustServicesCriteria criteria) {
+        return !isDepartmentHeadOnly()
+                || (criteria.getCreatedBy() != null
+                    && currentUserId().equals(criteria.getCreatedBy().getUserId()));
+    }
+
+    public boolean canViewCriteria(TrustServicesCriteria criteria) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisibleCriteria(criteria);
+        }
+        return criteria != null && visibleCriteria().stream()
+                .anyMatch(visible -> visible.getTrustServicesCriteriaId()
+                        .equals(criteria.getTrustServicesCriteriaId()));
+    }
+
+    public boolean canManageCriteria(TrustServicesCriteria criteria) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisibleCriteria(criteria);
+        }
+        return criteria != null && canManagePolicy(criteria.getPolicy())
+                && (!isDepartmentHeadOnly()
+                    || (criteria.getCreatedBy() != null
+                        && currentUserId().equals(criteria.getCreatedBy().getUserId())));
+    }
+
+    public void requireManageCriteria(TrustServicesCriteria criteria) {
+        if (!canManageCriteria(criteria)) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "Only criteria under your custom policy can be managed");
+        }
+    }
+
+    public List<ControlFamilies> visibleFamilies() {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return controlFamiliesRepository.findAllWithAssociations().stream()
+                    .filter(this::isPortalVisibleFamily)
+                    .toList();
+        }
+        Set<Long> visibleIds = new LinkedHashSet<>();
+        visibleControls().stream()
+                .map(Control::getControlFamilies)
+                .filter(java.util.Objects::nonNull)
+                .map(ControlFamilies::getControlFamilyId)
+                .forEach(visibleIds::add);
+
+        Set<Long> customIds = customPolicyIds();
+        Map<Long, ControlFamilies> visible = new LinkedHashMap<>();
+        if (!visibleIds.isEmpty()) {
+            controlFamiliesRepository.findByIdsWithAssociations(visibleIds)
+                    .forEach(family -> visible.put(family.getControlFamilyId(), family));
+        }
+        if (!customIds.isEmpty()) {
+            controlFamiliesRepository.findByPolicyIdsWithAssociations(customIds).stream()
+                    .filter(this::isCurrentCreatorRecord)
+                    .forEach(family -> visible.put(family.getControlFamilyId(), family));
+        }
+        return new ArrayList<>(visible.values());
+    }
+
+    private boolean isPortalVisibleFamily(ControlFamilies family) {
+        return family != null
+                && isPortalVisiblePolicy(family.getPolicy())
+                && !isCreatedByOrganizationUser(family.getCreatedBy());
+    }
+
+    private boolean isCurrentCreatorRecord(ControlFamilies family) {
+        return !isDepartmentHeadOnly()
+                || (family.getCreatedBy() != null
+                    && currentUserId().equals(family.getCreatedBy().getUserId()));
+    }
+
+    public boolean canViewFamily(ControlFamilies family) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisibleFamily(family);
+        }
+        return family != null && visibleFamilies().stream()
+                .anyMatch(visible -> visible.getControlFamilyId()
+                        .equals(family.getControlFamilyId()));
+    }
+
+    public boolean canManageFamily(ControlFamilies family) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return isPortalVisibleFamily(family);
+        }
+        return family != null && canManagePolicy(family.getPolicy())
+                && (!isDepartmentHeadOnly()
+                    || (family.getCreatedBy() != null
+                        && currentUserId().equals(family.getCreatedBy().getUserId())));
+    }
+
+    public void requireManageFamily(ControlFamilies family) {
+        if (!canManageFamily(family)) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "Only control families under your custom policy can be managed");
+        }
+    }
+
+    public List<ControlsLibrary> visibleLibraryControls() {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return controlsLibraryRepository.findByOrganizationIsNullOrderByCodeAsc();
+        }
+        Map<Long, ControlsLibrary> visible = new LinkedHashMap<>();
+        assignedProjectControls().stream()
+                .map(ProjectControl::getControlLibrary)
+                .forEach(control -> visible.put(control.getId(), control));
+        Set<Long> customIds = customPolicyIds();
+        controlsLibraryRepository.findByOrganization_IdOrderByCodeAsc(currentOrganizationId())
+                .stream()
+                .filter(control -> control.getPolicy() != null
+                        && customIds.contains(control.getPolicy().getPolicyId()))
+                .forEach(control -> visible.put(control.getId(), control));
+        return new ArrayList<>(visible.values());
+    }
+
+    public boolean canUseLibraryControl(ControlsLibrary control) {
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            return true;
+        }
+        if (control == null || control.getOrganization() == null
+                || !java.util.Objects.equals(
+                        currentOrganizationId(), control.getOrganization().getId())
+                || control.getPolicy() == null
+                || !canManagePolicy(control.getPolicy())) {
+            return false;
+        }
+        return true;
+    }
+
+    public void requireCanCreateCustomRecord() {
+        requireCatalogRole();
+        if (currentOrganizationId() == null && !isPortalAdmin()) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "An organization is required to create custom catalog records");
+        }
+    }
+}
