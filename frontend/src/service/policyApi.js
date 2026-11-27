@@ -7,7 +7,7 @@ const CACHE_KEY_POLICY = "policy:"
 export const getAllPolicies = async () => {
     return getCached(CACHE_KEY_POLICIES, async () => {
         const res = await api.get("/api/policies")
-        return res.data
+        return res.data?.data ?? res.data
     })
 }
 

@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -65,6 +66,16 @@ public class Policy {
     public enum Status {
         ACTIVE,
         INACTIVE
+    }
+
+    @JsonProperty("organizationId")
+    public Long getOrganizationId() {
+        return organization != null ? organization.getId() : null;
+    }
+
+    @JsonProperty("createdByUserId")
+    public Long getCreatedByUserId() {
+        return createdBy != null ? createdBy.getUserId() : null;
     }
 
     @PrePersist
