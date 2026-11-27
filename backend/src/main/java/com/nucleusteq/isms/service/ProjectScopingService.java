@@ -11,12 +11,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Milestone 3: Project Scoping Engine (BE-2).
@@ -40,6 +42,7 @@ public class ProjectScopingService {
     private final StatusHistoryRepository statusHistoryRepository;
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
+    private final OrganizationCatalogScopeService catalogScope;
 
     @Transactional(readOnly = true)
     public Page<ProjectControlDto> getProjectControls(
@@ -64,9 +67,29 @@ public class ProjectScopingService {
         String normalizedStatus = (status != null && !status.isBlank()) ? status.trim().toUpperCase() : null;
         PageRequest pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "id"));
 
-        return projectControlRepository
-                .findFilteredByProjectId(projectId, includeDisabled, normalizedStatus, deptId, pageable)
-                .map(helper::mapToDto);
+        Page<ProjectControl> controls;
+        if (catalogScope.isDepartmentHeadOnly()) {
+            Set<Long> departmentIds =
+                    authorizationService.getCurrentContext().getDepartmentIds();
+            if (deptId != null && (departmentIds == null || !departmentIds.contains(deptId))) {
+                throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                        "You cannot access controls assigned to another department");
+            }
+            if (departmentIds == null || departmentIds.isEmpty()) {
+                return new PageImpl<>(List.of(), pageable, 0);
+            }
+            controls = projectControlRepository.findFilteredByProjectAndDepartments(
+                    projectId,
+                    departmentIds,
+                    includeDisabled,
+                    normalizedStatus,
+                    deptId,
+                    pageable);
+        } else {
+            controls = projectControlRepository.findFilteredByProjectId(
+                    projectId, includeDisabled, normalizedStatus, deptId, pageable);
+        }
+        return controls.map(helper::mapToDto);
     }
 
     @Transactional
@@ -137,7 +160,7 @@ public class ProjectScopingService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Control library entry not found with id: " + request.getControlLibraryId()));
 
-        if (controlLib.getOrganization() != null && !controlLib.getOrganization().getId().equals(orgId)) {
+        if (!catalogScope.canUseLibraryControl(controlLib)) {
             throw new ResourceNotFoundException(
                     "Control library entry not accessible to organization id: " + orgId);
         }

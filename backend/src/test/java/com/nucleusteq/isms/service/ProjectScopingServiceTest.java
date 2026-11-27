@@ -33,6 +33,7 @@ class ProjectScopingServiceTest {
     @Mock private StatusHistoryRepository statusHistoryRepository;
     @Mock private AuthorizationService authorizationService;
     @Mock private ProjectControlHelper helper;
+    @Mock private OrganizationCatalogScopeService catalogScope;
 
     @InjectMocks
     private ProjectScopingService scopingService;
@@ -147,6 +148,7 @@ class ProjectScopingServiceTest {
     void addSupplementalControl_duplicateInProject_throwsDuplicateResource() {
         when(helper.loadProjectAndValidateAccess(10L)).thenReturn(project);
         when(controlsLibraryRepository.findById(200L)).thenReturn(Optional.of(controlLib));
+        when(catalogScope.canUseLibraryControl(controlLib)).thenReturn(true);
         when(projectControlRepository.existsByProjectIdAndControlLibraryId(10L, 200L)).thenReturn(true);
 
         SupplementalControlRequest req = SupplementalControlRequest.builder().controlLibraryId(200L).build();

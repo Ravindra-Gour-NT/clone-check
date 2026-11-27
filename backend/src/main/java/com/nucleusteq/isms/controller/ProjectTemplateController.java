@@ -24,7 +24,7 @@ public class ProjectTemplateController {
     private final ProjectTemplateService templateService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('PORTAL_ADMIN')")
     public ResponseEntity<ApiResponse<List<ProjectTemplateResponse>>> listAll(
             @RequestParam(required = false) String framework,
             @RequestParam(required = false) Boolean activeOnly) {
@@ -34,7 +34,7 @@ public class ProjectTemplateController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('PORTAL_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectTemplateDetailResponse>> getById(@PathVariable Long id) {
         log.info("Request to get template detail with id: {}", id);
         ProjectTemplateDetailResponse detail = templateService.getById(id);

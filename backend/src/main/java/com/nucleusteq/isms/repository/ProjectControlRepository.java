@@ -36,6 +36,23 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
             @Param("deptId") Long deptId,
             Pageable pageable);
 
+    @EntityGraph(attributePaths = {"controlLibrary", "assignedDept", "assignedUser", "policy"})
+    @Query("""
+            SELECT pc FROM ProjectControl pc
+            WHERE pc.project.id = :projectId
+              AND pc.assignedDept.id IN :departmentIds
+              AND (:includeDisabled = true OR pc.isDisabled = false)
+              AND (:status IS NULL OR pc.currentStatus = :status)
+              AND (:deptId IS NULL OR pc.assignedDept.id = :deptId)
+            """)
+    Page<ProjectControl> findFilteredByProjectAndDepartments(
+            @Param("projectId") Long projectId,
+            @Param("departmentIds") Collection<Long> departmentIds,
+            @Param("includeDisabled") boolean includeDisabled,
+            @Param("status") String status,
+            @Param("deptId") Long deptId,
+            Pageable pageable);
+
     Optional<ProjectControl> findByIdAndProjectId(Long id, Long projectId);
 
     /** Work queue across all non-archived projects of an organization, oldest first. */
@@ -69,6 +86,28 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
     List<ProjectControl> findByIdInAndProjectId(List<Long> ids, Long projectId);
 
     List<ProjectControl> findByOrganizationId(Long organizationId);
+
+    @EntityGraph(attributePaths = {"project", "controlLibrary", "controlLibrary.policy", "assignedDept", "policy"})
+    @Query("""
+            SELECT DISTINCT pc FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.project.status <> 'ARCHIVED'
+            """)
+    List<ProjectControl> findCatalogScopeForOrganization(
+            @Param("organizationId") Long organizationId);
+
+    @EntityGraph(attributePaths = {"project", "controlLibrary", "controlLibrary.policy", "assignedDept", "policy"})
+    @Query("""
+            SELECT DISTINCT pc FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.project.status <> 'ARCHIVED'
+              AND pc.assignedDept.id IN :departmentIds
+            """)
+    List<ProjectControl> findCatalogScopeForDepartments(
+            @Param("organizationId") Long organizationId,
+            @Param("departmentIds") Collection<Long> departmentIds);
 
     List<ProjectControl> findByAssignedDeptId(Long departmentId);
 

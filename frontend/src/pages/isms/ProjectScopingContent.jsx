@@ -29,6 +29,9 @@ const DISABLEABLE = new Set(["ALLOCATED_DEPT", "ALLOCATED_COLLECTOR"])
 export function ProjectScopingContent() {
   const { claims, orgId, setOrgId, organizations, needsPicker } = useWorkflowOrganization()
   const canEdit = hasAnyRole(claims, "ORG_ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") &&
+    !hasAnyRole(claims, "ORG_ADMIN", "PORTAL_ADMIN")
 
   const [projects, setProjects] = useState([])
   const [projectId, setProjectId] = useState("")
@@ -86,7 +89,7 @@ export function ProjectScopingContent() {
     try {
       const page = await scopingApi.getProjectControls(projectId, {
         status: statusFilter,
-        deptId: deptFilter,
+        deptId: isDepartmentHead ? undefined : deptFilter,
       })
       setControls(page?.content ?? [])
       setSelected(new Set())
@@ -96,7 +99,7 @@ export function ProjectScopingContent() {
     } finally {
       setLoading(false)
     }
-  }, [projectId, statusFilter, deptFilter])
+  }, [projectId, statusFilter, deptFilter, isDepartmentHead])
 
   useEffect(() => {
     loadControls()
@@ -213,15 +216,17 @@ export function ProjectScopingContent() {
             <option value="DISABLED">Disabled</option>
           </select>
         </label>
-        <label className="cw-field">
-          <span>Department</span>
-          <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-            <option value="">All</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-        </label>
+        {!isDepartmentHead && (
+          <label className="cw-field">
+            <span>Department</span>
+            <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+              <option value="">All</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {canEdit && (
