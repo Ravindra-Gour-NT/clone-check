@@ -3,9 +3,11 @@ import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-templates-content.css"
 import { Button } from "../../components/button/Button.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import { Toggle } from "../../components/toggle/Toggle.jsx"
 import { CreateProjectTemplateDrawer } from "../../components/create-project-template-drawer/CreateProjectTemplateDrawer.jsx"
 import { templateApi } from "../../service/templateApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
@@ -15,6 +17,7 @@ import iconPencil from "../../assets/icons/pencil.svg"
 const PAGE_SIZE = 10
 
 export function ProjectTemplatesContent() {
+  const dialog = useDialog()
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -24,6 +27,7 @@ export function ProjectTemplatesContent() {
   const [editingTemplate, setEditingTemplate] = useState(null)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
+  const [statusChangingId, setStatusChangingId] = useState(null)
 
   const showToast = (msg) => {
     setToastMessage(msg)
@@ -91,23 +95,26 @@ export function ProjectTemplatesContent() {
     }
   }
 
-  const handleToggleStatus = async (templateId) => {
+  const handleToggleStatus = async (template) => {
+    const nextIsActive = !template.isActive
+    const action = nextIsActive ? "activate" : "deactivate"
+    const confirmed = await dialog.confirm({
+      title: `Confirm template ${action}`,
+      message: `Are you sure you want to ${action} "${template.name}"?`,
+      actionLabel: nextIsActive ? "Activate" : "Deactivate",
+    })
+    if (!confirmed) return
+
+    setStatusChangingId(template.id)
     try {
-      const updated = await templateApi.toggleTemplateStatus(templateId)
-      setTemplates((prev) => prev.map((t) => (t.id === templateId ? updated : t)))
+      const updated = await templateApi.toggleTemplateStatus(template.id)
+      setTemplates((prev) => prev.map((t) => (t.id === template.id ? updated : t)))
       showToast(`Template "${updated.name}" is now ${updated.isActive ? "Active" : "Inactive"}`)
     } catch (err) {
       console.error("Failed to toggle template status:", err)
-    }
-  }
-
-  const handleDeleteTemplate = async (templateId) => {
-    try {
-      await templateApi.deleteTemplate(templateId, "Deactivated via UI")
-      await loadTemplates()
-      showToast("Project Template deactivated successfully!")
-    } catch (err) {
-      console.error("Failed to deactivate template:", err)
+      showToast(getApiErrorMessage(err, `Failed to ${action} project template`))
+    } finally {
+      setStatusChangingId(null)
     }
   }
 
@@ -169,16 +176,18 @@ export function ProjectTemplatesContent() {
                     </td>
                     <td className="template-version">{template.version || "—"}</td>
                     <td className="control-count">{template.controlCount ?? 0}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`status-badge ${template.isActive ? "active" : "inactive"}`}
-                        style={{ border: "none", cursor: "pointer" }}
-                        title="Click to toggle Active/Inactive"
-                        onClick={() => handleToggleStatus(template.id)}
-                      >
-                        {template.isActive ? "Active" : "Inactive"}
-                      </button>
+                    <td className="template-status-cell">
+                      <div className="template-status-control">
+                        <Toggle
+                          checked={Boolean(template.isActive)}
+                          onChange={() => handleToggleStatus(template)}
+                          ariaLabel={`${template.isActive ? "Deactivate" : "Activate"} ${template.name}`}
+                          disabled={statusChangingId === template.id}
+                        />
+                        <span className={template.isActive ? "template-status-label is-active" : "template-status-label"}>
+                          {template.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </div>
                     </td>
                     <td className="template-date">
                       {template.createdAt ? new Date(template.createdAt).toLocaleDateString() : "—"}
@@ -191,13 +200,6 @@ export function ProjectTemplatesContent() {
                         title="View / Edit"
                         onClick={() => openEdit(template.id)}
                       />
-                      <button
-                        className="action-btn delete-btn"
-                        title="Deactivate template"
-                        onClick={() => handleDeleteTemplate(template.id)}
-                      >
-                        🗑️
-                      </button>
                     </td>
                   </tr>
                 ))}
