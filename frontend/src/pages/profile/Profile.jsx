@@ -5,6 +5,8 @@ import { Button } from "../../components/button/Button.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { setUser } from "../../store/slice/userSlice.js"
 import { showErrorMessage, showSuccessMessage } from "../../service/messageService.js"
+import iconEye from "../../assets/icons/eye.svg"
+import iconEyeSlash from "../../assets/icons/eye-slash.svg"
 import {
   changeMyPassword,
   getMyProfile,
@@ -78,6 +80,11 @@ export default function Profile() {
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
   const [passwordError, setPasswordError] = useState("")
+  const [visiblePasswords, setVisiblePasswords] = useState({
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+  })
 
   const load = useCallback(async (signal) => {
     setLoading(true)
@@ -110,6 +117,13 @@ export default function Profile() {
 
   const updateField = (setter, field) => (event) =>
     setter((current) => ({ ...current, [field]: event.target.value }))
+
+  const togglePasswordVisibility = (field) => {
+    setVisiblePasswords((current) => ({
+      ...current,
+      [field]: !current[field],
+    }))
+  }
 
   const saveProfile = async (event) => {
     event.preventDefault()
@@ -180,7 +194,7 @@ export default function Profile() {
         newPassword: password.newPassword,
       })
       setPassword(EMPTY_PASSWORD)
-      showSuccessMessage("Password changed successfully.")
+      showSuccessMessage("Password updated successfully.")
     } catch (e) {
       const text = errorText(e)
       setPasswordError(text)
@@ -368,41 +382,74 @@ export default function Profile() {
                   <label htmlFor="profile-current-password">
                     Current password <span className="profile-required">*</span>
                   </label>
-                  <input
-                    id="profile-current-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password.currentPassword}
-                    onChange={updateField(setPassword, "currentPassword")}
-                  />
+                  <div className="profile-password-input">
+                    <input
+                      id="profile-current-password"
+                      type={visiblePasswords.currentPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={password.currentPassword}
+                      onChange={updateField(setPassword, "currentPassword")}
+                    />
+                    <button
+                      type="button"
+                      className="profile-password-toggle"
+                      onClick={() => togglePasswordVisibility("currentPassword")}
+                      aria-label={visiblePasswords.currentPassword ? "Hide current password" : "Show current password"}
+                      aria-controls="profile-current-password"
+                    >
+                      <img src={visiblePasswords.currentPassword ? iconEyeSlash : iconEye} alt="" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="profile-field">
                   <label htmlFor="profile-new-password">
                     New password <span className="profile-required">*</span>
                   </label>
-                  <input
-                    id="profile-new-password"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={72}
-                    value={password.newPassword}
-                    onChange={updateField(setPassword, "newPassword")}
-                  />
+                  <div className="profile-password-input">
+                    <input
+                      id="profile-new-password"
+                      type={visiblePasswords.newPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      maxLength={72}
+                      value={password.newPassword}
+                      onChange={updateField(setPassword, "newPassword")}
+                    />
+                    <button
+                      type="button"
+                      className="profile-password-toggle"
+                      onClick={() => togglePasswordVisibility("newPassword")}
+                      aria-label={visiblePasswords.newPassword ? "Hide new password" : "Show new password"}
+                      aria-controls="profile-new-password"
+                    >
+                      <img src={visiblePasswords.newPassword ? iconEyeSlash : iconEye} alt="" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="profile-field">
                   <label htmlFor="profile-confirm-password">
                     Confirm new password <span className="profile-required">*</span>
                   </label>
-                  <input
-                    id="profile-confirm-password"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={72}
-                    value={password.confirmPassword}
-                    onChange={updateField(setPassword, "confirmPassword")}
-                  />
+                  <div className="profile-password-input">
+                    <input
+                      id="profile-confirm-password"
+                      type={visiblePasswords.confirmPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      maxLength={72}
+                      value={password.confirmPassword}
+                      onChange={updateField(setPassword, "confirmPassword")}
+                    />
+                    <button
+                      type="button"
+                      className="profile-password-toggle"
+                      onClick={() => togglePasswordVisibility("confirmPassword")}
+                      aria-label={visiblePasswords.confirmPassword ? "Hide confirmation password" : "Show confirmation password"}
+                      aria-controls="profile-confirm-password"
+                    >
+                      <img src={visiblePasswords.confirmPassword ? iconEyeSlash : iconEye} alt="" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 {passwordError && (
