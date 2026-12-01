@@ -64,6 +64,11 @@ public class OrganizationCatalogScopeService {
         return authorizationService.getCurrentUserId();
     }
 
+    public Set<Long> currentDepartmentIds() {
+        Set<Long> ids = authorizationService.getCurrentContext().getDepartmentIds();
+        return ids == null ? Set.of() : Set.copyOf(ids);
+    }
+
     private List<ProjectControl> assignedProjectControls() {
         if (isPortalAdmin()) {
             return List.of();
@@ -110,9 +115,13 @@ public class OrganizationCatalogScopeService {
     }
 
     private Set<Long> visiblePolicyIds() {
+        return visiblePolicyIds(assignedProjectControls());
+    }
+
+    private Set<Long> visiblePolicyIds(List<ProjectControl> assignedControls) {
         Set<Long> ids = new LinkedHashSet<>(customPolicyIds());
         Set<String> assignedControlCodes = new LinkedHashSet<>();
-        for (ProjectControl projectControl : assignedProjectControls()) {
+        for (ProjectControl projectControl : assignedControls) {
             assignedControlCodes.add(projectControl.getControlLibrary().getCode());
             Policy policy = projectControl.getPolicy() != null
                     ? projectControl.getPolicy()
@@ -123,6 +132,16 @@ public class OrganizationCatalogScopeService {
         }
         if (!assignedControlCodes.isEmpty()) {
             controlRepository.findByControlCodesWithAssociations(assignedControlCodes)
+                    .stream()
+                    .filter(control -> control.getDepartmentScopes() == null
+                            || control.getDepartmentScopes().isEmpty())
+                    .map(Control::getPolicy)
+                    .filter(java.util.Objects::nonNull)
+                    .map(Policy::getPolicyId)
+                    .forEach(ids::add);
+        }
+        if (isDepartmentHeadOnly() && !currentDepartmentIds().isEmpty()) {
+            controlRepository.findByDepartmentScopesWithAssociations(currentDepartmentIds())
                     .stream()
                     .map(Control::getPolicy)
                     .filter(java.util.Objects::nonNull)
@@ -186,6 +205,22 @@ public class OrganizationCatalogScopeService {
         }
     }
 
+    public boolean canUsePolicyForCustomControl(Policy policy) {
+        requireCatalogRole();
+        return policy != null
+                && canViewPolicy(policy)
+                && (canManagePolicy(policy)
+                    || isOrganizationAdmin()
+                    || isDepartmentHeadOnly());
+    }
+
+    public void requireCanUsePolicyForCustomControl(Policy policy) {
+        if (!canUsePolicyForCustomControl(policy)) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "You cannot use this policy for a custom control");
+        }
+    }
+
     public List<Control> visibleControls() {
         requireCatalogRole();
         if (isPortalAdmin()) {
@@ -196,18 +231,36 @@ public class OrganizationCatalogScopeService {
 
         Set<Long> customIds = customPolicyIds();
         Set<String> projectControlCodes = new LinkedHashSet<>();
-        assignedProjectControls().forEach(projectControl ->
+        List<ProjectControl> assignedControls = assignedProjectControls();
+        assignedControls.forEach(projectControl ->
                 projectControlCodes.add(projectControl.getControlLibrary().getCode()));
 
         Map<Long, Control> visible = new LinkedHashMap<>();
         if (!customIds.isEmpty()) {
             controlRepository.findByPolicyIdsWithAssociations(customIds)
                     .stream()
+                    .filter(control -> control.getDepartmentScopes() == null
+                            || control.getDepartmentScopes().isEmpty())
                     .filter(this::isCurrentCreatorRecord)
                     .forEach(control -> visible.put(control.getControlId(), control));
         }
         if (!projectControlCodes.isEmpty()) {
             controlRepository.findByControlCodesWithAssociations(projectControlCodes)
+                    .stream()
+                    .filter(control -> control.getDepartmentScopes() == null
+                            || control.getDepartmentScopes().isEmpty())
+                    .forEach(control -> visible.put(control.getControlId(), control));
+        }
+        Set<Long> departmentIds = currentDepartmentIds();
+        if (isDepartmentHeadOnly() && !departmentIds.isEmpty()) {
+            controlRepository.findByDepartmentScopesWithAssociations(departmentIds)
+                    .forEach(control -> visible.put(control.getControlId(), control));
+        }
+        Set<Long> visiblePolicies = visiblePolicyIds(assignedControls);
+        if (isOrganizationAdmin() && currentOrganizationId() != null
+                && !visiblePolicies.isEmpty()) {
+            controlRepository.findOrganizationCreatedControlsByPolicyIdsWithAssociations(
+                            currentOrganizationId(), visiblePolicies)
                     .forEach(control -> visible.put(control.getControlId(), control));
         }
         return new ArrayList<>(visible.values());
@@ -217,6 +270,8 @@ public class OrganizationCatalogScopeService {
         return control != null
                 && (control.getPolicy() == null
                     || isPortalVisiblePolicy(control.getPolicy()))
+                && (control.getDepartmentScopes() == null
+                    || control.getDepartmentScopes().isEmpty())
                 && !isCreatedByOrganizationUser(control.getCreatedBy());
     }
 
@@ -243,12 +298,30 @@ public class OrganizationCatalogScopeService {
         if (isPortalAdmin()) {
             return isPortalVisibleControl(control);
         }
-        if (control == null || !canManagePolicy(control.getPolicy())) {
+        if (control == null) {
             return false;
         }
-        return !isDepartmentHeadOnly()
-                || (control.getCreatedBy() != null
-                    && currentUserId().equals(control.getCreatedBy().getUserId()));
+        if (isDepartmentHeadOnly()) {
+            return control.getCreatedBy() != null
+                    && currentUserId().equals(control.getCreatedBy().getUserId())
+                    && control.getDepartmentScopes() != null
+                    && control.getDepartmentScopes().stream()
+                        .anyMatch(department ->
+                                currentDepartmentIds().contains(department.getId()));
+        }
+        if (canManagePolicy(control.getPolicy())) {
+            return true;
+        }
+        if (!isOrganizationAdmin()
+                || control.getCreatedBy() == null
+                || control.getCreatedBy().getOrganization() == null
+                || !java.util.Objects.equals(
+                        currentOrganizationId(),
+                        control.getCreatedBy().getOrganization().getId())
+                || !canViewPolicy(control.getPolicy())) {
+            return false;
+        }
+        return true;
     }
 
     public void requireManageControl(Control control) {
@@ -285,6 +358,16 @@ public class OrganizationCatalogScopeService {
                     .forEach(criteria -> visible.put(
                             criteria.getTrustServicesCriteriaId(), criteria));
         }
+        if (isDepartmentHeadOnly()) {
+            Set<Long> visiblePolicyIds = visiblePolicyIds();
+            if (!visiblePolicyIds.isEmpty()) {
+                criteriaRepository.findByPolicyIdsWithAssociations(visiblePolicyIds).stream()
+                        .filter(criteria -> criteria.getCreatedBy() != null
+                                && currentUserId().equals(criteria.getCreatedBy().getUserId()))
+                        .forEach(criteria -> visible.put(
+                                criteria.getTrustServicesCriteriaId(), criteria));
+            }
+        }
         return new ArrayList<>(visible.values());
     }
 
@@ -315,10 +398,13 @@ public class OrganizationCatalogScopeService {
         if (isPortalAdmin()) {
             return isPortalVisibleCriteria(criteria);
         }
-        return criteria != null && canManagePolicy(criteria.getPolicy())
-                && (!isDepartmentHeadOnly()
-                    || (criteria.getCreatedBy() != null
-                        && currentUserId().equals(criteria.getCreatedBy().getUserId())));
+        if (isDepartmentHeadOnly()) {
+            return criteria != null
+                    && criteria.getCreatedBy() != null
+                    && currentUserId().equals(criteria.getCreatedBy().getUserId())
+                    && canViewPolicy(criteria.getPolicy());
+        }
+        return criteria != null && canManagePolicy(criteria.getPolicy());
     }
 
     public void requireManageCriteria(TrustServicesCriteria criteria) {
@@ -353,6 +439,15 @@ public class OrganizationCatalogScopeService {
                     .filter(this::isCurrentCreatorRecord)
                     .forEach(family -> visible.put(family.getControlFamilyId(), family));
         }
+        if (isDepartmentHeadOnly()) {
+            Set<Long> visiblePolicyIds = visiblePolicyIds();
+            if (!visiblePolicyIds.isEmpty()) {
+                controlFamiliesRepository.findByPolicyIdsWithAssociations(visiblePolicyIds).stream()
+                        .filter(family -> family.getCreatedBy() != null
+                                && currentUserId().equals(family.getCreatedBy().getUserId()))
+                        .forEach(family -> visible.put(family.getControlFamilyId(), family));
+            }
+        }
         return new ArrayList<>(visible.values());
     }
 
@@ -383,10 +478,13 @@ public class OrganizationCatalogScopeService {
         if (isPortalAdmin()) {
             return isPortalVisibleFamily(family);
         }
-        return family != null && canManagePolicy(family.getPolicy())
-                && (!isDepartmentHeadOnly()
-                    || (family.getCreatedBy() != null
-                        && currentUserId().equals(family.getCreatedBy().getUserId())));
+        if (isDepartmentHeadOnly()) {
+            return family != null
+                    && family.getCreatedBy() != null
+                    && currentUserId().equals(family.getCreatedBy().getUserId())
+                    && canViewPolicy(family.getPolicy());
+        }
+        return family != null && canManagePolicy(family.getPolicy());
     }
 
     public void requireManageFamily(ControlFamilies family) {
@@ -402,15 +500,18 @@ public class OrganizationCatalogScopeService {
             return controlsLibraryRepository.findByOrganizationIsNullOrderByCodeAsc();
         }
         Map<Long, ControlsLibrary> visible = new LinkedHashMap<>();
-        assignedProjectControls().stream()
+        List<ProjectControl> assignedControls = assignedProjectControls();
+        assignedControls.stream()
                 .map(ProjectControl::getControlLibrary)
                 .forEach(control -> visible.put(control.getId(), control));
-        Set<Long> customIds = customPolicyIds();
-        if (!customIds.isEmpty()) {
+        Set<Long> accessiblePolicyIds = isOrganizationAdmin()
+                ? visiblePolicyIds(assignedControls)
+                : customPolicyIds();
+        if (!accessiblePolicyIds.isEmpty()) {
             controlsLibraryRepository.findByOrganization_IdOrderByCodeAsc(currentOrganizationId())
                     .stream()
                     .filter(control -> control.getPolicy() != null
-                            && customIds.contains(control.getPolicy().getPolicyId()))
+                            && accessiblePolicyIds.contains(control.getPolicy().getPolicyId()))
                     .forEach(control -> visible.put(control.getId(), control));
         }
         return new ArrayList<>(visible.values());
@@ -424,11 +525,11 @@ public class OrganizationCatalogScopeService {
         if (control == null || control.getOrganization() == null
                 || !java.util.Objects.equals(
                         currentOrganizationId(), control.getOrganization().getId())
-                || control.getPolicy() == null
-                || !canManagePolicy(control.getPolicy())) {
+                || control.getPolicy() == null) {
             return false;
         }
-        return true;
+        return canManagePolicy(control.getPolicy())
+                || (isOrganizationAdmin() && canViewPolicy(control.getPolicy()));
     }
 
     public void requireCanCreateCustomRecord() {

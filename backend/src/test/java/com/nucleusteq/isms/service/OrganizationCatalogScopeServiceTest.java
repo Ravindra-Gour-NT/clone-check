@@ -97,8 +97,13 @@ class OrganizationCatalogScopeServiceTest {
         organizationControl.setControlId(201L);
         organizationControl.setPolicy(organizationPolicy);
         organizationControl.setCreatedBy(organizationCreator);
+        Control organizationControlUnderGlobalPolicy = new Control();
+        organizationControlUnderGlobalPolicy.setControlId(202L);
+        organizationControlUnderGlobalPolicy.setPolicy(globalPolicy);
+        organizationControlUnderGlobalPolicy.setCreatedBy(organizationCreator);
         when(controlRepository.findAllWithAssociations())
-                .thenReturn(List.of(globalControl, organizationControl));
+                .thenReturn(List.of(
+                        globalControl, organizationControl, organizationControlUnderGlobalPolicy));
 
         TrustServicesCriteria globalCriteria = new TrustServicesCriteria();
         globalCriteria.setTrustServicesCriteriaId(102L);
@@ -129,6 +134,7 @@ class OrganizationCatalogScopeServiceTest {
 
         assertFalse(scopeService.canViewPolicy(organizationPolicy));
         assertFalse(scopeService.canViewControl(organizationControl));
+        assertFalse(scopeService.canViewControl(organizationControlUnderGlobalPolicy));
         assertFalse(scopeService.canViewCriteria(organizationCriteria));
         assertFalse(scopeService.canViewFamily(organizationFamily));
         assertFalse(scopeService.canManagePolicy(organizationPolicy));
@@ -162,6 +168,66 @@ class OrganizationCatalogScopeServiceTest {
         verify(projectControlRepository)
                 .findCatalogScopeForDepartments(1L, Set.of(20L, 21L));
         verify(projectControlRepository, never()).findCatalogScopeForOrganization(anyLong());
+    }
+
+    @Test
+    void departmentHeadCanCreateAndManageControlScopedToTheirDepartment() {
+        setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
+        Department department = Department.builder().id(20L).build();
+        Organization organization = Organization.builder().id(1L).build();
+        User creator = User.builder().userId(11L).organization(organization).build();
+        Policy assignedPolicy = new Policy();
+        assignedPolicy.setPolicyId(42L);
+        Control departmentControl = new Control();
+        departmentControl.setControlId(500L);
+        departmentControl.setPolicy(assignedPolicy);
+        departmentControl.setCreatedBy(creator);
+        departmentControl.setDepartmentScopes(List.of(department));
+        TrustServicesCriteria ownedCriteria = new TrustServicesCriteria();
+        ownedCriteria.setTrustServicesCriteriaId(502L);
+        ownedCriteria.setPolicy(assignedPolicy);
+        ownedCriteria.setCreatedBy(creator);
+        ControlFamilies ownedFamily = new ControlFamilies();
+        ownedFamily.setControlFamilyId(503L);
+        ownedFamily.setPolicy(assignedPolicy);
+        ownedFamily.setCreatedBy(creator);
+        departmentControl.setTrustServicesCriteria(ownedCriteria);
+        departmentControl.setControlFamilies(ownedFamily);
+
+        when(projectControlRepository.findCatalogScopeForDepartments(1L, Set.of(20L)))
+                .thenReturn(List.of());
+        when(controlRepository.findByDepartmentScopesWithAssociations(Set.of(20L)))
+                .thenReturn(List.of(departmentControl));
+        when(criteriaRepository.findByPolicyIdsWithAssociations(Set.of(42L)))
+                .thenReturn(List.of(ownedCriteria));
+        when(controlFamiliesRepository.findByPolicyIdsWithAssociations(Set.of(42L)))
+                .thenReturn(List.of(ownedFamily));
+
+        assertTrue(scopeService.canUsePolicyForCustomControl(assignedPolicy));
+        assertTrue(scopeService.visibleControls().contains(departmentControl));
+        assertTrue(scopeService.canManageControl(departmentControl));
+        assertTrue(scopeService.visibleCriteria().contains(ownedCriteria));
+        assertTrue(scopeService.canManageCriteria(ownedCriteria));
+        assertTrue(scopeService.visibleFamilies().contains(ownedFamily));
+        assertTrue(scopeService.canManageFamily(ownedFamily));
+
+        Policy organizationPolicy = new Policy();
+        organizationPolicy.setPolicyId(77L);
+        organizationPolicy.setOrganization(organization);
+        departmentControl.setPolicy(organizationPolicy);
+        setContext(UserRoleType.ORG_ADMIN, 12L, 1L, Set.of());
+        when(policyRepository.findByOrganization_Id(1L)).thenReturn(List.of(organizationPolicy));
+        when(controlRepository.findByPolicyIdsWithAssociations(Set.of(77L)))
+                .thenReturn(List.of(departmentControl));
+        when(projectControlRepository.findCatalogScopeForOrganization(1L))
+                .thenReturn(List.of());
+
+        assertFalse(scopeService.visibleControls().contains(departmentControl));
+
+        setContext(UserRoleType.PORTAL_ADMIN, 1L, null, Set.of());
+        when(controlRepository.findAllWithAssociations())
+                .thenReturn(List.of(departmentControl));
+        assertFalse(scopeService.visibleControls().contains(departmentControl));
     }
 
     @Test
@@ -231,10 +297,70 @@ class OrganizationCatalogScopeServiceTest {
         assertFalse(scopeService.canViewFamily(unrelatedFamily));
         verify(policyRepository, never()).findByOrganization_Id(1L);
         verify(controlRepository, never()).findByPolicyIdsWithAssociations(anyCollection());
-        verify(criteriaRepository, never()).findByPolicyIdsWithAssociations(anyCollection());
-        verify(controlFamiliesRepository, never()).findByPolicyIdsWithAssociations(anyCollection());
+        verify(criteriaRepository, atLeastOnce())
+                .findByPolicyIdsWithAssociations(Set.of(42L));
+        verify(controlFamiliesRepository, atLeastOnce())
+                .findByPolicyIdsWithAssociations(Set.of(42L));
         verify(controlsLibraryRepository, never())
                 .findByOrganization_IdOrderByCodeAsc(1L);
+    }
+
+    @Test
+    void organizationAdminCanUseAssignedGlobalPolicyForOwnedCustomControls() {
+        setContext(UserRoleType.ORG_ADMIN, 10L, 1L, Set.of());
+        Policy assignedPolicy = new Policy();
+        assignedPolicy.setPolicyId(42L);
+        ControlsLibrary libraryControl = ControlsLibrary.builder()
+                .id(100L)
+                .code("CC1.1")
+                .policy(assignedPolicy)
+                .build();
+        ProjectControl projectControl = ProjectControl.builder()
+                .controlLibrary(libraryControl)
+                .policy(assignedPolicy)
+                .build();
+        when(projectControlRepository.findCatalogScopeForOrganization(1L))
+                .thenReturn(List.of(projectControl));
+        when(policyRepository.findByOrganization_Id(1L)).thenReturn(List.of());
+        Control assignedControl = new Control();
+        assignedControl.setControlId(500L);
+        assignedControl.setControlCode("CC1.1");
+        assignedControl.setPolicy(assignedPolicy);
+        when(controlRepository.findByControlCodesWithAssociations(Set.of("CC1.1")))
+                .thenReturn(List.of(assignedControl));
+        assertTrue(scopeService.canUsePolicyForCustomControl(assignedPolicy));
+
+        Organization organization = Organization.builder().id(1L).build();
+        User creator = User.builder().userId(10L).organization(organization).build();
+        Control customControl = new Control();
+        customControl.setControlId(501L);
+        customControl.setPolicy(assignedPolicy);
+        customControl.setCreatedBy(creator);
+        ControlsLibrary customLibraryControl = ControlsLibrary.builder()
+                .id(101L)
+                .code("ORG-CUSTOM-1")
+                .organization(organization)
+                .policy(assignedPolicy)
+                .build();
+        when(controlRepository.findOrganizationCreatedControlsByPolicyIdsWithAssociations(
+                1L, Set.of(42L)))
+                .thenReturn(List.of(customControl));
+        when(controlsLibraryRepository.findByOrganization_IdOrderByCodeAsc(1L))
+                .thenReturn(List.of(customLibraryControl));
+
+        assertTrue(scopeService.visibleControls().contains(customControl));
+        assertTrue(scopeService.canManageControl(customControl));
+        assertTrue(scopeService.visibleLibraryControls().contains(customLibraryControl));
+        assertTrue(scopeService.canUseLibraryControl(customLibraryControl));
+    }
+
+    @Test
+    void departmentHeadCannotUseAssignedGlobalPolicyToCreateOrganizationControls() {
+        setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
+        Policy assignedPolicy = new Policy();
+        assignedPolicy.setPolicyId(42L);
+
+        assertFalse(scopeService.canUsePolicyForCustomControl(assignedPolicy));
     }
 
     @Test
