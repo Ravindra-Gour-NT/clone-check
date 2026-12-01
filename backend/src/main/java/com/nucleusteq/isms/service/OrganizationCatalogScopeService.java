@@ -101,13 +101,16 @@ public class OrganizationCatalogScopeService {
     }
 
     private Set<Long> customPolicyIds() {
+        if (isDepartmentHeadOnly()) {
+            return Set.of();
+        }
         Set<Long> ids = new LinkedHashSet<>();
         customPolicies().forEach(policy -> ids.add(policy.getPolicyId()));
         return ids;
     }
 
     private Set<Long> visiblePolicyIds() {
-        Set<Long> ids = customPolicyIds();
+        Set<Long> ids = new LinkedHashSet<>(customPolicyIds());
         Set<String> assignedControlCodes = new LinkedHashSet<>();
         for (ProjectControl projectControl : assignedProjectControls()) {
             assignedControlCodes.add(projectControl.getControlLibrary().getCode());
@@ -403,11 +406,13 @@ public class OrganizationCatalogScopeService {
                 .map(ProjectControl::getControlLibrary)
                 .forEach(control -> visible.put(control.getId(), control));
         Set<Long> customIds = customPolicyIds();
-        controlsLibraryRepository.findByOrganization_IdOrderByCodeAsc(currentOrganizationId())
-                .stream()
-                .filter(control -> control.getPolicy() != null
-                        && customIds.contains(control.getPolicy().getPolicyId()))
-                .forEach(control -> visible.put(control.getId(), control));
+        if (!customIds.isEmpty()) {
+            controlsLibraryRepository.findByOrganization_IdOrderByCodeAsc(currentOrganizationId())
+                    .stream()
+                    .filter(control -> control.getPolicy() != null
+                            && customIds.contains(control.getPolicy().getPolicyId()))
+                    .forEach(control -> visible.put(control.getId(), control));
+        }
         return new ArrayList<>(visible.values());
     }
 

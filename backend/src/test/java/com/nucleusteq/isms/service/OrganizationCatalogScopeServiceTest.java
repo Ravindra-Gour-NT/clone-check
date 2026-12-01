@@ -140,7 +140,6 @@ class OrganizationCatalogScopeServiceTest {
     @Test
     void departmentHeadSeesControlsAssignedToAnyOfTheirDepartments() {
         setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L, 21L));
-        when(policyRepository.findByOrganization_Id(1L)).thenReturn(List.of());
         ControlsLibrary libraryControl = ControlsLibrary.builder()
                 .id(100L)
                 .code("ORG-C-1")
@@ -163,6 +162,79 @@ class OrganizationCatalogScopeServiceTest {
         verify(projectControlRepository)
                 .findCatalogScopeForDepartments(1L, Set.of(20L, 21L));
         verify(projectControlRepository, never()).findCatalogScopeForOrganization(anyLong());
+    }
+
+    @Test
+    void departmentHeadSeesOnlyAssignedControlsAndTheirMappedCatalogRecords() {
+        setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
+
+        User departmentHead = User.builder().userId(11L).build();
+        Policy mappedPolicy = new Policy();
+        mappedPolicy.setPolicyId(42L);
+        Policy unrelatedPolicy = new Policy();
+        unrelatedPolicy.setPolicyId(43L);
+        unrelatedPolicy.setOrganization(Organization.builder().id(1L).build());
+        unrelatedPolicy.setCreatedBy(departmentHead);
+
+        ControlsLibrary libraryControl = ControlsLibrary.builder()
+                .id(100L)
+                .code("CC1.1")
+                .build();
+        ProjectControl projectControl = ProjectControl.builder()
+                .controlLibrary(libraryControl)
+                .policy(mappedPolicy)
+                .build();
+        when(projectControlRepository.findCatalogScopeForDepartments(1L, Set.of(20L)))
+                .thenReturn(List.of(projectControl));
+
+        TrustServicesCriteria mappedCriteria = new TrustServicesCriteria();
+        mappedCriteria.setTrustServicesCriteriaId(52L);
+        mappedCriteria.setPolicy(mappedPolicy);
+        TrustServicesCriteria unrelatedCriteria = new TrustServicesCriteria();
+        unrelatedCriteria.setTrustServicesCriteriaId(53L);
+        unrelatedCriteria.setPolicy(unrelatedPolicy);
+
+        ControlFamilies mappedFamily = new ControlFamilies();
+        mappedFamily.setControlFamilyId(62L);
+        mappedFamily.setPolicy(mappedPolicy);
+        ControlFamilies unrelatedFamily = new ControlFamilies();
+        unrelatedFamily.setControlFamilyId(63L);
+        unrelatedFamily.setPolicy(unrelatedPolicy);
+
+        Control assignedControl = new Control();
+        assignedControl.setControlId(500L);
+        assignedControl.setControlCode("CC1.1");
+        assignedControl.setPolicy(mappedPolicy);
+        assignedControl.setTrustServicesCriteria(mappedCriteria);
+        assignedControl.setControlFamilies(mappedFamily);
+        Control unrelatedControl = new Control();
+        unrelatedControl.setControlId(501L);
+        unrelatedControl.setPolicy(unrelatedPolicy);
+
+        when(controlRepository.findByControlCodesWithAssociations(Set.of("CC1.1")))
+                .thenReturn(List.of(assignedControl));
+        when(policyRepository.findByPolicyIdInWithAssociations(Set.of(42L)))
+                .thenReturn(List.of(mappedPolicy));
+        when(criteriaRepository.findByIdsWithAssociations(Set.of(52L)))
+                .thenReturn(List.of(mappedCriteria));
+        when(controlFamiliesRepository.findByIdsWithAssociations(Set.of(62L)))
+                .thenReturn(List.of(mappedFamily));
+        assertEquals(List.of(mappedPolicy), scopeService.visiblePolicies());
+        assertEquals(List.of(assignedControl), scopeService.visibleControls());
+        assertEquals(List.of(mappedCriteria), scopeService.visibleCriteria());
+        assertEquals(List.of(mappedFamily), scopeService.visibleFamilies());
+        assertEquals(List.of(libraryControl), scopeService.visibleLibraryControls());
+
+        assertFalse(scopeService.canViewPolicy(unrelatedPolicy));
+        assertFalse(scopeService.canViewControl(unrelatedControl));
+        assertFalse(scopeService.canViewCriteria(unrelatedCriteria));
+        assertFalse(scopeService.canViewFamily(unrelatedFamily));
+        verify(policyRepository, never()).findByOrganization_Id(1L);
+        verify(controlRepository, never()).findByPolicyIdsWithAssociations(anyCollection());
+        verify(criteriaRepository, never()).findByPolicyIdsWithAssociations(anyCollection());
+        verify(controlFamiliesRepository, never()).findByPolicyIdsWithAssociations(anyCollection());
+        verify(controlsLibraryRepository, never())
+                .findByOrganization_IdOrderByCodeAsc(1L);
     }
 
     @Test
