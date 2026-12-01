@@ -44,7 +44,7 @@ public class TrustServicesCriteriaService {
         Policy policy = policyRepository.findById(request.getPolicyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
         if (!catalogScope.isPortalAdmin()) {
-            catalogScope.requireManagePolicy(policy);
+            catalogScope.requireCanUsePolicyForCustomControl(policy);
         }
 
         User user = userRepository.findById(userId)
