@@ -38,10 +38,16 @@ public class ControlsLibraryService {
      */
     @Transactional
     public void syncFromControl(Control control) {
+        if (control.getDepartmentScopes() != null && !control.getDepartmentScopes().isEmpty()) {
+            return;
+        }
         ControlsLibrary entry = controlsLibraryRepository.findByCode(control.getControlCode()).orElse(null);
         Organization owner = control.getPolicy() != null
+                && control.getPolicy().getOrganization() != null
                 ? control.getPolicy().getOrganization()
-                : null;
+                : control.getCreatedBy() != null
+                    ? control.getCreatedBy().getOrganization()
+                    : null;
         if (entry == null) {
             if (!Boolean.TRUE.equals(control.getIsActive())) {
                 return;

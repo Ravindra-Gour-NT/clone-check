@@ -4,7 +4,10 @@ import com.nucleusteq.isms.dto.template.ControlSummaryDto;
 import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.ControlFamilies;
 import com.nucleusteq.isms.model.ControlsLibrary;
+import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
+import com.nucleusteq.isms.model.Policy;
+import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.ControlsLibraryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -105,6 +108,36 @@ class ControlsLibraryServiceTest {
         assertEquals("Statement CC1.1", saved.getValue().getName());
         assertEquals("Def", saved.getValue().getDescription());
         assertEquals("Control Environment", saved.getValue().getCategory());
+    }
+
+    @Test
+    void syncKeepsTenantCreatedControlUnderGlobalPolicyOrganizationOwned() {
+        Organization organization = Organization.builder().id(10L).build();
+        User creator = User.builder().userId(20L).organization(organization).build();
+        Policy globalPolicy = new Policy();
+        globalPolicy.setPolicyId(30L);
+        Control control = mvp1Control("ORG-CC1", true, null);
+        control.setPolicy(globalPolicy);
+        control.setCreatedBy(creator);
+        when(controlsLibraryRepository.findByCode("ORG-CC1")).thenReturn(Optional.empty());
+
+        controlsLibraryService.syncFromControl(control);
+
+        ArgumentCaptor<ControlsLibrary> saved = ArgumentCaptor.forClass(ControlsLibrary.class);
+        verify(controlsLibraryRepository).save(saved.capture());
+        assertSame(organization, saved.getValue().getOrganization());
+        assertSame(globalPolicy, saved.getValue().getPolicy());
+    }
+
+    @Test
+    void syncDoesNotPublishDepartmentOwnedControlToOrganizationLibrary() {
+        Control control = mvp1Control("DEPT-CC1", true, null);
+        control.setDepartmentScopes(List.of(Department.builder().id(10L).build()));
+
+        controlsLibraryService.syncFromControl(control);
+
+        verify(controlsLibraryRepository, never()).findByCode("DEPT-CC1");
+        verify(controlsLibraryRepository, never()).save(any());
     }
 
     @Test
