@@ -30,3 +30,18 @@ export function getAuthClaims() {
 export function hasAnyRole(claims, ...roles) {
   return roles.some((role) => claims.roles.includes(role))
 }
+
+export function getDefaultLandingPath(roles = getAuthClaims().roles) {
+  if (roles.some((role) => ["PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD"].includes(role))) {
+    return "/isms"
+  }
+  if (roles.some((role) =>
+    ["DEPT_INTERNAL_AUDITOR", "ORG_INTERNAL_AUDITOR", "EXTERNAL_AUDITOR"].includes(role)
+  )) {
+    return "/isms/review-queue"
+  }
+  if (roles.includes("EVIDENCE_COLLECTOR")) {
+    return "/isms/my-tasks"
+  }
+  return "/isms"
+}
