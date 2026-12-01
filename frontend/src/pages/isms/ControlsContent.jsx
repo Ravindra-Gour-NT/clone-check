@@ -28,6 +28,7 @@ function normalizeControlFromApi(d) {
     tscId: d.trustServicesCriteriaId,
     policyId: d.policyId ?? null,
     createdByUserId: d.createdByUserId ?? null,
+    createdByOrganizationId: d.createdByOrganizationId ?? null,
 
     workflowStatus: d.status || "NOT_STARTED",
     isActive: d.isActive !== false,
@@ -134,27 +135,41 @@ export function ControlsContent() {
   }, [])
 
   const policiesForModal = apiPolicies.map((policy) => {
+    const sameOrganization = Boolean(claims.organizationId) &&
+      Number(policy.organizationId) === Number(claims.organizationId)
     const canSelect = isPortalAdmin ||
-      Boolean(policy.organizationId) &&
-      (!isDepartmentHead ||
-        Number(policy.createdByUserId) === Number(claims.userId))
+      (Boolean(claims.organizationId) &&
+        (!policy.organizationId ||
+          (sameOrganization &&
+            (!isDepartmentHead ||
+              Number(policy.createdByUserId) === Number(claims.userId)))))
     return {
       ...policy,
       canSelect,
       labelSuffix: !isPortalAdmin && !policy.organizationId
-        ? " (assigned project; view only)"
+        ? " (assigned Policy; read-only)"
         : "",
     }
   })
-  const familiesForModal = apiFamilies
-  const criteriaForModal = apiCriteria
+  const familiesForModal = apiFamilies.map((family) => ({
+    ...family,
+    policyName: apiPolicies.find((policy) => String(policy.id) === String(family.policyId))?.name,
+  }))
+  const criteriaForModal = apiCriteria.map((criterion) => ({
+    ...criterion,
+    policyName: apiPolicies.find((policy) => String(policy.id) === String(criterion.policyId))?.name,
+  }))
 
   const canManageControl = (control) => {
     if (isPortalAdmin) return true
     const policy = apiPolicies.find((item) => String(item.id) === String(control.policyId))
-    if (!policy?.organizationId) return false
-    return !isDepartmentHead ||
-      Number(control.createdByUserId) === Number(claims.userId)
+    if (isDepartmentHead) {
+      return Number(control.createdByUserId) === Number(claims.userId)
+    }
+    return (Boolean(policy?.organizationId) &&
+        Number(policy.organizationId) === Number(claims.organizationId) ||
+      Boolean(claims.organizationId) &&
+        Number(control.createdByOrganizationId) === Number(claims.organizationId))
   }
 
   const familyLookup = useMemo(() => {

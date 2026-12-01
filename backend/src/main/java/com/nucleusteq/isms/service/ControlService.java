@@ -59,6 +59,9 @@ public class ControlService {
     private ControlFamiliesRepository controlFamiliesRepository;
 
     @Autowired
+    private DepartmentRepository departmentRepository;
+
+    @Autowired
     private ControlEvidenceRepository controlEvidenceRepository;
 
     @Autowired
@@ -171,7 +174,7 @@ public class ControlService {
             throw new IllegalArgumentException("A custom control must belong to an organization policy");
         }
         if (policy != null && !catalogScope.isPortalAdmin()) {
-            catalogScope.requireManagePolicy(policy);
+            catalogScope.requireCanUsePolicyForCustomControl(policy);
         }
 
         ControlFamilies family = controlFamiliesRepository.findById(request.getControlFamilyId())
@@ -182,7 +185,6 @@ public class ControlService {
                         "You cannot associate this control family with your custom control");
             }
         }
-
         String email = SecurityUtils.getCurrentUserEmail();
 
         User user = userRepository.findByEmail(email)
@@ -196,6 +198,19 @@ public class ControlService {
         control.setRelationshipToOtherControls(request.getRelationshipToOtherControls());
         control.setCreatedBy(user);
         control.setUpdatedBy(user);
+        if (catalogScope.isDepartmentHeadOnly()) {
+            java.util.Set<Long> departmentIds = catalogScope.currentDepartmentIds();
+            if (departmentIds.isEmpty()) {
+                throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                        "A department assignment is required to create a department control");
+            }
+            List<Department> departments = departmentRepository.findAllById(departmentIds);
+            if (departments.size() != departmentIds.size()) {
+                throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                        "One or more assigned departments could not be found");
+            }
+            control.setDepartmentScopes(departments);
+        }
 
         control.setControlCode(request.getControlCode());
         control.setControlStatement(request.getControlStatement());
@@ -221,7 +236,6 @@ public class ControlService {
                             "You cannot associate this criterion with your custom control");
                 }
             }
-
             control.setTrustServicesCriteria(tsc);
 
         }
@@ -269,7 +283,7 @@ public class ControlService {
             selectedPolicy = policyRepository.findById(request.getPolicyId())
                     .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
             if (!catalogScope.isPortalAdmin()) {
-                catalogScope.requireManagePolicy(selectedPolicy);
+                catalogScope.requireCanUsePolicyForCustomControl(selectedPolicy);
             }
             control.setPolicy(selectedPolicy);
         }
@@ -281,11 +295,10 @@ public class ControlService {
                             .findById(request.getTrustServicesCriteriaId())
                             .orElseThrow(() -> new ResourceNotFoundException("Trust Services Criteria not found"));
             if (!catalogScope.isPortalAdmin()) {
-                catalogScope.requireManageCriteria(tsc);
-            }
-            if (selectedPolicy != null && !selectedPolicy.getPolicyId()
-                    .equals(tsc.getPolicy().getPolicyId())) {
-                throw new IllegalArgumentException("TSC must belong to the selected policy");
+                if (!catalogScope.canViewCriteria(tsc)) {
+                    throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                            "You cannot associate this criterion with your custom control");
+                }
             }
 
             control.setTrustServicesCriteria(tsc);
@@ -299,26 +312,14 @@ public class ControlService {
                             .findById(request.getControlFamilyId())
                             .orElseThrow(() -> new ResourceNotFoundException("Control Family not found"));
             if (!catalogScope.isPortalAdmin()) {
-                catalogScope.requireManageFamily(family);
-            }
-            if (selectedPolicy != null && (family.getPolicy() == null
-                    || !selectedPolicy.getPolicyId().equals(family.getPolicy().getPolicyId()))) {
-                throw new IllegalArgumentException("Control family must belong to the selected policy");
+                if (!catalogScope.canViewFamily(family)) {
+                    throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                            "You cannot associate this control family with your custom control");
+                }
             }
 
             control.setControlFamilies(family);
 
-        }
-
-        if (selectedPolicy != null && (control.getControlFamilies().getPolicy() == null
-                || !selectedPolicy.getPolicyId()
-                        .equals(control.getControlFamilies().getPolicy().getPolicyId()))) {
-            throw new IllegalArgumentException("Control family must belong to the selected policy");
-        }
-        if (selectedPolicy != null && control.getTrustServicesCriteria() != null
-                && !selectedPolicy.getPolicyId()
-                        .equals(control.getTrustServicesCriteria().getPolicy().getPolicyId())) {
-            throw new IllegalArgumentException("TSC must belong to the selected policy");
         }
 
         if (request.getControlStatement() != null)
@@ -655,6 +656,9 @@ public class ControlService {
         dto.setIsActive(control.getIsActive());
         dto.setCreatedByUserId(control.getCreatedBy() != null
                 ? control.getCreatedBy().getUserId() : null);
+        dto.setCreatedByOrganizationId(control.getCreatedBy() != null
+                && control.getCreatedBy().getOrganization() != null
+                ? control.getCreatedBy().getOrganization().getId() : null);
         dto.setCreatedAt(control.getCreatedAt());
         dto.setUpdatedAt(control.getUpdatedAt());
 

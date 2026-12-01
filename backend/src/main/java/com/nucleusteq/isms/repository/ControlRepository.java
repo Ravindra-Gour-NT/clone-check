@@ -22,10 +22,37 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
     @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId = :policyId")
     List<Control> findByPolicyPolicyIdWithAssociations(@Param("policyId") Long policyId);
 
-    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId IN :policyIds")
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes WHERE c.policy.policyId IN :policyIds")
     List<Control> findByPolicyIdsWithAssociations(@Param("policyIds") Collection<Long> policyIds);
 
-    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.controlCode IN :codes")
+    @Query("""
+        SELECT DISTINCT c FROM Control c
+        LEFT JOIN FETCH c.policy
+        LEFT JOIN FETCH c.controlFamilies
+        LEFT JOIN FETCH c.trustServicesCriteria
+        LEFT JOIN FETCH c.createdBy
+        JOIN FETCH c.departmentScopes scopedDepartment
+        WHERE scopedDepartment.id IN :departmentIds
+        """)
+    List<Control> findByDepartmentScopesWithAssociations(
+            @Param("departmentIds") Collection<Long> departmentIds);
+
+    @Query("""
+        SELECT DISTINCT c FROM Control c
+        LEFT JOIN FETCH c.policy
+        LEFT JOIN FETCH c.controlFamilies
+        LEFT JOIN FETCH c.trustServicesCriteria
+        LEFT JOIN FETCH c.createdBy
+        LEFT JOIN FETCH c.departmentScopes
+        WHERE c.createdBy.organization.id = :organizationId
+        AND c.policy.policyId IN :policyIds
+        AND c.departmentScopes IS EMPTY
+        """)
+    List<Control> findOrganizationCreatedControlsByPolicyIdsWithAssociations(
+            @Param("organizationId") Long organizationId,
+            @Param("policyIds") Collection<Long> policyIds);
+
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes WHERE c.controlCode IN :codes")
     List<Control> findByControlCodesWithAssociations(@Param("codes") Collection<String> codes);
 
     List<Control> findByTrustServicesCriteria(
@@ -83,10 +110,10 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
     List<Control> findByStatusWithAssociations(@Param("status") Control.ControlStatus status);
 
     /** Load all controls with policy, family and TSC fetched in one query to avoid N+1. */
-    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria")
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes")
     List<Control> findAllWithAssociations();
 
-    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.controlId = :id")
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes WHERE c.controlId = :id")
     Optional<Control> findByIdWithAssociations(@Param("id") Long id);
 
     boolean existsByTrustServicesCriteria_TrustServicesCriteriaId(Long trustServicesCriteriaId);
