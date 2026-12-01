@@ -1,6 +1,8 @@
 package com.nucleusteq.isms.utils;
 
 import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.model.OrganizationDepartment;
+import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.security.AuthorizationContext;
@@ -33,6 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
     private final UserRoleMappingRepository mappingRepository;
+    private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final JwtAccessDeniedHandler accessDeniedHandler;
 
     @Override
@@ -156,10 +159,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         ? mapping.getOrganization() == null
                         : mapping.getOrganization() != null
                                 && organizationId.equals(mapping.getOrganization().getId()))
-                .filter(mapping -> mapping.getDepartment() == null
-                        || mapping.getDepartment().getOrganization() != null
-                        && mapping.getDepartment().getOrganization().getId()
-                                .equals(organizationId))
+                .filter(mapping -> isDepartmentAssignmentValid(mapping, organizationId))
                 .toList();
         Set<UserRoleType> currentRoles = tenantMappings.stream()
                 .map(mapping -> mapRoleName(mapping.getRole().getName()))
@@ -172,6 +172,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .collect(Collectors.toSet());
         return currentRoles.equals(tokenRoles)
                 && currentDepartmentIds.equals(tokenDepartmentIds);
+    }
+
+    private boolean isDepartmentAssignmentValid(
+            com.nucleusteq.isms.model.UserRoleMapping mapping,
+            Long organizationId) {
+        if (mapping.getDepartment() == null) {
+            return true;
+        }
+        if (organizationId == null) {
+            return false;
+        }
+        return organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(
+                        mapping.getDepartment().getId(), organizationId)
+                .map(OrganizationDepartment::getIsActive)
+                .filter(Boolean.TRUE::equals)
+                .isPresent();
     }
 
     private boolean isUserOrganizationValid(
