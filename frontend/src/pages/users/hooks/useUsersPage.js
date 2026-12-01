@@ -274,9 +274,13 @@ export function useUsersPage() {
         roleName: onboardForm.roleName,
         departmentId: Number(onboardForm.departmentId),
       }
-      await onboardUser(orgId, payload)
+      const createdUser = await onboardUser(orgId, payload)
       closeOnboardDrawer()
-      showToast(`User ${onboardForm.firstName} ${onboardForm.lastName} onboarded successfully.`)
+      showToast(
+        createdUser?.isActive === false
+          ? `User ${onboardForm.firstName} ${onboardForm.lastName} created as inactive. A password setup link is being sent to ${createdUser.email}.`
+          : `User ${onboardForm.firstName} ${onboardForm.lastName} onboarded successfully.`
+      )
       await loadUsers()
     } catch (err) {
       showToast(err?.response?.data?.message ?? "Failed to onboard user. Please try again.")
