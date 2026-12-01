@@ -59,15 +59,18 @@ public class PasswordResetService {
         createAndSendResetToken(user, false);
     }
 
-    /**
-     * Shared method for both forgot-password and new-user-onboarding flows.
-     */
+    /** Creates the organization-admin initial setup token or a regular reset token. */
     @Transactional
     public void createAndSendResetToken(User user, boolean isWelcome) {
         createAndSendToken(
                 user,
                 isWelcome ? TokenPurpose.INITIAL_SETUP : TokenPurpose.PASSWORD_RESET
         );
+    }
+
+    @Transactional
+    public void createAndSendUserOnboardingToken(User user) {
+        createAndSendToken(user, TokenPurpose.USER_ONBOARDING);
     }
 
     @Transactional
@@ -146,6 +149,8 @@ public class PasswordResetService {
             if (user.getOrganization() != null) {
                 user.getOrganization().setStatus(Status.ACTIVE);
             }
+        } else if (purpose == TokenPurpose.USER_ONBOARDING) {
+            user.setIsActive(true);
         } else if (purpose == TokenPurpose.ADMIN_EMAIL_CHANGE) {
             user.setIsActive(true);
         }
@@ -169,6 +174,7 @@ public class PasswordResetService {
 
     private enum TokenPurpose {
         INITIAL_SETUP("v1.INITIAL_SETUP."),
+        USER_ONBOARDING("v1.USER_ONBOARDING."),
         ADMIN_EMAIL_CHANGE("v1.ADMIN_EMAIL_CHANGE."),
         PASSWORD_RESET("v1.PASSWORD_RESET.");
 

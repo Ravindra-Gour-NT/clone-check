@@ -105,6 +105,34 @@ class PasswordResetServiceTest {
     }
 
     @Test
+    void createAndSendUserOnboardingTokenUsesDedicatedWelcomeToken() {
+        User user = User.builder()
+                .userId(43L)
+                .firstName("Evidence")
+                .email("collector@example.com")
+                .build();
+
+        service.createAndSendUserOnboardingToken(user);
+
+        ArgumentCaptor<PasswordResetToken> tokenCaptor =
+                ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(tokenRepository).save(tokenCaptor.capture());
+        verifyNoInteractions(emailService);
+
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(synchronization -> synchronization.afterCommit());
+
+        ArgumentCaptor<String> resetUrlCaptor =
+                ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendWelcomeSetPasswordEmail(
+                eq("collector@example.com"), eq("Evidence"), resetUrlCaptor.capture());
+        String resetUrl = resetUrlCaptor.getValue();
+        assertTrue(resetUrl.contains("token=v1.USER_ONBOARDING."));
+        String rawToken = resetUrl.substring(resetUrl.indexOf("token=") + 6);
+        assertNotEquals(tokenCaptor.getValue().getTokenHash(), rawToken);
+    }
+
+    @Test
     void processResetPassword_initialSetupActivatesUserAndOrganization() {
         String rawToken = "v1.INITIAL_SETUP.setup-secret";
         Organization organization = Organization.builder()
@@ -127,6 +155,33 @@ class PasswordResetServiceTest {
         assertEquals("encoded-new-password", user.getPassword());
         assertTrue(user.getIsActive());
         assertEquals(Status.ACTIVE, organization.getStatus());
+        assertTrue(token.isUsed());
+        verify(userRepository).save(user);
+        verify(tokenRepository).save(token);
+    }
+
+    @Test
+    void processResetPassword_userOnboardingActivatesOnlyUser() {
+        String rawToken = "v1.USER_ONBOARDING.setup-secret";
+        Organization organization = Organization.builder()
+                .status(Status.INACTIVE)
+                .build();
+        User user = User.builder()
+                .userId(42L)
+                .email("collector@example.com")
+                .isActive(false)
+                .organization(organization)
+                .build();
+        PasswordResetToken token = token(user, rawToken);
+        when(tokenRepository.findByTokenHash(sha256(rawToken)))
+                .thenReturn(Optional.of(token));
+        when(passwordEncoder.encode(VALID_PASSWORD))
+                .thenReturn("encoded-new-password");
+
+        service.processResetPassword(resetRequest(rawToken, VALID_PASSWORD));
+
+        assertTrue(user.getIsActive());
+        assertEquals(Status.INACTIVE, organization.getStatus());
         assertTrue(token.isUsed());
         verify(userRepository).save(user);
         verify(tokenRepository).save(token);
