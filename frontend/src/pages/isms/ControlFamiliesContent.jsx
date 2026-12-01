@@ -106,10 +106,7 @@ export function ControlFamiliesContent() {
         }))
         setPolicies(accessiblePolicies)
         const creatablePolicy = accessiblePolicies.find((policy) =>
-          isPortalAdmin ||
-            (policy.organizationId &&
-              (!isDepartmentHead ||
-                Number(policy.createdByUserId) === Number(claims.userId)))
+          canCreateInPolicy(policy)
         )
         if (creatablePolicy) setPolicyId(String(creatablePolicy.id))
       } catch (e) {
@@ -159,14 +156,22 @@ export function ControlFamiliesContent() {
   const canManageFamily = (row) => {
     if (isPortalAdmin) return true
     const policy = policies.find((item) => Number(item.id) === Number(row.policyId))
+    if (isDepartmentHead) {
+      return Number(row.createdBy) === Number(claims.userId) &&
+        Boolean(policy)
+    }
     if (!policy?.organizationId) return false
-    return !isDepartmentHead || Number(row.createdBy) === Number(claims.userId)
+    return Number(policy.organizationId) === Number(claims.organizationId)
   }
-  const creatablePolicies = policies.filter((policy) =>
+  const canCreateInPolicy = (policy) =>
     isPortalAdmin ||
-      (policy.organizationId &&
-        (!isDepartmentHead ||
-          Number(policy.createdByUserId) === Number(claims.userId)))
+    (Boolean(claims.organizationId) &&
+      (!policy.organizationId ||
+        (Number(policy.organizationId) === Number(claims.organizationId) &&
+          (!isDepartmentHead ||
+            Number(policy.createdByUserId) === Number(claims.userId)))))
+  const creatablePolicies = policies.filter((policy) =>
+    canCreateInPolicy(policy)
   )
 
   const openEditDrawer = (row) => {

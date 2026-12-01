@@ -41,7 +41,7 @@ public class ControlFamilyService {
         Policy policy = policyRepository.findById(request.getPolicyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
         if (!catalogScope.isPortalAdmin()) {
-            catalogScope.requireManagePolicy(policy);
+            catalogScope.requireCanUsePolicyForCustomControl(policy);
         }
         String email = SecurityUtils.getCurrentUserEmail();
 
