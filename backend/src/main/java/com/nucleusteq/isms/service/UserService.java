@@ -77,6 +77,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final UserOnboardingValidator userOnboardingValidator;
+    private final PasswordResetService passwordResetService;
 
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
@@ -92,11 +93,16 @@ public class UserService {
         Department department = findDepartment(request.getDepartmentId(), organizationId);
 
         String email = normalizeEmail(request.getEmail());
-        User user = userRepository.findByEmailIgnoreCase(email)
+        var existingUser = userRepository.findByEmailIgnoreCase(email);
+        boolean isNewUser = existingUser.isEmpty();
+        User user = existingUser
                 .map(existing -> validateExistingUser(existing, organizationId))
                 .orElseGet(() -> createNewUser(request, email, organization, role));
 
         createAssignment(user, role, department, organization);
+        if (isNewUser) {
+            passwordResetService.createAndSendUserOnboardingToken(user);
+        }
         log.info("User onboarding completed. operation=createUser userId={} organizationId={}",
                 user.getUserId(), organizationId);
         return buildResponse(user, organizationId);
@@ -288,12 +294,16 @@ public class UserService {
                         || !organizationId.equals(mapping.getOrganization().getId())) {
                     throw new IllegalArgumentException("Invalid account assignments");
                 }
-                if (mapping.getDepartment() != null
-                        && (organizationId == null
-                        || mapping.getDepartment().getOrganization() == null
-                        || !organizationId.equals(
-                                mapping.getDepartment().getOrganization().getId()))) {
-                    throw new IllegalArgumentException("Invalid account assignments");
+                if (mapping.getDepartment() != null) {
+                    if (organizationId == null
+                            || organizationDepartmentRepository
+                                    .findByDepartment_IdAndOrganization_Id(
+                                            mapping.getDepartment().getId(), organizationId)
+                                    .filter(assignment ->
+                                            Boolean.TRUE.equals(assignment.getIsActive()))
+                                    .isEmpty()) {
+                        throw new IllegalArgumentException("Invalid account assignments");
+                    }
                 }
 
                 UserRoleType role = toRoleType(mapping.getRole().getName());
@@ -353,7 +363,7 @@ public class UserService {
                 .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .role(toLegacyRole(roleType))
                 .organization(organization)
-                .isActive(true)
+                .isActive(false)
                 .build();
         return userRepository.saveAndFlush(user);
     }

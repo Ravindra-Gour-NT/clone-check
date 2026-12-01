@@ -140,6 +140,7 @@ function ISMS() {
 
   const claims = getAuthClaims()
   const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead = hasAnyRole(claims, "DEPT_HEAD")
   const organizationName =
     userObj?.organizationName ??
     userObj?.organization?.name ??
@@ -204,7 +205,8 @@ function ISMS() {
               .filter(
                 (item) =>
                   (!item.adminOnly || isPortalAdmin) &&
-                  (!item.portalAdminOnly || isPortalAdmin)
+                  (!item.portalAdminOnly || isPortalAdmin) &&
+                  !(isDepartmentHead && ["projects", "departments"].includes(item.key))
               )
               .map((item) => {
                 const iconSrc =

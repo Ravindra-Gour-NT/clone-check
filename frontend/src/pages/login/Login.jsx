@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom"
 import { useDispatch, useSelector } from "react-redux"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { loginUser, clearError } from "../../store/slice/userSlice.js"
+import { getDefaultLandingPath } from "../../utils/authClaims.js"
 import { isValidLoginEmail, isValidPassword } from "../../utility/validators/InputValidator.js"
 import { showSuccessMessage, showErrorMessage } from "../../service/messageService.js"
 import iconEye from "../../assets/icons/eye.svg"
@@ -31,7 +32,7 @@ function Login() {
   )
 
   useEffect(() => {
-    if (isLoggedIn) navigate("/isms", { replace: true })
+    if (isLoggedIn) navigate(getDefaultLandingPath(), { replace: true })
   }, [isLoggedIn, navigate])
 
   useEffect(() => {
@@ -65,7 +66,6 @@ function Login() {
     const result = await dispatch(loginUser({ email, password }))
     if (result.meta?.requestStatus === "fulfilled") {
       showSuccessMessage("Login successful")
-      navigate("/isms", { replace: true })
     }
   }
 
