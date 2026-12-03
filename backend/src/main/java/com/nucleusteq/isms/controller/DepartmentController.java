@@ -35,6 +35,12 @@ public class DepartmentController {
         return departmentService.getAllDepartments();
     }
 
+    @GetMapping("/managed")
+    @PreAuthorize("hasRole('DEPT_HEAD')")
+    public List<DepartmentResponseDto> getManagedDepartments() {
+        return departmentService.getManagedDepartments();
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_HEAD')")
     public DepartmentResponseDto getDepartmentById(@PathVariable Long id) {

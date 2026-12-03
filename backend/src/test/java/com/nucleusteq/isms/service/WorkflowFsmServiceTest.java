@@ -79,6 +79,9 @@ class WorkflowFsmServiceTest {
                 .thenReturn(List.of(roleMapping("EVIDENCE_COLLECTOR", dept)));
         when(helper.loadCurrentUser()).thenReturn(deptHead);
         when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(collectorAssignmentRepository
+                .findFirstByProjectControlIdOrderByAssignedAtDescIdDesc(50L))
+                .thenReturn(Optional.empty());
         when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).currentStatus("ALLOCATED_COLLECTOR").build());
 
         CollectorAssignRequest req = CollectorAssignRequest.builder().collectorUserId(20L).build();
@@ -88,6 +91,52 @@ class WorkflowFsmServiceTest {
         assertThat(control.getAssignedUser()).isEqualTo(collector);
         verify(collectorAssignmentRepository).save(any(CollectorAssignment.class));
         verify(helper).recordStatusHistory(eq(control), eq("ALLOCATED_DEPT"), eq("ALLOCATED_COLLECTOR"), eq(deptHead), anyString());
+    }
+
+    @Test
+    void assignCollector_updatesExistingAssignmentInsteadOfInsertingDuplicate() {
+        User previousCollector = User.builder()
+                .userId(21L)
+                .firstName("Previous")
+                .lastName("Collector")
+                .organization(org)
+                .isActive(true)
+                .build();
+        CollectorAssignment existingAssignment = CollectorAssignment.builder()
+                .id(100L)
+                .projectControl(control)
+                .user(previousCollector)
+                .assignedBy(deptHead)
+                .build();
+        control.setCurrentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        when(userRepository.findById(20L)).thenReturn(Optional.of(collector));
+        when(userRoleMappingRepository.findByUser_UserIdAndOrganization_Id(20L, 1L))
+                .thenReturn(List.of(roleMapping("EVIDENCE_COLLECTOR", dept)));
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(collectorAssignmentRepository
+                .findFirstByProjectControlIdOrderByAssignedAtDescIdDesc(50L))
+                .thenReturn(Optional.of(existingAssignment));
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder()
+                .id(50L)
+                .currentStatus("ALLOCATED_COLLECTOR")
+                .build());
+
+        workflowService.assignCollector(10L, 50L,
+                CollectorAssignRequest.builder().collectorUserId(20L).build());
+
+        verify(collectorAssignmentRepository).save(existingAssignment);
+        assertThat(existingAssignment.getUser()).isEqualTo(collector);
+        assertThat(existingAssignment.getAssignedBy()).isEqualTo(deptHead);
+        verify(helper).recordStatusHistory(
+                eq(control),
+                eq("ALLOCATED_COLLECTOR"),
+                eq("ALLOCATED_COLLECTOR"),
+                eq(deptHead),
+                anyString());
     }
 
     @Test

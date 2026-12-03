@@ -164,11 +164,19 @@ public class WorkflowFsmService {
         pc.setCurrentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name());
         pc = projectControlRepository.save(pc);
 
-        collectorAssignmentRepository.save(CollectorAssignment.builder()
-                .projectControl(pc)
-                .user(collector)
-                .assignedBy(actor)
-                .build());
+        var existingAssignment = collectorAssignmentRepository
+                .findFirstByProjectControlIdOrderByAssignedAtDescIdDesc(pc.getId());
+        CollectorAssignment assignment;
+        if (existingAssignment.isPresent()) {
+            assignment = existingAssignment.get();
+        } else {
+            assignment = CollectorAssignment.builder()
+                    .projectControl(pc)
+                    .build();
+        }
+        assignment.setUser(collector);
+        assignment.setAssignedBy(actor);
+        collectorAssignmentRepository.save(assignment);
 
         String comment = (request.getComment() != null && !request.getComment().isBlank())
                 ? request.getComment().trim()

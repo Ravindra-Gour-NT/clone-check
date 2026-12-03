@@ -123,6 +123,22 @@ public class DepartmentService {
     }
 
     @Transactional(readOnly = true)
+    public List<DepartmentResponseDto> getManagedDepartments() {
+        User actor = getCurrentReader();
+        Organization organization = getOrganization(actor);
+        List<DepartmentResponseDto> departments = organizationDepartmentRepository
+                .findAllForOrganization(organization.getId())
+                .stream()
+                .map(this::mapAssignment)
+                .filter(department -> Boolean.TRUE.equals(department.getActive())
+                        && actor.getUserId().equals(department.getHeadUserId()))
+                .toList();
+        log.debug("Managed departments viewed. organizationId={} userId={} count={}",
+                organization.getId(), actor.getUserId(), departments.size());
+        return departments;
+    }
+
+    @Transactional(readOnly = true)
     public DepartmentResponseDto getDepartmentById(Long id) {
         User actor = getCurrentReader();
         if (actor.getRole() == UserRole.PORTAL_ADMIN) {
