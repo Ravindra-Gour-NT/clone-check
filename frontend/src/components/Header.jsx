@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from "react-redux"
 import { logout } from "../store/slice/userSlice.js"
 import { showSuccessMessage } from "../service/messageService.js"
 import { clearAll as clearApiCache } from "../service/apiCache.js"
+import { normalizeRoleName } from "../pages/users/utils/usersHelpers.js"
 import "../assets/css/custom-css/header.css"
 
 const ALL_NAV_TABS = [
@@ -27,7 +28,7 @@ function Header() {
     userObj?.data?.organization?.name ??
     ""
   ).trim()
-  const currentRole =
+  const currentRole = normalizeRoleName(
     (typeof role === "string" ? role : null) ??
     role?.roleName ??
     (typeof userObj?.role === "string" ? userObj.role : null) ??
@@ -37,6 +38,7 @@ function Header() {
     userObj?.data?.role?.roleName ??
     userObj?.data?.roleName ??
     null
+  )
 
   // Only ORG_ADMIN and DEPT_HEAD can see Users navigation
   const canSeeUsers = currentRole === "ORG_ADMIN" || currentRole === "DEPT_HEAD"

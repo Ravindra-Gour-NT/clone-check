@@ -14,7 +14,7 @@ export const ROLE_CAN_CREATE = {
     "DEPT_INTERNAL_AUDITOR",
     "EXTERNAL_AUDITOR",
   ],
-  DEPT_HEAD: ["EVIDENCE_COLLECTOR", "DEPT_INTERNAL_AUDITOR"],
+  DEPT_HEAD: ["EVIDENCE_COLLECTOR"],
 }
 
 // Roles allowed to access the Users Management page at all

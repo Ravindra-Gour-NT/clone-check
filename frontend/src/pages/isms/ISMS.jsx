@@ -15,7 +15,7 @@ import { ProjectsContent } from "./ProjectsContent.jsx"
 import { ProjectScopingContent } from "./ProjectScopingContent.jsx"
 import { MyTasksContent } from "./MyTasksContent.jsx"
 import { ReviewQueueContent } from "./ReviewQueueContent.jsx"
-import { OrganizationsContent } from "./OrganizationsContent.jsx"
+import { OrganizationProfileContent, OrganizationsContent } from "./OrganizationsContent.jsx"
 import { DepartmentsContent } from "./DepartmentsContent.jsx"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 
@@ -170,6 +170,12 @@ function ISMS() {
   const controlIdFromUrl = controlDetailMatch
     ? controlDetailMatch[1]
     : null
+  const organizationProfileMatch = pathname.match(
+    /^\/isms\/organizations\/([^/]+)$/
+  )
+  const organizationIdFromUrl = organizationProfileMatch
+    ? organizationProfileMatch[1]
+    : null
 
   const activeSidebarKey = (() => {
     const currentPath =
@@ -248,6 +254,8 @@ function ISMS() {
             <ControlDetailView
               controlId={controlIdFromUrl}
             />
+          ) : organizationIdFromUrl ? (
+            <OrganizationProfileContent organizationId={organizationIdFromUrl} />
           ) : activeSidebarKey === "projects" ? (
             <ProjectsContent />
           ) : activeSidebarKey === "project-templates" ? (
