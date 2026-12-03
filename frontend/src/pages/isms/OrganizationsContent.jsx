@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
+import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
@@ -488,7 +489,18 @@ const handleView = async (row) => {
 
   const columns = [
     { id: "id", label: "ID" },
-    { id: "name", label: "Organization" },
+    {
+      id: "name",
+      label: "Organization",
+      renderCell: (_, row) => (
+        <Link
+          className="organizations-name-link"
+          to={`/isms/organizations/${row.id}`}
+        >
+          {row.name ?? row.organization?.name ?? `Organization #${row.id}`}
+        </Link>
+      ),
+    },
     { id: "planType", label: "Plan" },
     {
       id: "status",
@@ -695,6 +707,130 @@ const handleView = async (row) => {
       />
 
       <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
+    </div>
+  )
+}
+
+export function OrganizationProfileContent({ organizationId }) {
+  const [organization, setOrganization] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError("")
+    getOrganizationById(organizationId)
+      .then((result) => {
+        if (!cancelled) setOrganization(result)
+      })
+      .catch((requestError) => {
+        if (!cancelled) {
+          setError(getOrganizationErrorDetails(requestError, { id: organizationId }).message)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [organizationId])
+
+  if (loading) {
+    return (
+      <div className="organizations-content organizations-state">
+        <LoadingSpinner label="Loading organization profile..." size="large" />
+      </div>
+    )
+  }
+
+  if (error || !organization) {
+    return (
+      <div className="organizations-content">
+        <div className="organizations-profile-heading">
+          <Link className="organizations-back-link" to="/isms/organizations">
+            Back to Organizations
+          </Link>
+          <h2 className="tsc-title">Organization Profile</h2>
+        </div>
+        <div className="organizations-profile-error" role="alert">
+          <strong>Unable to load organization</strong>
+          <p>{error || "Organization not found."}</p>
+        </div>
+      </div>
+    )
+  }
+
+  const name = organization.name ?? organization.organization?.name
+  const status = String(organization.status ?? organization.organization?.status ?? "UNKNOWN").toUpperCase()
+  const planType = organization.planType ?? organization.organization?.planType
+
+  return (
+    <div className="organizations-content organizations-profile">
+      <div className="organizations-profile-heading">
+        <Link className="organizations-back-link" to="/isms/organizations">
+          Back to Organizations
+        </Link>
+        <div>
+          <h2 className="tsc-title">{name || "Organization Profile"}</h2>
+          <p className="organizations-subtitle">
+            Organization #{organization.id} · {planType || "No plan"}
+          </p>
+        </div>
+        <span className={`org-list-status org-list-status--${status.toLowerCase()}`}>
+          {status}
+        </span>
+      </div>
+
+      <div className="organizations-profile-grid">
+        <section className="organizations-profile-card">
+          <h3>Organization Details</h3>
+          <Detail label="Name" value={name} />
+          <Detail label="Organization ID" value={organization.id} />
+          <Detail label="Plan Type" value={planType} />
+          <Detail label="Status" value={status} />
+          <Detail label="Created At" value={formatOrganizationDate(organization.createdAt ?? organization.organization?.createdAt)} />
+          <Detail label="Updated At" value={formatOrganizationDate(organization.updatedAt ?? organization.organization?.updatedAt)} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Point of Contact</h3>
+          <Detail label="Name" value={organization.contact?.name ?? organization.contactName} />
+          <Detail label="Email" value={organization.contact?.email ?? organization.contactEmail} />
+          <Detail label="Phone" value={organization.contact?.phone ?? organization.contactPhone} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Headquarters Address</h3>
+          <Detail label="Address Line" value={organization.address?.addressLine ?? organization.addressLine} />
+          <Detail label="City" value={organization.address?.city ?? organization.city} />
+          <Detail label="State" value={organization.address?.state ?? organization.state} />
+          <Detail label="Country" value={organization.address?.country ?? organization.country} />
+          <Detail label="ZIP/PIN Code" value={organization.address?.zipPinCode ?? organization.zipPinCode} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Organization Admin</h3>
+          <Detail
+            label="Name"
+            value={[
+              organization.orgAdmin?.firstName ?? organization.admin?.firstName,
+              organization.orgAdmin?.middleName ?? organization.admin?.middleName,
+              organization.orgAdmin?.lastName ?? organization.admin?.lastName,
+            ].filter(Boolean).join(" ")}
+          />
+          <Detail label="Email" value={organization.orgAdmin?.email ?? organization.admin?.email ?? organization.orgAdminEmail} />
+          <Detail label="Role" value={organization.orgAdmin?.role ?? organization.admin?.role ?? "ORG_ADMIN"} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Organization Statistics</h3>
+          <Detail label="Departments" value={organization.stats?.departments ?? organization.departmentCount ?? 0} />
+          <Detail label="Users" value={organization.stats?.users ?? organization.userCount ?? 0} />
+        </section>
+      </div>
     </div>
   )
 }

@@ -54,6 +54,15 @@ export async function getDepartments() {
 }
 
 /**
+ * Fetch active departments headed by the authenticated Department Head.
+ */
+export async function getManagedDepartments() {
+  const { data } = await api.get(`${BASE_URL}/managed`)
+
+  return normalizeList(data)
+}
+
+/**
  * Fetch one department by ID.
  */
 export async function getDepartmentById(id) {
