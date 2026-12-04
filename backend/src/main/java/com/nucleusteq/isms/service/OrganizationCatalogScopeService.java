@@ -507,6 +507,13 @@ public class OrganizationCatalogScopeService {
         Set<Long> accessiblePolicyIds = isOrganizationAdmin()
                 ? visiblePolicyIds(assignedControls)
                 : customPolicyIds();
+        if (isOrganizationAdmin() && !accessiblePolicyIds.isEmpty()) {
+            controlsLibraryRepository.findByOrganizationIsNullOrderByCodeAsc()
+                    .stream()
+                    .filter(control -> control.getPolicy() != null
+                            && accessiblePolicyIds.contains(control.getPolicy().getPolicyId()))
+                    .forEach(control -> visible.put(control.getId(), control));
+        }
         if (!accessiblePolicyIds.isEmpty()) {
             controlsLibraryRepository.findByOrganization_IdOrderByCodeAsc(currentOrganizationId())
                     .stream()
@@ -522,10 +529,13 @@ public class OrganizationCatalogScopeService {
         if (isPortalAdmin()) {
             return true;
         }
-        if (control == null || control.getOrganization() == null
-                || !java.util.Objects.equals(
-                        currentOrganizationId(), control.getOrganization().getId())
-                || control.getPolicy() == null) {
+        if (control == null || control.getPolicy() == null) {
+            return false;
+        }
+        if (control.getOrganization() == null) {
+            return isOrganizationAdmin() && canViewPolicy(control.getPolicy());
+        }
+        if (!java.util.Objects.equals(currentOrganizationId(), control.getOrganization().getId())) {
             return false;
         }
         return canManagePolicy(control.getPolicy())

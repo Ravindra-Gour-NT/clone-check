@@ -37,6 +37,7 @@ export function ProjectScopingContent() {
   const [projectId, setProjectId] = useState("")
   const [controls, setControls] = useState([])
   const [departments, setDepartments] = useState([])
+  const [projectsLoading, setProjectsLoading] = useState(Boolean(orgId))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
@@ -54,8 +55,15 @@ export function ProjectScopingContent() {
 
   // Projects of the organization (archived projects are not scoped)
   useEffect(() => {
-    if (!orgId) return
+    if (!orgId) {
+      setProjects([])
+      setProjectId("")
+      setProjectsLoading(false)
+      return
+    }
     let cancelled = false
+    setProjectsLoading(true)
+    setError("")
     setProjects([])
     setProjectId("")
     projectApi
@@ -67,6 +75,7 @@ export function ProjectScopingContent() {
         if (list.length > 0) setProjectId(String(list[0].id))
       })
       .catch((err) => !cancelled && setError(getApiErrorMessage(err, "Could not load projects")))
+      .finally(() => !cancelled && setProjectsLoading(false))
     return () => {
       cancelled = true
     }
@@ -82,6 +91,7 @@ export function ProjectScopingContent() {
   const loadControls = useCallback(async () => {
     if (!projectId) {
       setControls([])
+      setLoading(false)
       return
     }
     setLoading(true)
@@ -194,7 +204,8 @@ export function ProjectScopingContent() {
         <label className="cw-field">
           <span>Project</span>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            {projects.length === 0 && <option value="">No active projects</option>}
+            {projectsLoading && <option value="">Loading projects...</option>}
+            {!projectsLoading && projects.length === 0 && <option value="">No active projects</option>}
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({p.totalControls} controls)
@@ -229,7 +240,7 @@ export function ProjectScopingContent() {
         )}
       </div>
 
-      {canEdit && (
+      {canEdit && projectId && !projectsLoading && !loading && (
         <div className="cw-toolbar">
           <label className="cw-field">
             <span>Assign {selected.size} selected control(s) to</span>
@@ -240,7 +251,12 @@ export function ProjectScopingContent() {
               ))}
             </select>
           </label>
-          <Button variant="secondary" onClick={handleBulkAssign} disabled={!bulkDeptId || selected.size === 0}>
+          <Button
+            variant="primary"
+            className="cw-assign-department-button"
+            onClick={handleBulkAssign}
+            disabled={!bulkDeptId || selected.size === 0}
+          >
             Assign Department
           </Button>
           <span className="cw-muted">
@@ -251,11 +267,14 @@ export function ProjectScopingContent() {
 
       {error && <div className="cw-error" role="alert">{error}</div>}
 
-      {loading ? (
+      {projectsLoading || loading ? (
         <div className="isms-content-placeholder">
-          <LoadingSpinner label="Loading project controls..." size="large" />
+          <LoadingSpinner
+            label={projectsLoading ? "Loading projects..." : "Loading project controls..."}
+            size="large"
+          />
         </div>
-      ) : controls.length === 0 ? (
+      ) : error ? null : controls.length === 0 ? (
         <div className="cw-empty">
           {projectId ? "No controls match these filters." : "Allot a project template to this organization first."}
         </div>
@@ -265,13 +284,16 @@ export function ProjectScopingContent() {
             <thead>
               <tr>
                 {canEdit && (
-                  <th>
-                    <input
-                      type="checkbox"
-                      aria-label="Select all assignable controls"
-                      checked={allSelected}
-                      onChange={() => setSelected(allSelected ? new Set() : new Set(assignableIds))}
-                    />
+                  <th className="cw-select-all-header">
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all assignable controls"
+                        checked={allSelected}
+                        onChange={() => setSelected(allSelected ? new Set() : new Set(assignableIds))}
+                      />
+                      <span>Select all</span>
+                    </label>
                   </th>
                 )}
                 <th>Control</th>
@@ -360,6 +382,7 @@ export function ProjectScopingContent() {
 /** Adds a control from the controls library that the project does not contain yet. */
 function SupplementalControlModal({ projectId, departments, existingLibraryIds, onClose, onAdded }) {
   const [library, setLibrary] = useState([])
+  const [libraryLoading, setLibraryLoading] = useState(true)
   const [query, setQuery] = useState("")
   const [controlLibraryId, setControlLibraryId] = useState("")
   const [departmentId, setDepartmentId] = useState("")
@@ -371,6 +394,7 @@ function SupplementalControlModal({ projectId, departments, existingLibraryIds, 
       .getLibraryControls()
       .then((list) => setLibrary(list.filter((c) => !existingLibraryIds.has(c.id))))
       .catch((err) => setError(getApiErrorMessage(err, "Could not load the controls library")))
+      .finally(() => setLibraryLoading(false))
     // existingLibraryIds is recreated on each parent render; load once when the modal opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -417,12 +441,25 @@ function SupplementalControlModal({ projectId, departments, existingLibraryIds, 
         </label>
         <label className="cw-field">
           <span>Control *</span>
-          <select value={controlLibraryId} onChange={(e) => setControlLibraryId(e.target.value)} size={8}>
+          <select
+            value={controlLibraryId}
+            onChange={(e) => setControlLibraryId(e.target.value)}
+            size={8}
+            disabled={libraryLoading || Boolean(error)}
+          >
+            {libraryLoading && <option value="">Loading controls library...</option>}
+            {!libraryLoading && options.length === 0 && (
+              <option value="">No additional controls available</option>
+            )}
             {options.map((c) => (
               <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
             ))}
           </select>
-          <small className="cw-hint">Only controls not already in this project are listed.</small>
+          <small className="cw-hint">
+            {libraryLoading
+              ? "Loading controls available to your organization."
+              : "Only controls not already in this project are listed."}
+          </small>
         </label>
         <label className="cw-field">
           <span>Department (optional)</span>

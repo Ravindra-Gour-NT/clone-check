@@ -76,6 +76,16 @@
 .cw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cw-actions button { white-space: nowrap; }
 .cw-control-name { color: #64748b; font-size: 12px; max-width: 360px; }
+.cw-select-all-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cw-assign-department-button.btn--primary { background: #7f1d1d; }
+.cw-assign-department-button.btn--primary:hover:not(:disabled) { background: #5b1010; }
+.cw-assign-department-button.btn--primary:active:not(:disabled) { background: #450a0a; }
 
 .cw-empty,
 .cw-muted { color: #64748b; }
