@@ -59,6 +59,7 @@ const SIDEBAR_ITEMS = [
     label: "Project Scoping",
     path: "/isms/project-scoping",
     icon: "scoping",
+    hideFromPortalAdmin: true,
   },
   {
     key: "controls",
@@ -71,12 +72,14 @@ const SIDEBAR_ITEMS = [
     label: "My Tasks",
     path: "/isms/my-tasks",
     icon: "tasks",
+    hideFromPortalAdmin: true,
   },
   {
     key: "review-queue",
     label: "Review Queue",
     path: "/isms/review-queue",
     icon: "reviewQueue",
+    hideFromPortalAdmin: true,
   },
   {
     key: "trust-service-criteria",
@@ -212,6 +215,7 @@ function ISMS() {
                 (item) =>
                   (!item.adminOnly || isPortalAdmin) &&
                   (!item.portalAdminOnly || isPortalAdmin) &&
+                  !(item.hideFromPortalAdmin && isPortalAdmin) &&
                   !(isDepartmentHead && ["projects", "departments"].includes(item.key))
               )
               .map((item) => {

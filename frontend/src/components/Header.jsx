@@ -21,6 +21,26 @@ function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const { userObj, role } = useSelector((state) => state.user || {})
+  const firstName = String(
+    userObj?.firstName ?? userObj?.data?.firstName ?? ""
+  ).trim()
+  const lastName = String(
+    userObj?.lastName ?? userObj?.data?.lastName ?? ""
+  ).trim()
+  const profileName = String(
+    userObj?.fullName ??
+    userObj?.data?.fullName ??
+    [firstName, lastName].filter(Boolean).join(" ")
+  ).trim() || "My Profile"
+  const profileEmail = String(
+    userObj?.email ?? userObj?.data?.email ?? ""
+  ).trim()
+  const profileInitials =
+    [firstName, lastName]
+      .filter(Boolean)
+      .map((name) => name[0])
+      .join("")
+      .toUpperCase() || "U"
   const organizationName = String(
     userObj?.organizationName ??
     userObj?.organization?.name ??
@@ -108,14 +128,23 @@ function Header() {
               </button>
 
               {mobileMenuOpen && (
-                <ul className="ham-menus">
+                <ul className="ham-menus ham-menus--account">
                   <li>
                     <Link
                       to="/profile"
-                      className="dropdowns-link"
+                      className="dropdowns-link profile-menu-link"
+                      aria-label={`Open profile for ${profileName}`}
                       onClick={handleNavClick}
                     >
-                      Profile
+                      <span className="profile-menu-avatar" aria-hidden="true">
+                        {profileInitials}
+                      </span>
+                      <span className="profile-menu-identity">
+                        <span className="profile-menu-name">{profileName}</span>
+                        <span className="profile-menu-email">
+                          {profileEmail || "Email not available"}
+                        </span>
+                      </span>
                     </Link>
                   </li>
                   <li>

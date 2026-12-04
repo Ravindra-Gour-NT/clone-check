@@ -503,6 +503,54 @@
 .ham-menus li {
   padding: 0;
 }
+
+.ham-menus--account {
+  min-width: 17rem;
+  max-width: min(22rem, calc(100vw - 2rem));
+}
+
+.profile-menu-link {
+  align-items: center;
+  gap: var(--space-12);
+  font-size: var(--font-size-md);
+}
+
+.profile-menu-avatar {
+  display: grid;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary-05);
+  color: var(--color-primary-100);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.profile-menu-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.profile-menu-name,
+.profile-menu-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-menu-name {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.profile-menu-email {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 .ham-menus::before {
   content: "";
   position: absolute;
@@ -537,7 +585,7 @@
   color: var(--color-primary-110);
   background: white;
   border-radius: var(--space-12);
-  width: var(--space-100);
+  width: 100%;
   height: var(--space-44);
   margin-top: var(--space-8);
 }
