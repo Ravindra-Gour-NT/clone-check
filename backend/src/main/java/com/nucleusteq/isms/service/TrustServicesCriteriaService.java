@@ -60,6 +60,20 @@ public class TrustServicesCriteriaService {
         entity.setUpdatedBy(user);
 
         repository.save(entity);
+        auditService.record(
+                AuditConstants.ENTITY_TSC,
+                entity.getTrustServicesCriteriaId(),
+                catalogScope.currentOrganizationId(),
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", entity.getName(),
+                        "description", entity.getDescription(),
+                        "policyId", policy.getPolicyId(),
+                        "status", entity.getStatus().name()
+                )
+        );
 
         return mapToResponse(entity);
     }
@@ -115,6 +129,9 @@ public class TrustServicesCriteriaService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        Long oldPolicyId = entity.getPolicy() != null
+                ? entity.getPolicy().getPolicyId()
+                : null;
         // Capture all old values
         String oldName = entity.getName();
         String oldDescription = entity.getDescription();
@@ -129,21 +146,24 @@ public class TrustServicesCriteriaService {
         }
         repository.save(entity);
 
-        auditService.log(
+        auditService.record(
                 AuditConstants.ENTITY_TSC,
                 entity.getTrustServicesCriteriaId(),
+                catalogScope.currentOrganizationId(),
                 AuditConstants.ACTION_UPDATE,
                 request.getReason(),
-                userId,
-
-                oldName,
-                entity.getName(),
-
-                oldDescription,
-                entity.getDescription(),
-
-                oldStatus,
-                entity.getStatus().name()
+                AuditService.values(
+                        "name", oldName,
+                        "description", oldDescription,
+                        "status", oldStatus,
+                        "policyId", oldPolicyId
+                ),
+                AuditService.values(
+                        "name", entity.getName(),
+                        "description", entity.getDescription(),
+                        "status", entity.getStatus().name(),
+                        "policyId", policy.getPolicyId()
+                )
         );
 
         return mapToResponse(entity);

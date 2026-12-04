@@ -17,6 +17,7 @@ import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
+import com.nucleusteq.isms.utils.AuditConstants;
 import com.nucleusteq.isms.validation.OrganizationOnboardingValidation;
 import com.nucleusteq.isms.validation.PasswordPolicy;
 import com.nucleusteq.isms.exceptionhandler.*;
@@ -46,6 +47,7 @@ public class OrganizationOnboardingService {
     private final UserRoleMappingRepository userRoleMappingRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetService passwordResetService;
+    private final AuditService auditService;
 
     // Onboard organization and create its admin
     @Transactional
@@ -118,6 +120,33 @@ public class OrganizationOnboardingService {
                 .department(null)
                 .build();
         userRoleMappingRepository.save(mapping);
+        auditService.record(
+                AuditConstants.ENTITY_ORGANIZATION,
+                organization.getId(),
+                organization.getId(),
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", organization.getName(),
+                        "status", organization.getStatus().name(),
+                        "adminUserId", admin.getUserId(),
+                        "globalDepartmentCount", departmentMappings.size()
+                )
+        );
+        auditService.record(
+                AuditConstants.ENTITY_USER,
+                admin.getUserId(),
+                organization.getId(),
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "email", admin.getEmail(),
+                        "role", UserRole.ORG_ADMIN.name(),
+                        "active", admin.getIsActive()
+                )
+        );
         passwordResetService.createAndSendResetToken(admin, true);
         log.info("Organization onboarded successfully. organizationId={}",
                 organization.getId());
@@ -160,6 +189,10 @@ public class OrganizationOnboardingService {
             Long id,
             OrganizationUpdateRequest request) {
         Organization organization = findOrganization(id);
+        String oldName = organization.getName();
+        String oldPlanType = organization.getPlanType() != null
+                ? organization.getPlanType().name()
+                : null;
         String name = request.getName().trim();
         if (organizationRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw new DuplicateResourceException(
@@ -177,6 +210,9 @@ public class OrganizationOnboardingService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Organization address not found"
                 ));
+        String oldAddressLine = address.getAddressLine();
+        String oldCity = address.getCity();
+        String oldCountry = address.getCountry();
         var addressRequest = request.getAddress();
         address.setAddressLine(addressRequest.getAddressLine().trim());
         address.setCity(addressRequest.getCity().trim());
@@ -192,11 +228,38 @@ public class OrganizationOnboardingService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Organization contact not found"
                 ));
+        String oldContactName = contact.getName();
+        String oldContactEmail = contact.getEmail();
         var contactRequest = request.getContact();
         contact.setName(contactRequest.getName().trim());
         contact.setEmail(normalizeEmail(contactRequest.getEmail()));
         contact.setPhone(normalizeOptional(contactRequest.getPhone()));
         contactRepository.save(contact);
+        auditService.record(
+                AuditConstants.ENTITY_ORGANIZATION,
+                organization.getId(),
+                organization.getId(),
+                AuditConstants.ACTION_UPDATE,
+                null,
+                AuditService.values(
+                        "name", oldName,
+                        "planType", oldPlanType,
+                        "addressLine", oldAddressLine,
+                        "city", oldCity,
+                        "country", oldCountry,
+                        "contactName", oldContactName,
+                        "contactEmail", oldContactEmail
+                ),
+                AuditService.values(
+                        "name", organization.getName(),
+                        "planType", organization.getPlanType().name(),
+                        "addressLine", address.getAddressLine(),
+                        "city", address.getCity(),
+                        "country", address.getCountry(),
+                        "contactName", contact.getName(),
+                        "contactEmail", contact.getEmail()
+                )
+        );
         User admin = findOrganizationAdmin(id);
         log.info("Organization updated successfully. organizationId={}", id);
         return buildResponse(organization, address, contact, admin, "Organization updated successfully");
@@ -211,6 +274,20 @@ public class OrganizationOnboardingService {
          * deletion in production. Organization may be referenced by
          * departments, projects, policies, audits or other records.
          */
+        auditService.record(
+                AuditConstants.ENTITY_ORGANIZATION,
+                id,
+                id,
+                AuditConstants.ACTION_DELETE,
+                null,
+                AuditService.values(
+                        "name", organization.getName(),
+                        "status", organization.getStatus() != null
+                                ? organization.getStatus().name()
+                                : null
+                ),
+                null
+        );
         organizationRepository.delete(organization);
         log.info("Organization deleted. organizationId={}", id);
     }
@@ -342,6 +419,9 @@ public class OrganizationOnboardingService {
                                 "Org Admin not found for organization ID: "
                                         + organizationId
                         ));
+        String oldEmail = admin.getEmail();
+        String oldFirstName = admin.getFirstName();
+        String oldLastName = admin.getLastName();
 
         // Normalize and validate email uniqueness
         String updatedEmail = normalizeEmail(request.getEmail());
@@ -385,6 +465,24 @@ public class OrganizationOnboardingService {
         }
 
         User savedAdmin = userRepository.save(admin);
+        auditService.record(
+                AuditConstants.ENTITY_USER,
+                savedAdmin.getUserId(),
+                organizationId,
+                emailChanged ? AuditConstants.ACTION_UPDATE : AuditConstants.ACTION_UPDATE,
+                emailChanged ? "Org Admin email changed" : "Org Admin details updated",
+                AuditService.values(
+                        "email", oldEmail,
+                        "firstName", oldFirstName,
+                        "lastName", oldLastName
+                ),
+                AuditService.values(
+                        "email", savedAdmin.getEmail(),
+                        "firstName", savedAdmin.getFirstName(),
+                        "lastName", savedAdmin.getLastName(),
+                        "active", savedAdmin.getIsActive()
+                )
+        );
         if (emailChanged) {
             passwordResetService.createAndSendAdminEmailChangeToken(savedAdmin);
         }
@@ -420,8 +518,18 @@ public class OrganizationOnboardingService {
                         "Organization not found with ID: " + id
                 ));
 
+        String oldStatus = organization.getStatus().name();
         organization.setStatus(status);
         organization = organizationRepository.save(organization);
+        auditService.record(
+                AuditConstants.ENTITY_ORGANIZATION,
+                id,
+                id,
+                AuditConstants.ACTION_STATUS_CHANGE,
+                null,
+                AuditService.values("status", oldStatus),
+                AuditService.values("status", organization.getStatus().name())
+        );
 
         OrganizationSummaryResponse response =
                 OrganizationSummaryResponse.builder()

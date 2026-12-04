@@ -10,6 +10,7 @@ import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.repository.*;
 import com.nucleusteq.isms.security.AuthorizationContext;
+import com.nucleusteq.isms.utils.AuditConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
@@ -65,12 +66,13 @@ public class WorkflowFsmService {
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
     private final FileStorageService fileStorageService;
+    private final AuditService auditService;
 
     /**
      * Stores an evidence PDF for a control the caller may submit evidence for. The returned
      * fileUrl is then passed to {@link #submitEvidence}. Nothing changes state here.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public EvidenceUploadResponse uploadEvidenceFile(Long projectId, Long controlId, MultipartFile file) {
         authorizationService.validateAnyRole(
                 UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
@@ -99,6 +101,24 @@ public class WorkflowFsmService {
 
         try {
             String key = fileStorageService.saveEvidenceFile(file, pc.getId(), PROJECT_EVIDENCE_SLOT);
+            try {
+                auditService.record(
+                        AuditConstants.ENTITY_PROJECT_CONTROL,
+                        pc.getId(),
+                        pc.getOrganization().getId(),
+                        "EVIDENCE_FILE_UPLOADED",
+                        null,
+                        null,
+                        AuditService.values(
+                                "fileName", name,
+                                "sizeBytes", file.getSize(),
+                                "storageKey", key
+                        )
+                );
+            } catch (RuntimeException auditFailure) {
+                fileStorageService.deleteEvidenceFile(key);
+                throw auditFailure;
+            }
             log.info("Stored evidence file for project control id={} key={}", pc.getId(), key);
             return EvidenceUploadResponse.builder().fileUrl(key).fileName(name).sizeBytes(file.getSize()).build();
         } catch (IOException e) {
@@ -157,6 +177,9 @@ public class WorkflowFsmService {
         }
 
         User actor = helper.loadCurrentUser();
+        Long previousCollectorId = pc.getAssignedUser() != null
+                ? pc.getAssignedUser().getUserId()
+                : null;
         pc.setAssignedUser(collector);
         if (request.getDueDate() != null) {
             pc.setDueDate(request.getDueDate());
@@ -177,6 +200,22 @@ public class WorkflowFsmService {
         assignment.setUser(collector);
         assignment.setAssignedBy(actor);
         collectorAssignmentRepository.save(assignment);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_CONTROL,
+                pc.getId(),
+                pc.getOrganization().getId(),
+                "COLLECTOR_ASSIGNED",
+                request.getComment(),
+                AuditService.values(
+                        "assignedUserId", previousCollectorId,
+                        "status", current
+                ),
+                AuditService.values(
+                        "assignedUserId", collector.getUserId(),
+                        "dueDate", pc.getDueDate(),
+                        "status", pc.getCurrentStatus()
+                )
+        );
 
         String comment = (request.getComment() != null && !request.getComment().isBlank())
                 ? request.getComment().trim()
@@ -251,6 +290,20 @@ public class WorkflowFsmService {
                 .uploadedBy(actor)
                 .build();
         evidenceRepository.save(evidence);
+        auditService.record(
+                AuditConstants.ENTITY_EVIDENCE,
+                evidence.getId(),
+                pc.getOrganization().getId(),
+                AuditConstants.ACTION_SUBMIT,
+                request.getComment(),
+                null,
+                AuditService.values(
+                        "projectControlId", pc.getId(),
+                        "fileName", evidence.getFileName(),
+                        "description", evidence.getDescription(),
+                        "uploadedByUserId", actor.getUserId()
+                )
+        );
 
         String auditComment = (request.getComment() != null && !request.getComment().isBlank())
                 ? request.getComment().trim()
@@ -526,6 +579,15 @@ public class WorkflowFsmService {
         pc.setCurrentStatus(targetStatus.name());
         pc = projectControlRepository.save(pc);
         helper.recordStatusHistory(pc, currentStatus, targetStatus.name(), actor, comment);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_CONTROL,
+                pc.getId(),
+                pc.getOrganization().getId(),
+                "STATUS_TRANSITION",
+                comment,
+                AuditService.values("status", currentStatus),
+                AuditService.values("status", targetStatus.name())
+        );
 
         log.info("FSM transition controlId={}: {} -> {} by userId={}",
                 pc.getId(), currentStatus, targetStatus.name(), actor.getUserId());
