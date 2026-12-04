@@ -10,6 +10,7 @@ import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.repository.*;
+import com.nucleusteq.isms.utils.AuditConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,7 @@ public class ProjectAllocationService {
     private final ProjectControlRepository projectControlRepository;
     private final UserRepository userRepository;
     private final AuthorizationService authorizationService;
+    private final AuditService auditService;
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. ALLOT — Portal Admin deep-clones a template into an organization project
@@ -137,6 +139,34 @@ public class ProjectAllocationService {
             projectControls.add(pc);
         }
         projectControlRepository.saveAll(projectControls);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT,
+                project.getId(),
+                orgId,
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", project.getName(),
+                        "templateId", template.getId(),
+                        "controlCount", projectControls.size()
+                )
+        );
+        for (ProjectControl projectControl : projectControls) {
+            auditService.record(
+                    AuditConstants.ENTITY_PROJECT_CONTROL,
+                    projectControl.getId(),
+                    orgId,
+                    AuditConstants.ACTION_CREATE,
+                    null,
+                    null,
+                    AuditService.values(
+                            "projectId", project.getId(),
+                            "controlLibraryId", projectControl.getControlLibrary().getId(),
+                            "status", projectControl.getCurrentStatus()
+                    )
+            );
+        }
 
         log.info("Deep-cloned {} controls for project id={}", projectControls.size(), project.getId());
 
@@ -190,6 +220,19 @@ public class ProjectAllocationService {
                 .createdBy(creator)
                 .build();
         project = projectRepository.save(project);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT,
+                project.getId(),
+                orgId,
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", project.getName(),
+                        "targetFramework", project.getTargetFramework(),
+                        "custom", true
+                )
+        );
         log.info("Created custom project id={} '{}' for org id={}", project.getId(), project.getName(), orgId);
 
         return buildResponse(project, 0, 0, 0);
@@ -273,6 +316,9 @@ public class ProjectAllocationService {
                     "A project named '" + newName + "' already exists for this organization");
         }
 
+        String oldName = project.getName();
+        String oldDescription = project.getDescription();
+        String oldStatus = project.getStatus();
         project.setName(newName);
         if (request.getDescription() != null) {
             project.setDescription(request.getDescription());
@@ -282,6 +328,23 @@ public class ProjectAllocationService {
         }
 
         project = projectRepository.save(project);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT,
+                project.getId(),
+                orgId,
+                AuditConstants.ACTION_UPDATE,
+                null,
+                AuditService.values(
+                        "name", oldName,
+                        "description", oldDescription,
+                        "status", oldStatus
+                ),
+                AuditService.values(
+                        "name", project.getName(),
+                        "description", project.getDescription(),
+                        "status", project.getStatus()
+                )
+        );
         log.info("Updated project id={} for org id={}", projectId, orgId);
 
         long total = projectControlRepository.countByProjectId(projectId);
@@ -309,8 +372,18 @@ public class ProjectAllocationService {
             throw new ResourceNotFoundException("Project not found with id: " + projectId);
         }
 
+        String previousStatus = project.getStatus();
         project.setStatus("ARCHIVED");
         projectRepository.save(project);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT,
+                project.getId(),
+                orgId,
+                AuditConstants.ACTION_STATUS_CHANGE,
+                null,
+                AuditService.values("status", previousStatus),
+                AuditService.values("status", project.getStatus())
+        );
         log.info("Archived project id={} for org id={}", projectId, orgId);
     }
 

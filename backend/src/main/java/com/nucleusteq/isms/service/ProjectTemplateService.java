@@ -9,6 +9,7 @@ import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.ControlsLibrary;
 import com.nucleusteq.isms.model.ProjectTemplate;
 import com.nucleusteq.isms.model.TemplateControl;
+import com.nucleusteq.isms.utils.AuditConstants;
 import com.nucleusteq.isms.repository.ProjectTemplateRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class ProjectTemplateService {
 
     private final ProjectTemplateRepository templateRepository;
     private final ControlsLibraryService controlsLibraryService;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public List<ProjectTemplateResponse> listAll(String framework, Boolean activeOnly) {
@@ -85,6 +87,20 @@ public class ProjectTemplateService {
 
         // template_controls rows are persisted through cascade = ALL on ProjectTemplate.templateControls
         ProjectTemplate savedTemplate = templateRepository.save(template);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_TEMPLATE,
+                savedTemplate.getId(),
+                null,
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", savedTemplate.getName(),
+                        "framework", savedTemplate.getFramework(),
+                        "version", savedTemplate.getVersion(),
+                        "controlCount", savedTemplate.getTemplateControls().size()
+                )
+        );
 
         log.info("Successfully created template '{}' with {} controls", savedTemplate.getName(), savedTemplate.getTemplateControls().size());
         return mapToDetailResponse(savedTemplate);
@@ -96,6 +112,10 @@ public class ProjectTemplateService {
 
         ProjectTemplate template = templateRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Project template not found with id: " + id));
+        String oldName = template.getName();
+        String oldFramework = template.getFramework();
+        String oldVersion = template.getVersion();
+        int oldControlCount = template.getTemplateControls().size();
 
         if (!template.getName().equalsIgnoreCase(request.getName().trim())
                 && templateRepository.existsByName(request.getName().trim())) {
@@ -127,6 +147,25 @@ public class ProjectTemplateService {
         }
 
         ProjectTemplate updated = templateRepository.save(template);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_TEMPLATE,
+                updated.getId(),
+                null,
+                AuditConstants.ACTION_UPDATE,
+                null,
+                AuditService.values(
+                        "name", oldName,
+                        "framework", oldFramework,
+                        "version", oldVersion,
+                        "controlCount", oldControlCount
+                ),
+                AuditService.values(
+                        "name", updated.getName(),
+                        "framework", updated.getFramework(),
+                        "version", updated.getVersion(),
+                        "controlCount", updated.getTemplateControls().size()
+                )
+        );
         return mapToDetailResponse(updated);
     }
 
@@ -137,8 +176,18 @@ public class ProjectTemplateService {
         ProjectTemplate template = templateRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Project template not found with id: " + id));
 
+        boolean oldActive = Boolean.TRUE.equals(template.getIsActive());
         template.setIsActive(!Boolean.TRUE.equals(template.getIsActive()));
         ProjectTemplate saved = templateRepository.save(template);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_TEMPLATE,
+                saved.getId(),
+                null,
+                AuditConstants.ACTION_STATUS_CHANGE,
+                null,
+                AuditService.values("active", oldActive),
+                AuditService.values("active", saved.getIsActive())
+        );
 
         return mapToResponse(saved);
     }
@@ -150,8 +199,18 @@ public class ProjectTemplateService {
         ProjectTemplate template = templateRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Project template not found with id: " + id));
 
+        boolean oldActive = Boolean.TRUE.equals(template.getIsActive());
         template.setIsActive(false);
         templateRepository.save(template);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_TEMPLATE,
+                template.getId(),
+                null,
+                AuditConstants.ACTION_STATUS_CHANGE,
+                reason,
+                AuditService.values("active", oldActive),
+                AuditService.values("active", false)
+        );
     }
 
     private static String trimToNull(String value) {

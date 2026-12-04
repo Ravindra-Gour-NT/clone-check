@@ -2,12 +2,14 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.ForgotPasswordRequest;
 import com.nucleusteq.isms.dto.ResetPasswordRequest;
+import com.nucleusteq.isms.dto.audit.AuditEvent;
 import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.model.PasswordResetToken;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.PasswordResetTokenRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.validation.PasswordPolicy;
+import com.nucleusteq.isms.utils.AuditConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +36,7 @@ public class PasswordResetService {
     private final PasswordResetTokenRepository tokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final AuditService auditService;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -90,6 +93,20 @@ public class PasswordResetService {
                 .expiresAt(Instant.now().plus(expiryMinutes, ChronoUnit.MINUTES))
                 .build();
         tokenRepository.save(resetToken);
+        String action = switch (purpose) {
+            case INITIAL_SETUP, USER_ONBOARDING -> "PASSWORD_SETUP_LINK_SENT";
+            case ADMIN_EMAIL_CHANGE -> "ADMIN_EMAIL_CHANGE_LINK_SENT";
+            case PASSWORD_RESET -> "PASSWORD_RESET_LINK_SENT";
+        };
+        auditService.record(
+                AuditConstants.ENTITY_USER,
+                user.getUserId(),
+                user.getOrganization() != null ? user.getOrganization().getId() : null,
+                action,
+                null,
+                null,
+                null
+        );
 
         String resetUrl = frontendUrl + "/update-password?token=" + rawToken;
 
@@ -143,6 +160,10 @@ public class PasswordResetService {
         }
 
         User user = resetToken.getUser();
+        boolean wasActive = Boolean.TRUE.equals(user.getIsActive());
+        String oldOrganizationStatus = user.getOrganization() != null
+                ? user.getOrganization().getStatus().name()
+                : null;
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         if (purpose == TokenPurpose.INITIAL_SETUP) {
             user.setIsActive(true);
@@ -158,6 +179,24 @@ public class PasswordResetService {
 
         resetToken.setUsedAt(Instant.now());
         tokenRepository.save(resetToken);
+        auditService.record(new AuditEvent(
+                AuditConstants.ENTITY_USER,
+                user.getUserId(),
+                user.getOrganization() != null ? user.getOrganization().getId() : null,
+                AuditConstants.ACTION_PASSWORD_RESET,
+                "Password reset completed",
+                user.getUserId(),
+                AuditService.values(
+                        "active", wasActive,
+                        "organizationStatus", oldOrganizationStatus
+                ),
+                AuditService.values(
+                        "active", user.getIsActive(),
+                        "organizationStatus", user.getOrganization() != null
+                                ? user.getOrganization().getStatus().name()
+                                : null
+                )
+        ));
 
         log.info("Password successfully reset for user: {}", user.getEmail());
     }

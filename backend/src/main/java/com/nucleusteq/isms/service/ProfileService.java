@@ -24,6 +24,7 @@ public class ProfileService {
     private final UserRoleMappingRepository roleMappings;
     private final AuthorizationService authorizationService;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public ProfileResponse getMyProfile() {
@@ -88,6 +89,9 @@ public class ProfileService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("User not found"));
 
+        String oldFirstName = user.getFirstName();
+        String oldMiddleName = user.getMiddleName();
+        String oldLastName = user.getLastName();
         user.setFirstName(request.getFirstName().trim());
 
         user.setMiddleName(
@@ -99,6 +103,23 @@ public class ProfileService {
         user.setLastName(request.getLastName().trim());
 
         users.save(user);
+        auditService.record(
+                com.nucleusteq.isms.utils.AuditConstants.ENTITY_USER,
+                userId,
+                user.getOrganization() != null ? user.getOrganization().getId() : null,
+                com.nucleusteq.isms.utils.AuditConstants.ACTION_UPDATE,
+                "Profile updated",
+                AuditService.values(
+                        "firstName", oldFirstName,
+                        "middleName", oldMiddleName,
+                        "lastName", oldLastName
+                ),
+                AuditService.values(
+                        "firstName", user.getFirstName(),
+                        "middleName", user.getMiddleName(),
+                        "lastName", user.getLastName()
+                )
+        );
 
         return getMyProfile();
     }
@@ -129,5 +150,14 @@ public class ProfileService {
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         users.save(user);
+        auditService.record(
+                com.nucleusteq.isms.utils.AuditConstants.ENTITY_USER,
+                userId,
+                user.getOrganization() != null ? user.getOrganization().getId() : null,
+                com.nucleusteq.isms.utils.AuditConstants.ACTION_PASSWORD_CHANGE,
+                "Password changed",
+                null,
+                null
+        );
     }
 }
