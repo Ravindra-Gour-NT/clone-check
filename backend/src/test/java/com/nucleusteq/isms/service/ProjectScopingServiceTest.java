@@ -34,6 +34,7 @@ class ProjectScopingServiceTest {
     @Mock private AuthorizationService authorizationService;
     @Mock private ProjectControlHelper helper;
     @Mock private OrganizationCatalogScopeService catalogScope;
+    @Mock private AuditService auditService;
 
     @InjectMocks
     private ProjectScopingService scopingService;

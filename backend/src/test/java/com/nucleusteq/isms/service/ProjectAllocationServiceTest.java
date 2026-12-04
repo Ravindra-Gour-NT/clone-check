@@ -44,6 +44,8 @@ class ProjectAllocationServiceTest {
     private UserRepository userRepository;
     @Mock
     private AuthorizationService authorizationService;
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private ProjectAllocationService allocationService;

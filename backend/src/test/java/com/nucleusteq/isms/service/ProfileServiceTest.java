@@ -50,6 +50,8 @@ class ProfileServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private ProfileService service;

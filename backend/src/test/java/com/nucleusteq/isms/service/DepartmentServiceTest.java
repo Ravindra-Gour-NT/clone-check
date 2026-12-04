@@ -52,6 +52,8 @@ class DepartmentServiceTest {
     private UserRoleMappingRepository userRoleMappingRepository;
     @Mock
     private DepartmentValidation departmentValidation;
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private DepartmentService departmentService;

@@ -66,6 +66,8 @@ class OrganizationOnboardingServiceTest {
 
     @Mock
     private PasswordResetService passwordResetService;
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private OrganizationOnboardingService service;

@@ -52,6 +52,8 @@ class PasswordResetServiceTest {
 
     @Mock
     private EmailService emailService;
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private PasswordResetService service;

@@ -78,7 +78,8 @@ class UserServiceOnboardingTest {
                 passwordEncoder,
                 jwtTokenProvider,
                 new UserOnboardingValidator(),
-                passwordResetService
+                passwordResetService,
+                mock(AuditService.class)
         );
 
         AuthorizationContextHolder.setContext(AuthorizationContext.builder()

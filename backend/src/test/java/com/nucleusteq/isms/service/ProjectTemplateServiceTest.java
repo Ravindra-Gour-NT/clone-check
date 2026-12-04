@@ -31,6 +31,8 @@ class ProjectTemplateServiceTest {
     private ProjectTemplateRepository templateRepository;
     @Mock
     private ControlsLibraryService controlsLibraryService;
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private ProjectTemplateService templateService;

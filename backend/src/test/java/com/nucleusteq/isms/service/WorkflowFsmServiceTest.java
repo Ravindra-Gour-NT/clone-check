@@ -41,6 +41,7 @@ class WorkflowFsmServiceTest {
     @Mock private AuthorizationService authorizationService;
     @Mock private ProjectControlHelper helper;
     @Mock private FileStorageService fileStorageService;
+    @Mock private AuditService auditService;
 
     @InjectMocks
     private WorkflowFsmService workflowService;
