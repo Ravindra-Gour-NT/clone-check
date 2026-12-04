@@ -89,11 +89,36 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
-                        // Protected endpoints - Portal Admin only
-                        .requestMatchers("/api/policies/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/controls/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/template/**").hasRole("PORTAL_ADMIN")
+                        // Catalog endpoints enforce role and record ownership in their services.
+                        .requestMatchers("/api/controls/**", "/api/policies/**",
+                                "/api/trust-services-criteria/**", "/api/control-families/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers("/api/v1/templates/**").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/v1/controls-library/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
                         .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
+
+                        // MVP2 Project allocation — Portal Admin allots templates to orgs
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/organizations/*/projects/allot")
+                                .hasRole("PORTAL_ADMIN")
+                        // MVP2 Custom projects — Org Admin or Portal Admin
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/organizations/*/projects/custom")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        // MVP2 Archive — Portal Admin only
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/organizations/*/projects/*")
+                                .hasRole("PORTAL_ADMIN")
+                        // MVP2 Project read/update — Org Admin and Portal Admin
+                        .requestMatchers("/api/v1/organizations/*/projects/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+
+                        // MVP2 Scoping & FSM Workflow (BE-2)
+                        .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/projects/*/controls/*/disable", "/api/v1/projects/*/controls/*/enable")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/supplemental", "/api/v1/projects/*/controls/assign-departments")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/external-review/**")
+                                .hasAnyRole("EXTERNAL_AUDITOR", "PORTAL_ADMIN")
+                        .requestMatchers("/api/v1/projects/*/controls/**").authenticated()
+                        .requestMatchers("/api/v1/tasks/my").authenticated()
 
                         // Organization Admin endpoints
                         .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")

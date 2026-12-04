@@ -5,13 +5,10 @@ import com.nucleusteq.isms.service.FileStorageService;
 import com.nucleusteq.isms.service.PolicyService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 
 @RestController
@@ -88,13 +85,11 @@ public class PolicyController {
             @PathVariable Long id,
             @RequestParam MultipartFile file) throws Exception {
 
+        Policy policy = service.getById(id);
+        service.requireManagePolicy(id);
         String path = fileStorageService.savePolicyFile(file);
 
-        Policy policy = service.getById(id);
-
-        policy.setFilePath(path);
-
-        return service.update(id, policy);
+        return service.updateFilePath(id, path);
 
     }
 
@@ -107,14 +102,7 @@ public class PolicyController {
         if (policy.getFilePath() == null)
             throw new RuntimeException("No file found");
 
-        Path path = Paths.get(System.getProperty("user.dir"))
-                .resolve(policy.getFilePath());
-
-        Resource resource =
-                new UrlResource(path.toUri());
-
-        if (!resource.exists())
-            throw new RuntimeException("File not found");
+        Resource resource = fileStorageService.getPolicyFileResource(policy.getFilePath());
 
         return ResponseEntity.ok()
                 .header("Content-Disposition",

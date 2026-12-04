@@ -20,8 +20,6 @@ import java.util.List;
 @Builder
 public class Project {
 
-
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
@@ -32,13 +30,20 @@ public class Project {
     private Organization organization;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "template_id", nullable = false)
+    @JoinColumn(name = "template_id")
     private ProjectTemplate template;
 
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "target_framework", length = 100)
+    private String targetFramework;
+
     @Column(name = "status", nullable = false, length = 50)
+    @Builder.Default
     private String status = "ACTIVE";
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -54,5 +59,6 @@ public class Project {
     private OffsetDateTime updatedAt;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<ProjectControl> projectControls = new ArrayList<>();
 }

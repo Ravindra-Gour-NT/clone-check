@@ -7,7 +7,6 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 
 @Entity
@@ -33,9 +32,6 @@ public class Control {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "control_family_id",nullable = false)
     private ControlFamilies controlFamilies;
-
-    @ManyToMany(mappedBy = "controls")
-    private List<ProjectTemplate> templates  = new ArrayList<>();
 
     @Column(name = "control_code", nullable = false, length = 50, unique = true)
     private String controlCode; // e.g., "CC1.1.1"
@@ -93,6 +89,13 @@ public class Control {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to_user_id")
     private User assignedTo;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "control_departments",
+            joinColumns = @JoinColumn(name = "control_id"),
+            inverseJoinColumns = @JoinColumn(name = "department_id"))
+    private List<Department> departmentScopes = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)

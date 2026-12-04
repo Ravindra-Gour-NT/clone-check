@@ -1,0 +1,587 @@
+package com.nucleusteq.isms.service;
+
+import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
+import com.nucleusteq.isms.dto.workflow.*;
+import com.nucleusteq.isms.enums.ProjectControlStatus;
+import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.enums.WorkflowQueueStage;
+import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
+import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import com.nucleusteq.isms.model.*;
+import com.nucleusteq.isms.repository.*;
+import com.nucleusteq.isms.security.AuthorizationContext;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Milestone 4: 12-Step FSM Workflow Engine (BE-2).
+ *
+ * <pre>
+ * ALLOCATED_DEPT -> ALLOCATED_COLLECTOR -> IN_PROGRESS -> SELF_REVIEW -> SUBMITTED
+ *   -> (dept accept) ORG_REVIEW -> (org accept) INTERNAL_ACCEPTED
+ *   -> (external start) EXTERNAL_REVIEW -> (external accept) EXTERNAL_ACCEPTED -> FINALIZED (system)
+ * Rejections: dept/org reject -> IN_PROGRESS (comment required); external gap -> DEPT_REVIEW (comment required)
+ * </pre>
+ * Enforces allowed state transitions, role/assignment checks, FINALIZED lock,
+ * mandatory rejection/gap comments, evidence persistence, and immutable audit history.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class WorkflowFsmService {
+
+    /** PRD: project-control evidence is PDF only, max 5 MB (edge cases #24-#26). */
+    static final long MAX_EVIDENCE_BYTES = 5L * 1024 * 1024;
+    /**
+     * Storage slot used for project-control evidence keys ({projectControlId}/0/{uuid}_{name});
+     * MVP-1 control evidence ids start at 1, so keys never clash.
+     */
+    private static final long PROJECT_EVIDENCE_SLOT = 0L;
+
+    /** States in which the collector may upload/submit evidence. */
+    private static final Set<String> EVIDENCE_EDITABLE_STATUSES = Set.of(
+            ProjectControlStatus.IN_PROGRESS.name(),
+            ProjectControlStatus.SELF_REVIEW.name(),
+            ProjectControlStatus.INTERNAL_REJECTED.name());
+
+    private final ProjectControlRepository projectControlRepository;
+    private final CollectorAssignmentRepository collectorAssignmentRepository;
+    private final EvidenceRepository evidenceRepository;
+    private final StatusHistoryRepository statusHistoryRepository;
+    private final UserRepository userRepository;
+    private final UserRoleMappingRepository userRoleMappingRepository;
+    private final AuthorizationService authorizationService;
+    private final ProjectControlHelper helper;
+    private final FileStorageService fileStorageService;
+
+    /**
+     * Stores an evidence PDF for a control the caller may submit evidence for. The returned
+     * fileUrl is then passed to {@link #submitEvidence}. Nothing changes state here.
+     */
+    @Transactional(readOnly = true)
+    public EvidenceUploadResponse uploadEvidenceFile(Long projectId, Long controlId, MultipartFile file) {
+        authorizationService.validateAnyRole(
+                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+        validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
+        if (!EVIDENCE_EDITABLE_STATUSES.contains(pc.getCurrentStatus())) {
+            throw new IllegalArgumentException(
+                    "Evidence can only be uploaded while the control is IN_PROGRESS or SELF_REVIEW (current: "
+                            + pc.getCurrentStatus() + ")");
+        }
+
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Evidence file is required");
+        }
+        if (file.getSize() > MAX_EVIDENCE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "File size exceeds 5MB limit");
+        }
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().trim();
+        boolean pdfName = name.toLowerCase().endsWith(".pdf");
+        boolean pdfType = file.getContentType() == null || file.getContentType().toLowerCase().contains("pdf");
+        if (!pdfName || !pdfType) {
+            throw new IllegalArgumentException("Only PDF files are accepted");
+        }
+
+        try {
+            String key = fileStorageService.saveEvidenceFile(file, pc.getId(), PROJECT_EVIDENCE_SLOT);
+            log.info("Stored evidence file for project control id={} key={}", pc.getId(), key);
+            return EvidenceUploadResponse.builder().fileUrl(key).fileName(name).sizeBytes(file.getSize()).build();
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not store evidence file", e);
+        }
+    }
+
+    /** Loads a stored evidence file after checking it belongs to the control the caller can access. */
+    @Transactional(readOnly = true)
+    public Evidence loadEvidenceForDownload(Long projectId, Long controlId, Long evidenceId) {
+        helper.loadControlAndValidateAccess(projectId, controlId);
+        Evidence evidence = evidenceRepository.findById(evidenceId)
+                .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
+        return evidence;
+    }
+
+    public Resource loadEvidenceFile(Evidence evidence) {
+        try {
+            return fileStorageService.getEvidenceFileResource(evidence.getFileUrl());
+        } catch (IOException e) {
+            throw new ResourceNotFoundException("Evidence file not found");
+        }
+    }
+
+    @Transactional
+    public ProjectControlDto assignCollector(Long projectId, Long controlId, CollectorAssignRequest request) {
+        authorizationService.validateAnyRole(UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+
+        validateDeptScopeIfDeptScoped(pc);
+        if (pc.getAssignedDept() == null) {
+            throw new IllegalArgumentException(
+                    "Assign this control to a department before assigning a collector");
+        }
+
+        User collector = userRepository.findById(request.getCollectorUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("Collector user not found with id: " + request.getCollectorUserId()));
+
+        if (!Boolean.TRUE.equals(collector.getIsActive())) {
+            throw new IllegalArgumentException("Cannot assign an inactive user as collector");
+        }
+        if (collector.getOrganization() == null
+                || !collector.getOrganization().getId().equals(pc.getOrganization().getId())) {
+            throw new IllegalArgumentException("Collector user does not belong to this project's organization");
+        }
+        validateCollectorRoleInDepartment(collector, pc);
+
+        String current = pc.getCurrentStatus();
+        if (!Set.of(ProjectControlStatus.ALLOCATED_DEPT.name(), ProjectControlStatus.ALLOCATED_COLLECTOR.name())
+                .contains(current)) {
+            throw new IllegalArgumentException(
+                    "Collector can only be assigned when status is ALLOCATED_DEPT or ALLOCATED_COLLECTOR (current: " + current + ")");
+        }
+
+        User actor = helper.loadCurrentUser();
+        pc.setAssignedUser(collector);
+        if (request.getDueDate() != null) {
+            pc.setDueDate(request.getDueDate());
+        }
+        pc.setCurrentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name());
+        pc = projectControlRepository.save(pc);
+
+        var existingAssignment = collectorAssignmentRepository
+                .findFirstByProjectControlIdOrderByAssignedAtDescIdDesc(pc.getId());
+        CollectorAssignment assignment;
+        if (existingAssignment.isPresent()) {
+            assignment = existingAssignment.get();
+        } else {
+            assignment = CollectorAssignment.builder()
+                    .projectControl(pc)
+                    .build();
+        }
+        assignment.setUser(collector);
+        assignment.setAssignedBy(actor);
+        collectorAssignmentRepository.save(assignment);
+
+        String comment = (request.getComment() != null && !request.getComment().isBlank())
+                ? request.getComment().trim()
+                : "Assigned to collector: " + collector.getFullName();
+        helper.recordStatusHistory(pc, current, ProjectControlStatus.ALLOCATED_COLLECTOR.name(), actor, comment);
+
+        log.info("Assigned collector userId={} to controlId={} in projectId={}", collector.getUserId(), controlId, projectId);
+        return helper.mapToDto(pc);
+    }
+
+    @Transactional
+    public ProjectControlDto startProgress(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+        validateCollectorOwnershipIfCollectorOnly(pc, actor);
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.ALLOCATED_COLLECTOR.name()),
+                ProjectControlStatus.IN_PROGRESS,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "Work started on control"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto moveToSelfReview(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+        validateCollectorOwnershipIfCollectorOnly(pc, actor);
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.IN_PROGRESS.name()),
+                ProjectControlStatus.SELF_REVIEW,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "Moved to collector self-review"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto submitEvidence(Long projectId, Long controlId, EvidenceSubmitRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+
+        User actor = helper.loadCurrentUser();
+        validateCollectorOwnershipIfCollectorOnly(pc, actor);
+
+        Set<String> allowedFrom = EVIDENCE_EDITABLE_STATUSES;
+        if (!allowedFrom.contains(pc.getCurrentStatus())) {
+            throw new IllegalArgumentException(
+                    "Invalid state transition from " + pc.getCurrentStatus() + " to SUBMITTED");
+        }
+
+        Evidence evidence = Evidence.builder()
+                .projectControl(pc)
+                .organization(pc.getOrganization())
+                .fileUrl(request.getFileUrl().trim())
+                .fileName(request.getFileName().trim())
+                .description(request.getDescription().trim())
+                .uploadedBy(actor)
+                .build();
+        evidenceRepository.save(evidence);
+
+        String auditComment = (request.getComment() != null && !request.getComment().isBlank())
+                ? request.getComment().trim()
+                : "Evidence submitted: " + evidence.getFileName();
+
+        return transitionState(
+                pc,
+                allowedFrom,
+                ProjectControlStatus.SUBMITTED,
+                actor,
+                auditComment,
+                false,
+                "Evidence submitted"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto deptReviewAccept(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.DEPT_HEAD,
+                UserRoleType.DEPT_INTERNAL_AUDITOR,
+                UserRoleType.ORG_ADMIN,
+                UserRoleType.PORTAL_ADMIN
+        );
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateDeptScopeIfDeptScoped(pc);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
+                ProjectControlStatus.ORG_REVIEW,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "Accepted by department review; sent to org-level internal review"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto orgReviewAccept(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.ORG_REVIEW.name()),
+                ProjectControlStatus.INTERNAL_ACCEPTED,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "Accepted by org-level internal review"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto orgReviewReject(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.ORG_REVIEW.name()),
+                ProjectControlStatus.IN_PROGRESS,
+                actor,
+                request != null ? request.getComment() : null,
+                true,
+                null
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto startExternalReview(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.INTERNAL_ACCEPTED.name()),
+                ProjectControlStatus.EXTERNAL_REVIEW,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "External review started"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto deptReviewReject(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(
+                UserRoleType.DEPT_HEAD,
+                UserRoleType.DEPT_INTERNAL_AUDITOR,
+                UserRoleType.ORG_ADMIN,
+                UserRoleType.PORTAL_ADMIN
+        );
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateDeptScopeIfDeptScoped(pc);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
+                ProjectControlStatus.IN_PROGRESS,
+                actor,
+                request != null ? request.getComment() : null,
+                true,
+                null
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto externalReviewAccept(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        transitionState(
+                pc,
+                Set.of(ProjectControlStatus.EXTERNAL_REVIEW.name()),
+                ProjectControlStatus.EXTERNAL_ACCEPTED,
+                actor,
+                request != null ? request.getComment() : null,
+                false,
+                "Accepted by external auditor"
+        );
+        // Step 12: the system locks the accepted control for the audit period
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.EXTERNAL_ACCEPTED.name()),
+                ProjectControlStatus.FINALIZED,
+                actor,
+                null,
+                false,
+                "Finalized and locked after external acceptance"
+        );
+    }
+
+    @Transactional
+    public ProjectControlDto externalReviewGap(Long projectId, Long controlId, StatusTransitionRequest request) {
+        authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        User actor = helper.loadCurrentUser();
+
+        return transitionState(
+                pc,
+                Set.of(ProjectControlStatus.EXTERNAL_REVIEW.name()),
+                ProjectControlStatus.DEPT_REVIEW,
+                actor,
+                request != null ? request.getComment() : null,
+                true,
+                null
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectControlDto> getMyTasks() {
+        Long currentUserId = authorizationService.getCurrentUserId();
+        return projectControlRepository.findActiveTasksByAssignedUserId(currentUserId)
+                .stream()
+                .map(helper::mapToDto)
+                .toList();
+    }
+
+    /**
+     * Controls waiting at a workflow stage in the caller's organization. Department-scoped stages are
+     * limited to the caller's departments unless the caller is an Org Admin / Portal Admin.
+     *
+     * @param organizationId required for Portal Admin (no own organization); ignored for others
+     */
+    @Transactional(readOnly = true)
+    public List<ProjectControlDto> getQueue(WorkflowQueueStage stage, Long organizationId) {
+        AuthorizationContext ctx = authorizationService.getCurrentContext();
+        validateQueueRole(stage, ctx);
+
+        Long orgId = ctx.hasRole(UserRoleType.PORTAL_ADMIN) ? organizationId : ctx.getOrganizationId();
+        if (orgId == null) {
+            throw new IllegalArgumentException("organizationId is required");
+        }
+
+        Set<String> statuses = stage.getStatuses().stream().map(Enum::name).collect(Collectors.toSet());
+        boolean orgWide = !stage.isDepartmentScoped()
+                || ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+
+        List<ProjectControl> controls;
+        if (orgWide) {
+            controls = projectControlRepository.findQueue(orgId, statuses);
+        } else {
+            Set<Long> deptIds = ctx.getDepartmentIds();
+            if (deptIds == null || deptIds.isEmpty()) {
+                return List.of();
+            }
+            controls = projectControlRepository.findQueueForDepartments(orgId, statuses, deptIds);
+        }
+
+        return controls.stream()
+                // assignment needs a department first (allotment leaves it empty)
+                .filter(pc -> stage != WorkflowQueueStage.ASSIGNMENT || pc.getAssignedDept() != null)
+                .map(helper::mapToDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<StatusHistoryDto> getControlTimeline(Long projectId, Long controlId) {
+        helper.loadControlAndValidateAccess(projectId, controlId);
+        return statusHistoryRepository.findByProjectControlIdOrderByChangedAtDesc(controlId)
+                .stream()
+                .map(h -> StatusHistoryDto.builder()
+                        .id(h.getId())
+                        .projectControlId(controlId)
+                        .fromStatus(h.getFromStatus())
+                        .toStatus(h.getToStatus())
+                        .changedByUserId(h.getChangedBy().getUserId())
+                        .changedByUserName(h.getChangedBy().getFullName())
+                        .changedAt(h.getChangedAt())
+                        .comment(h.getComment())
+                        .build())
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<EvidenceDto> getControlEvidence(Long projectId, Long controlId) {
+        helper.loadControlAndValidateAccess(projectId, controlId);
+        return evidenceRepository.findByProjectControlIdOrderByUploadedAtDesc(controlId)
+                .stream()
+                .map(e -> EvidenceDto.builder()
+                        .id(e.getId())
+                        .projectControlId(controlId)
+                        .fileUrl(e.getFileUrl())
+                        .fileName(e.getFileName())
+                        .description(e.getDescription())
+                        .uploadedByUserId(e.getUploadedBy().getUserId())
+                        .uploadedByUserName(e.getUploadedBy().getFullName())
+                        .uploadedAt(e.getUploadedAt())
+                        .build())
+                .toList();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // SHARED FSM ENGINE & GUARDS
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private ProjectControlDto transitionState(
+            ProjectControl pc,
+            Set<String> allowedFromStatuses,
+            ProjectControlStatus targetStatus,
+            User actor,
+            String rawComment,
+            boolean requireComment,
+            String defaultComment
+    ) {
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+
+        String currentStatus = pc.getCurrentStatus();
+        if (!allowedFromStatuses.contains(currentStatus)) {
+            throw new IllegalArgumentException(
+                    "Invalid state transition from " + currentStatus + " to " + targetStatus.name());
+        }
+
+        String comment = (rawComment != null && !rawComment.isBlank()) ? rawComment.trim() : null;
+        if (requireComment && comment == null) {
+            throw new IllegalArgumentException("A comment explaining the reason is required for this transition");
+        }
+        if (comment == null) {
+            comment = defaultComment;
+        }
+
+        pc.setCurrentStatus(targetStatus.name());
+        pc = projectControlRepository.save(pc);
+        helper.recordStatusHistory(pc, currentStatus, targetStatus.name(), actor, comment);
+
+        log.info("FSM transition controlId={}: {} -> {} by userId={}",
+                pc.getId(), currentStatus, targetStatus.name(), actor.getUserId());
+        return helper.mapToDto(pc);
+    }
+
+    private void validateQueueRole(WorkflowQueueStage stage, AuthorizationContext ctx) {
+        UserRoleType[] allowed = switch (stage) {
+            case ASSIGNMENT -> new UserRoleType[]{
+                    UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case DEPT_REVIEW -> new UserRoleType[]{
+                    UserRoleType.DEPT_HEAD, UserRoleType.DEPT_INTERNAL_AUDITOR,
+                    UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case ORG_REVIEW -> new UserRoleType[]{
+                    UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case EXTERNAL_REVIEW -> new UserRoleType[]{
+                    UserRoleType.EXTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+        };
+        if (!ctx.hasAnyRole(allowed)) {
+            throw new AccessDeniedException("You do not have access to the " + stage.name() + " queue");
+        }
+    }
+
+    /** Edge cases #31/#32: the collector must hold EVIDENCE_COLLECTOR in the control's department. */
+    private void validateCollectorRoleInDepartment(User collector, ProjectControl pc) {
+        Long deptId = pc.getAssignedDept().getId();
+        boolean isCollectorInDept = userRoleMappingRepository
+                .findByUser_UserIdAndOrganization_Id(collector.getUserId(), pc.getOrganization().getId())
+                .stream()
+                .anyMatch(m -> m.getRole() != null
+                        && UserRoleType.EVIDENCE_COLLECTOR.name().equalsIgnoreCase(m.getRole().getName())
+                        && m.getDepartment() != null
+                        && deptId.equals(m.getDepartment().getId()));
+        if (!isCollectorInDept) {
+            throw new IllegalArgumentException("User must have the EVIDENCE_COLLECTOR role in department '"
+                    + pc.getAssignedDept().getName() + "'");
+        }
+    }
+
+    private void validateCollectorOwnershipIfCollectorOnly(ProjectControl pc, User actor) {
+        AuthorizationContext ctx = authorizationService.getCurrentContext();
+        if (ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN, UserRoleType.DEPT_HEAD)) {
+            return;
+        }
+        if (pc.getAssignedUser() == null || !pc.getAssignedUser().getUserId().equals(actor.getUserId())) {
+            throw new AccessDeniedException("You can only perform actions on controls assigned to you");
+        }
+    }
+
+    private void validateDeptScopeIfDeptScoped(ProjectControl pc) {
+        AuthorizationContext ctx = authorizationService.getCurrentContext();
+        if (ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN, UserRoleType.ORG_INTERNAL_AUDITOR)) {
+            return;
+        }
+        if (pc.getAssignedDept() != null) {
+            authorizationService.validateDepartmentAccess(pc.getAssignedDept().getId());
+        }
+    }
+}

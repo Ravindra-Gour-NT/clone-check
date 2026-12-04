@@ -41,33 +41,23 @@ function normalizeList(payload) {
   return []
 }
 
-/**
- * Converts backend and network errors into readable messages.
- */
-export function getApiErrorMessage(
-  error,
-  fallback = "Something went wrong. Please try again."
-) {
-  const body = error?.response?.data
-
-  if (typeof body === "string" && body.trim()) {
-    return body
-  }
-
-  return (
-    body?.message ||
-    body?.detail ||
-    body?.error ||
-    error?.message ||
-    fallback
-  )
-}
+// Shared error-message reader (kept exported here for existing imports)
+export { getApiErrorMessage } from "../utils/apiError.js"
 
 /**
  * Fetch all departments visible to the authenticated user.
  */
 export async function getDepartments() {
   const { data } = await api.get(BASE_URL)
+
+  return normalizeList(data)
+}
+
+/**
+ * Fetch active departments headed by the authenticated Department Head.
+ */
+export async function getManagedDepartments() {
+  const { data } = await api.get(`${BASE_URL}/managed`)
 
   return normalizeList(data)
 }

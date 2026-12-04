@@ -66,19 +66,8 @@
   color: var(--color-text-dark);
 }
 
-.manage-evidence-upload-spinner {
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 3px solid var(--color-border-light, #e5e7eb);
-  border-top-color: var(--color-primary-110, #2563eb);
-  border-radius: 50%;
-  animation: manage-evidence-spin 0.8s linear infinite;
-}
-
-@keyframes manage-evidence-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.manage-evidence-upload-loader .loading-spinner {
+  flex-direction: column;
 }
 
 .manage-evidence-guide {

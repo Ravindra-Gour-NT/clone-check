@@ -46,6 +46,7 @@ export function ControlsTable({
   onManageEvidence,
   onDelete,
   isDeleteDisabled,
+  canManageRow = () => true,
 }) {
   return (
     <div className="controls-table-wrap">
@@ -72,6 +73,7 @@ export function ControlsTable({
             const tscLabel = (tscLookup[row.tscId] ?? row.tscId) || "—"
             const policyId = row.policyId ?? null
             const deleteDisabled = isDeleteDisabled?.(row) ?? false
+            const canManage = canManageRow(row)
 
             return (
               <tr key={rowId}>
@@ -120,38 +122,42 @@ export function ControlsTable({
                 </td>
                 <td className="controls-table-td-actions">
                   <div className="controls-table-actions-row">
-                    <Button
-                      variant="icon"
-                      icon={iconPencil}
-                      aria-label="Edit Control"
-                      title="Edit control"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onEdit(row)
-                      }}
-                    />
-                    <Button
-                      variant="icon"
-                      icon={iconAttachment}
-                      aria-label="Manage Evidence"
-                      title="Attach evidences"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onManageEvidence?.(row)
-                      }}
-                    />
-                    <Button
-                      variant="icon"
-                      icon={iconTrash}
-                      aria-label="Delete Control"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        e.preventDefault()
-                        onDelete?.(row)
-                      }}
-                      disabled={deleteDisabled}
-                      title={deleteDisabled ? "Cannot delete active control mapped to policy" : "Delete control"}
-                    />
+                    {canManage && (
+                      <>
+                        <Button
+                          variant="icon"
+                          icon={iconPencil}
+                          aria-label="Edit Control"
+                          title="Edit control"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onEdit(row)
+                          }}
+                        />
+                        <Button
+                          variant="icon"
+                          icon={iconAttachment}
+                          aria-label="Manage Evidence"
+                          title="Attach evidences"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onManageEvidence?.(row)
+                          }}
+                        />
+                        <Button
+                          variant="icon"
+                          icon={iconTrash}
+                          aria-label="Delete Control"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            e.preventDefault()
+                            onDelete?.(row)
+                          }}
+                          disabled={deleteDisabled}
+                          title={deleteDisabled ? "Cannot delete active control mapped to policy" : "Delete control"}
+                        />
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>

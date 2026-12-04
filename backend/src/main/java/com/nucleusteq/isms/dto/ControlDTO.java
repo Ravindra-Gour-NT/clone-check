@@ -36,6 +36,8 @@ public class ControlDTO {
     private String controlFamilyName;
     private Long assignedToUserId;
     private String assignedToUserName;
+    private Long createdByUserId;
+    private Long createdByOrganizationId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<ControlEvidenceDTO> evidencePoints;

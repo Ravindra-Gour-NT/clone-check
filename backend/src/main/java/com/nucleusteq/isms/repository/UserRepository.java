@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.Optional;
 
 @Repository
@@ -31,8 +32,14 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     Page<User> findDistinctByOrganization_IdAndRoleMappings_Department_Id(
             Long organizationId, Long departmentId, Pageable pageable);
 
+    Page<User> findDistinctByOrganization_IdAndRoleMappings_Department_IdIn(
+            Long organizationId, Collection<Long> departmentIds, Pageable pageable);
+
     Page<User> findDistinctByOrganization_IdAndRoleMappings_Role_IdAndRoleMappings_Department_Id(
             Long organizationId, Long roleId, Long departmentId, Pageable pageable);
+
+    Page<User> findDistinctByOrganization_IdAndRoleMappings_Role_IdAndRoleMappings_Department_IdIn(
+            Long organizationId, Long roleId, Collection<Long> departmentIds, Pageable pageable);
 
     Optional<User> findByOrganization_IdAndRole(
             Long organizationId, UserRole role

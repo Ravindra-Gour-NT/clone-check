@@ -13,12 +13,11 @@ import {
   getAllOrganizationUsers,
   getOrganizationUser,
   getOrganizationRoles,
-  getOrganizationDepartments,
   onboardUser,
   updateUserStatus,
   assignUserRole,
-  filterOrganizationUsers,
 } from "../../../service/usersApi.js"
+import { getDepartments, getManagedDepartments } from "../../../service/departmentApi.js"
 
 import {
   ALLOWED_ROLES,
@@ -43,9 +42,8 @@ import {
 export function useUsersPage() {
   //  Current user from Redux 
   const { userObj, role: reduxRole } = useSelector((state) => state.user)
-  const currentRole = resolveCurrentRole(userObj, reduxRole)
+  const currentRole = normalizeRoleName(resolveCurrentRole(userObj, reduxRole))
   const orgId = resolveOrgId(userObj)
-  const myDeptIds = useMemo(() => getUserDepartmentIds(userObj), [userObj])
 
   const canManageUsers = ALLOWED_ROLES.includes(currentRole)
 
@@ -53,6 +51,7 @@ export function useUsersPage() {
   const [users, setUsers] = useState([])
   const [roles, setRoles] = useState([])
   const [departments, setDepartments] = useState([])
+  const [managedDepartments, setManagedDepartments] = useState([])
   const [loading, setLoading] = useState(false)
   const [totalCount, setTotalCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
@@ -98,16 +97,20 @@ export function useUsersPage() {
     setToastVisible(true)
   }
 
+  // Only active departments can receive users/roles (backend rejects inactive ones).
+  // The full `departments` list is still used to display existing memberships.
+  const activeDepartments = useMemo(
+    () => departments.filter((d) => d.active !== false),
+    [departments]
+  )
+
   // ── Departments available when onboarding (role-scoped) ───────────────────
   // ORG_ADMIN → all departments; DEPT_HEAD → only their own department(s)
   const onboardAvailableDepartments = useMemo(() => {
-    if (currentRole === "ORG_ADMIN") return departments
-    if (currentRole === "DEPT_HEAD") {
-      const effectiveDeptIds = myDeptIds.map(Number)
-      return departments.filter((d) => effectiveDeptIds.includes(Number(d.id)))
-    }
+    if (currentRole === "ORG_ADMIN") return activeDepartments
+    if (currentRole === "DEPT_HEAD") return managedDepartments
     return []
-  }, [currentRole, myDeptIds, departments])
+  }, [currentRole, activeDepartments, managedDepartments])
 
   // ── Active Dept Head users available to Org Admins for role assignment ────
   const deptHeadUsers = useMemo(() => {
@@ -116,6 +119,13 @@ export function useUsersPage() {
       getUserRoles(user).includes("DEPT_HEAD")
     )
   }, [assignableUsers])
+  const assignableCollectorUsers = useMemo(() => {
+    if (currentRole !== "DEPT_HEAD") return deptHeadUsers
+    return assignableUsers.filter((user) =>
+      (user.status === "ACTIVE" || user.isActive === true)
+      && user.roleAssignmentAllowed === true
+    )
+  }, [currentRole, assignableUsers, deptHeadUsers])
 
   //  Currently selected user in the Assign Role drawer
   const selectedAssignUser = useMemo(() => {
@@ -125,30 +135,37 @@ export function useUsersPage() {
 
   // Departments NOT yet assigned to the selected user (for DEPT_HEAD assign) 
   const availableAssignDepartments = useMemo(() => {
-    if (!selectedAssignUser) return departments
+    if (!selectedAssignUser) return activeDepartments
     const currentDeptIds = getUserDepartmentIds(selectedAssignUser).map(Number)
-    return departments.filter((d) => !currentDeptIds.includes(Number(d.id)))
-  }, [selectedAssignUser, departments])
+    return activeDepartments.filter((d) => !currentDeptIds.includes(Number(d.id)))
+  }, [selectedAssignUser, activeDepartments])
 
-  // Departments the selected user ALREADY belongs to (for ORG_INTERNAL_AUDITOR assign) 
+  // Departments the selected user ALREADY belongs to (for ORG_INTERNAL_AUDITOR assign)
   const selectedUserCurrentDepartments = useMemo(() => {
     if (!selectedAssignUser) return []
     const currentDeptIds = getUserDepartmentIds(selectedAssignUser).map(Number)
-    return departments.filter((d) => currentDeptIds.includes(Number(d.id)))
-  }, [selectedAssignUser, departments])
+    return activeDepartments.filter((d) => currentDeptIds.includes(Number(d.id)))
+  }, [selectedAssignUser, activeDepartments])
 
-  //  Load departments 
+  const collectorAssignableDepartments = managedDepartments
+
+  //  Load departments (backend scopes the list to the caller's organization)
   const loadDepartments = useCallback(async () => {
     if (!orgId) return
     try {
-      const res = await getOrganizationDepartments(orgId)
-      setDepartments(Array.isArray(res) ? res : [])
+      const [organizationDepartments, headDepartments] = await Promise.all([
+        getDepartments(),
+        currentRole === "DEPT_HEAD" ? getManagedDepartments() : Promise.resolve([]),
+      ])
+      setDepartments(organizationDepartments)
+      setManagedDepartments(headDepartments)
     } catch (err) {
       console.error("Failed to load departments:", err)
       setDepartments([])
+      setManagedDepartments([])
       showToast(err?.response?.data?.message ?? "Failed to load departments.")
     }
-  }, [orgId])
+  }, [orgId, currentRole])
 
   const loadRoles = useCallback(async () => {
     if (!orgId) return
@@ -179,13 +196,8 @@ export function useUsersPage() {
     }
     setLoading(true)
     try {
-      const filters = {}
-      if (currentRole === "DEPT_HEAD" && myDeptIds.length > 0) {
-        filters.departmentId = Number(myDeptIds[0])
-      }
-
       if (searchQuery.trim()) {
-        const allUsers = await getAllOrganizationUsers(orgId, filters)
+        const allUsers = await getAllOrganizationUsers(orgId)
         const query = searchQuery.trim().toLowerCase()
         const filteredUsers = allUsers.filter((user) =>
           [user.firstName, user.middleName, user.lastName, user.email]
@@ -196,10 +208,8 @@ export function useUsersPage() {
         setTotalCount(filteredUsers.length)
         setTotalPages(Math.max(1, Math.ceil(filteredUsers.length / pageSize)))
       } else {
-        const params = { ...filters, page: page - 1, size: pageSize }
-        const res = filters.departmentId
-          ? await filterOrganizationUsers(orgId, params)
-          : await getOrganizationUsers(orgId, params)
+        const params = { page: page - 1, size: pageSize }
+        const res = await getOrganizationUsers(orgId, params)
         setUsers(res?.content ?? [])
         setTotalCount(res?.totalElements ?? 0)
         setTotalPages(res?.totalPages ?? 1)
@@ -210,7 +220,12 @@ export function useUsersPage() {
     } finally {
       setLoading(false)
     }
-  }, [currentRole, orgId, page, pageSize, searchQuery, myDeptIds])
+  }, [currentRole, orgId, page, pageSize, searchQuery])
+
+  const canToggleUserStatus = useCallback((user) => {
+    if (currentRole === "ORG_ADMIN") return true
+    return currentRole === "DEPT_HEAD" && user.statusChangeAllowed === true
+  }, [currentRole])
 
   useEffect(() => {
     loadUsers()
@@ -268,9 +283,13 @@ export function useUsersPage() {
         roleName: onboardForm.roleName,
         departmentId: Number(onboardForm.departmentId),
       }
-      await onboardUser(orgId, payload)
+      const createdUser = await onboardUser(orgId, payload)
       closeOnboardDrawer()
-      showToast(`User ${onboardForm.firstName} ${onboardForm.lastName} onboarded successfully.`)
+      showToast(
+        createdUser?.isActive === false
+          ? `User ${onboardForm.firstName} ${onboardForm.lastName} created as inactive. A password setup link is being sent to ${createdUser.email}.`
+          : `User ${onboardForm.firstName} ${onboardForm.lastName} onboarded successfully.`
+      )
       await loadUsers()
     } catch (err) {
       showToast(err?.response?.data?.message ?? "Failed to onboard user. Please try again.")
@@ -352,16 +371,37 @@ export function useUsersPage() {
   function validateAssignForm() {
     const isDeptHeadRole = assignForm.roleName === "DEPT_HEAD"
     const isAuditorRole = assignForm.roleName === "ORG_INTERNAL_AUDITOR"
+    const isCollectorRole = currentRole === "DEPT_HEAD"
+    const alreadyCollectorInDepartment =
+      isCollectorRole
+      && selectedAssignUser?.roleAssignments?.some((assignment) =>
+        normalizeRoleName(assignment.roleName) === "EVIDENCE_COLLECTOR"
+        && (assignment.departments ?? []).some(
+          (department) => Number(department.id) === Number(assignForm.departmentId)
+        )
+      )
+    let departmentError = ""
+    if (alreadyCollectorInDepartment) {
+      departmentError = "This user is already an Evidence Collector in this department"
+    } else if (
+      (isDeptHeadRole || isAuditorRole || isCollectorRole)
+      && !assignForm.departmentId
+    ) {
+      departmentError = isDeptHeadRole
+        ? "Please select an additional department"
+        : isAuditorRole
+          ? "Please select an existing department for Internal Auditor"
+          : "Please select a department you manage"
+    }
 
     const errors = {
-      targetUserId: assignForm.targetUserId ? "" : "Please select a Dept Head user",
+      targetUserId: assignForm.targetUserId
+        ? ""
+        : currentRole === "ORG_ADMIN"
+          ? "Please select a Dept Head user"
+          : "Please select a user",
       roleName: assignForm.roleName ? "" : "Please select a role to assign",
-      departmentId:
-        (isDeptHeadRole || isAuditorRole) && !assignForm.departmentId
-          ? isDeptHeadRole
-            ? "Please select an additional department"
-            : "Please select an existing department for Internal Auditor"
-          : "",
+      departmentId: departmentError,
     }
     setAssignErrors(errors)
     return Object.values(errors).every((e) => !e)
@@ -433,6 +473,7 @@ export function useUsersPage() {
 
     // status toggle
     handleToggleStatus,
+    canToggleUserStatus,
 
     // assign role drawer
     assignOpen,
@@ -440,9 +481,11 @@ export function useUsersPage() {
     assignErrors,
     assignLoading,
     deptHeadUsers,
+    assignableCollectorUsers,
     selectedAssignUser,
     availableAssignDepartments,
     selectedUserCurrentDepartments,
+    collectorAssignableDepartments,
     openTopAssignDrawer,
     closeAssignDrawer,
     handleAssignChange,

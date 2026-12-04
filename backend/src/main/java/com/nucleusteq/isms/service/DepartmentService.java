@@ -97,7 +97,7 @@ public class DepartmentService {
 
     @Transactional(readOnly = true)
     public List<DepartmentResponseDto> getAllDepartments() {
-        User actor = getCurrentUser();
+        User actor = getCurrentReader();
         if (actor.getRole() == UserRole.PORTAL_ADMIN) {
             List<DepartmentResponseDto> departments =
                     departmentRepository.findByOrganizationIsNullOrderByNameAsc()
@@ -123,8 +123,24 @@ public class DepartmentService {
     }
 
     @Transactional(readOnly = true)
+    public List<DepartmentResponseDto> getManagedDepartments() {
+        User actor = getCurrentReader();
+        Organization organization = getOrganization(actor);
+        List<DepartmentResponseDto> departments = organizationDepartmentRepository
+                .findAllForOrganization(organization.getId())
+                .stream()
+                .map(this::mapAssignment)
+                .filter(department -> Boolean.TRUE.equals(department.getActive())
+                        && actor.getUserId().equals(department.getHeadUserId()))
+                .toList();
+        log.debug("Managed departments viewed. organizationId={} userId={} count={}",
+                organization.getId(), actor.getUserId(), departments.size());
+        return departments;
+    }
+
+    @Transactional(readOnly = true)
     public DepartmentResponseDto getDepartmentById(Long id) {
-        User actor = getCurrentUser();
+        User actor = getCurrentReader();
         if (actor.getRole() == UserRole.PORTAL_ADMIN) {
             Department department = departmentRepository.findById(id)
                     .filter(item -> item.getOrganization() == null)
@@ -232,7 +248,11 @@ public class DepartmentService {
         return mapAssignment(assignment);
     }
 
-    private User getCurrentUser() {
+    /**
+     * Read access: any active user. Portal admins read the global catalog; everyone else
+     * reads their own organization's departments (e.g. Dept Heads populating user forms).
+     */
+    private User getCurrentReader() {
         String email = SecurityUtils.getCurrentUserEmail();
         if (email == null || email.isBlank()) {
             throw new AccessDeniedException("Authenticated user is required");
@@ -243,8 +263,14 @@ public class DepartmentService {
                         "Authenticated user was not found"
                 ));
         if (!Boolean.TRUE.equals(user.getIsActive())) {
-            throw new AccessDeniedException("Inactive users cannot manage departments");
+            throw new AccessDeniedException("Inactive users cannot access departments");
         }
+        return user;
+    }
+
+    /** Manage access: portal admins and organization admins only. */
+    private User getCurrentUser() {
+        User user = getCurrentReader();
         if (user.getRole() != UserRole.PORTAL_ADMIN
                 && user.getRole() != UserRole.ORG_ADMIN) {
             throw new AccessDeniedException(

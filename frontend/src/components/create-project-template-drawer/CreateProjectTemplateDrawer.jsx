@@ -1,44 +1,46 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
-import { getControls } from "../../service/controlApi.js"
-import { normalizeSearchText, normalizeCode } from "../../utils/search.js"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
+import { templateApi } from "../../service/templateApi.js"
 import "../drawer/drawer.css"
 import "./create-project-template-drawer.css"
 
-const FRAMEWORKS = [
-  { value: "SOC2", label: "SOC2 Type I / Type II" },
-  { value: "ISO27001", label: "ISO 27001:2022" },
-  { value: "HIPAA", label: "HIPAA" },
-  { value: "PCI_DSS", label: "PCI DSS" },
-  { value: "NIST", label: "NIST Cybersecurity Framework" },
-  { value: "CIS", label: "CIS Controls" },
-]
-
 const EMPTY_FORM = {
   name: "",
+  framework: "ISO27001",
+  version: "",
   description: "",
-  framework: "",
-  version: "1.0",
-  reason: "",
   selectedControlIds: new Set(),
 }
 
+function formFromTemplate(template) {
+  if (!template) return EMPTY_FORM
+  return {
+    name: template.name ?? "",
+    framework: template.framework ?? EMPTY_FORM.framework,
+    version: template.version ?? "",
+    description: template.description ?? "",
+    selectedControlIds: new Set((template.controls ?? []).map((c) => c.id)),
+  }
+}
+
 /**
- * Create / Edit Project Template drawer: Portal Admins create or update templates with controls.
+ * Project Template drawer used by Portal Admins to create a template, or to view/edit one.
  *
  * @param {boolean} open
  * @param {() => void} onClose
- * @param {(data: { name: string, description: string, framework: string, version: string, reason: string, selectedControlIds: string[] }) => void} onSubmit
- * @param {{ name?: string, description?: string, framework?: string, version?: string, selectedControlIds?: number[] }} [editTemplate] When provided, the drawer opens in edit mode prefilled with this data.
+ * @param {object} [template] Template detail (GET /api/v1/templates/{id}); when given the drawer edits it
+ * @param {(data: { name: string, framework: string, version: string|null, description: string, controlLibraryIds: number[] }) => Promise<boolean>} onSubmit
+ *        Resolves true on success; the parent closes the drawer. On failure the drawer stays open with the user's input.
  */
-export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTemplate = null }) {
-  const isEditMode = !!editTemplate
-  const [form, setForm] = useState(EMPTY_FORM)
+export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, template = null }) {
+  const isEdit = Boolean(template)
+  const [form, setForm] = useState(() => formFromTemplate(template))
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
   const [controls, setControls] = useState([])
   const [loading, setLoading] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
   const [showControlDropdown, setShowControlDropdown] = useState(false)
   const [controlSearchQuery, setControlSearchQuery] = useState("")
   const nameInputRef = useRef(null)
@@ -49,11 +51,12 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
     const fetchControls = async () => {
       setLoading(true)
       try {
-        const controlsRes = await getControls()
-        const formatted = controlsRes.map((c) => ({
+        // Template controls must come from the controls library (ids are controls_library ids)
+        const libraryControls = await templateApi.getLibraryControls()
+        const formatted = libraryControls.map((c) => ({
           id: c.id,
-          code: c.controlCode ?? "N/A",
-          title: c.controlStatement ?? "Untitled",
+          code: c.code ?? "N/A",
+          title: c.name ?? "Untitled",
         }))
         setControls(formatted)
       } catch (err) {
@@ -69,27 +72,16 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
     }
   }, [open])
 
-  // Reset (or prefill in edit mode) form when drawer opens
+  // Reset form when drawer opens
   useEffect(() => {
     if (open) {
-      if (editTemplate) {
-        setForm({
-          name: editTemplate.name ?? "",
-          description: editTemplate.description ?? "",
-          framework: editTemplate.framework ?? "",
-          version: editTemplate.version ?? "1.0",
-          reason: "",
-          selectedControlIds: new Set(editTemplate.selectedControlIds ?? []),
-        })
-      } else {
-        setForm(EMPTY_FORM)
-      }
+      setForm(formFromTemplate(template))
       setErrors({})
       setControlSearchQuery("")
       setShowControlDropdown(false)
       setTimeout(() => nameInputRef.current?.focus(), 100)
     }
-  }, [open, editTemplate])
+  }, [open, template])
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -122,58 +114,41 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
     })
   }
 
-  // Filter controls: every word typed must appear in the code or the statement
-  // (any order, any case, extra spaces ignored; "cc61" / "CC 6.1" also match "CC6.1")
-  const searchWords = normalizeSearchText(controlSearchQuery).split(" ").filter(Boolean)
-
+  // Filter controls based on search query
   const filteredControls = controls.filter((control) => {
-    if (searchWords.length === 0) return true
-
-    const title = normalizeSearchText(control.title)
-    const code = normalizeSearchText(control.code)
-    const compactCode = normalizeCode(control.code)
-
-    return searchWords.every((word) => {
-      const compactWord = normalizeCode(word)
-      return (
-        title.includes(word) ||
-        code.includes(word) ||
-        (compactWord !== "" && compactCode.includes(compactWord))
-      )
-    })
+    const query = controlSearchQuery.toLowerCase()
+    return (
+      control.code.toLowerCase().includes(query) ||
+      control.title.toLowerCase().includes(query)
+    )
   })
 
   const nameTrim = (form.name || "").trim()
-  const versionTrim = (form.version || "").trim()
+  const frameworkTrim = (form.framework || "").trim()
   const isNameFilled = nameTrim.length > 0
-  const isFrameworkFilled = !!form.framework
-  const isVersionFilled = versionTrim.length > 0
+  const isFrameworkFilled = frameworkTrim.length > 0
   const isControlsSelected = form.selectedControlIds.size > 0
-  const isFormValid = isNameFilled && isFrameworkFilled && isVersionFilled && isControlsSelected
+  const isFormValid = isNameFilled && isFrameworkFilled && isControlsSelected
+
+  const selectedControls = controls.filter((c) => form.selectedControlIds.has(c.id))
 
   const handleSubmit = async () => {
-    if (!isFormValid || submitting) return
     const err = {}
     if (!isNameFilled) err.name = "Template name is required"
     if (!isFrameworkFilled) err.framework = "Framework is required"
-    if (!isVersionFilled) err.version = "Version is required"
     if (!isControlsSelected) err.controls = "At least one control must be selected"
 
     setErrors(err)
     if (Object.keys(err).length > 0) return
 
-    // The parent closes the drawer only when the save succeeds; on an error
-    // (e.g. same name + version already exists) the drawer stays open with the
-    // user's input so they can correct it.
     setSubmitting(true)
     try {
       await onSubmit({
         name: nameTrim,
+        framework: frameworkTrim,
+        version: (form.version || "").trim() || null,
         description: (form.description || "").trim(),
-        framework: form.framework,
-        version: versionTrim,
-        reason: (form.reason || "").trim(),
-        selectedControlIds: Array.from(form.selectedControlIds),
+        controlLibraryIds: Array.from(form.selectedControlIds),
       })
     } finally {
       setSubmitting(false)
@@ -184,15 +159,15 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
     <Drawer
       open={open}
       onClose={onClose}
-      title={isEditMode ? "Edit Project Template" : "Create Project Template"}
+      title={isEdit ? "Edit Project Template" : "Create Project Template"}
       panelClassName="drawer-panel--wide"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid || submitting}>
-            {isEditMode ? "Update Template" : "Create Template"}
+          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid} loading={submitting}>
+            {isEdit ? "Save Changes" : "Create Template"}
           </Button>
         </>
       }
@@ -220,6 +195,42 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
         )}
       </div>
 
+      <div className="drawer-field drawer-field--float">
+        <label className="drawer-field-label" htmlFor="template-framework">
+          Framework <span className="modal-required">*</span>
+        </label>
+        <select
+          id="template-framework"
+          className={`drawer-input ${errors.framework ? "drawer-field--error" : ""}`}
+          value={form.framework}
+          onChange={(e) => handleChange("framework", e.target.value)}
+        >
+          <option value="ISO27001">ISO 27001</option>
+          <option value="SOC2">SOC 2</option>
+          <option value="GDPR">GDPR</option>
+          <option value="HIPAA">HIPAA</option>
+          <option value="NIST">NIST</option>
+          <option value="PCI_DSS">PCI DSS</option>
+        </select>
+        {errors.framework && (
+          <span className="drawer-field-error">{errors.framework}</span>
+        )}
+      </div>
+
+      <div className={`drawer-field ${form.version ? "drawer-field--float" : ""}`}>
+        <label className="drawer-field-label" htmlFor="template-version">
+          Version <span className="drawer-field-optional">(optional, e.g. 2022)</span>
+        </label>
+        <input
+          type="text"
+          id="template-version"
+          className="drawer-input"
+          value={form.version}
+          onChange={(e) => handleChange("version", e.target.value)}
+          placeholder=" "
+        />
+      </div>
+
       <div className={`drawer-field ${form.description ? "drawer-field--float" : ""}`}>
         <label className="drawer-field-label" htmlFor="template-description">
           Description <span className="drawer-field-optional">(optional)</span>
@@ -240,70 +251,6 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
             {errors.description}
           </span>
         )}
-      </div>
-
-      <div className="drawer-field">
-        <label className="drawer-field-group-label" htmlFor="template-framework">
-          Framework <span className="modal-required">*</span>
-        </label>
-        <select
-          id="template-framework"
-          className={`drawer-select ${errors.framework ? "drawer-field--error" : ""}`}
-          value={form.framework}
-          onChange={(e) => handleChange("framework", e.target.value)}
-          aria-required="true"
-          aria-invalid={!!errors.framework}
-          aria-describedby={errors.framework ? "template-framework-error" : undefined}
-        >
-          <option value="">-- Select Framework --</option>
-          {FRAMEWORKS.map((fw) => (
-            <option key={fw.value} value={fw.value}>
-              {fw.label}
-            </option>
-          ))}
-        </select>
-        {errors.framework && (
-          <span id="template-framework-error" className="drawer-field-error">
-            {errors.framework}
-          </span>
-        )}
-      </div>
-
-      <div className={`drawer-field ${form.version ? "drawer-field--float" : ""}`}>
-        <label className="drawer-field-label" htmlFor="template-version">
-          Version <span className="modal-required">*</span>
-        </label>
-        <input
-          type="text"
-          id="template-version"
-          className={`drawer-input ${errors.version ? "drawer-field--error" : ""}`}
-          value={form.version}
-          onChange={(e) => handleChange("version", e.target.value)}
-          placeholder=" "
-          aria-required="true"
-          aria-invalid={!!errors.version}
-          aria-describedby={errors.version ? "template-version-error" : undefined}
-        />
-        {errors.version && (
-          <span id="template-version-error" className="drawer-field-error">
-            {errors.version}
-          </span>
-        )}
-      </div>
-
-      <div className={`drawer-field ${form.reason ? "drawer-field--float" : ""}`}>
-        <label className="drawer-field-label" htmlFor="template-reason">
-          Reason <span className="drawer-field-optional">(optional)</span>
-        </label>
-        <textarea
-          id="template-reason"
-          className="drawer-input drawer-textarea"
-          value={form.reason}
-          onChange={(e) => handleChange("reason", e.target.value)}
-          placeholder=" "
-          rows={2}
-          aria-label="Reason for creating this template (optional)"
-        />
       </div>
 
       <div className="drawer-field">
@@ -334,7 +281,9 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
           {showControlDropdown && (
             <div className="drawer-multiselect-dropdown">
               {loading ? (
-                <div className="drawer-multiselect-loading">Loading controls...</div>
+                <div className="drawer-multiselect-loading">
+                  <LoadingSpinner label="Loading controls..." />
+                </div>
               ) : filteredControls.length === 0 ? (
                 <div className="drawer-multiselect-empty">
                   {controlSearchQuery ? "No controls match your search" : "No controls available"}
@@ -369,6 +318,25 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, editTempl
         {form.selectedControlIds.size > 0 && (
           <div className="drawer-selected-controls-summary">
             <strong>{form.selectedControlIds.size}</strong> control{form.selectedControlIds.size !== 1 ? 's' : ''} selected
+            {selectedControls.length > 0 && (
+              <ul className="drawer-selected-controls-list">
+                {selectedControls.map((control) => (
+                  <li key={control.id}>
+                    <span className="drawer-multiselect-code">{control.code}</span>
+                    <span className="drawer-multiselect-title">{control.title}</span>
+                    <button
+                      type="button"
+                      className="drawer-selected-controls-remove"
+                      onClick={() => handleControlToggle(control.id)}
+                      aria-label={`Remove ${control.code}`}
+                      title="Remove"
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>

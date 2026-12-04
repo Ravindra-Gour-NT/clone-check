@@ -267,6 +267,91 @@ class DepartmentServiceTest {
     }
 
     @Test
+    void departmentHeadCanReadTheirOrganizationDepartments() {
+        Organization organization = organization(8L);
+        User deptHead = user(UserRole.DEPARTMENT_HEAD, organization);
+        OrganizationDepartment assignment = OrganizationDepartment.builder()
+                .organization(organization)
+                .department(Department.builder().id(25L).name("IT").build())
+                .isActive(true)
+                .build();
+
+        when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(deptHead));
+        when(organizationDepartmentRepository.findAllForOrganization(8L))
+                .thenReturn(List.of(assignment));
+
+        List<DepartmentResponseDto> response = departmentService.getAllDepartments();
+
+        assertEquals(1, response.size());
+        assertEquals(8L, response.get(0).getOrganizationId());
+    }
+
+    @Test
+    void managedDepartmentListReturnsOnlyActiveDepartmentsHeadedByCurrentUser() {
+        Organization organization = organization(8L);
+        User deptHead = User.builder()
+                .userId(34L)
+                .email(ACTOR_EMAIL)
+                .role(UserRole.DEPARTMENT_HEAD)
+                .organization(organization)
+                .isActive(true)
+                .build();
+        User otherHead = User.builder()
+                .userId(35L)
+                .firstName("Other")
+                .lastName("Head")
+                .build();
+        List<OrganizationDepartment> assignments = List.of(
+                OrganizationDepartment.builder()
+                        .organization(organization)
+                        .department(Department.builder().id(25L).name("IT").build())
+                        .headUser(deptHead)
+                        .isActive(true)
+                        .build(),
+                OrganizationDepartment.builder()
+                        .organization(organization)
+                        .department(Department.builder().id(28L).name("Security").build())
+                        .headUser(deptHead)
+                        .isActive(true)
+                        .build(),
+                OrganizationDepartment.builder()
+                        .organization(organization)
+                        .department(Department.builder().id(26L).name("Finance").build())
+                        .headUser(deptHead)
+                        .isActive(false)
+                        .build(),
+                OrganizationDepartment.builder()
+                        .organization(organization)
+                        .department(Department.builder().id(27L).name("HR").build())
+                        .headUser(otherHead)
+                        .isActive(true)
+                        .build());
+        when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(deptHead));
+        when(organizationDepartmentRepository.findAllForOrganization(8L))
+                .thenReturn(assignments);
+
+        List<DepartmentResponseDto> response = departmentService.getManagedDepartments();
+
+        assertEquals(2, response.size());
+        assertEquals(25L, response.get(0).getId());
+        assertEquals(34L, response.get(0).getHeadUserId());
+    }
+
+    @Test
+    void departmentHeadCannotCreateDepartment() {
+        User deptHead = user(UserRole.DEPARTMENT_HEAD, organization(8L));
+        when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(deptHead));
+        DepartmentRequestDto request = new DepartmentRequestDto();
+        request.setName("Legal");
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> departmentService.createDepartment(request)
+        );
+        verifyNoInteractions(departmentRepository);
+    }
+
+    @Test
     void portalAdminListContainsOnlyGlobalDepartments() {
         User portalAdmin = user(UserRole.PORTAL_ADMIN, null);
         when(userRepository.findByEmail(ACTOR_EMAIL))

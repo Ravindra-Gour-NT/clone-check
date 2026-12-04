@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 @Repository
 public interface TrustServicesCriteriaRepository
@@ -23,4 +24,10 @@ public interface TrustServicesCriteriaRepository
 
     @Query("SELECT DISTINCT t FROM TrustServicesCriteria t LEFT JOIN FETCH t.policy LEFT JOIN FETCH t.createdBy LEFT JOIN FETCH t.updatedBy WHERE t.trustServicesCriteriaId = :id")
     Optional<TrustServicesCriteria> findByIdWithAssociations(@Param("id") Long id);
+
+    @Query("SELECT DISTINCT t FROM TrustServicesCriteria t LEFT JOIN FETCH t.policy LEFT JOIN FETCH t.createdBy LEFT JOIN FETCH t.updatedBy WHERE t.trustServicesCriteriaId IN :ids")
+    List<TrustServicesCriteria> findByIdsWithAssociations(@Param("ids") Collection<Long> ids);
+
+    @Query("SELECT DISTINCT t FROM TrustServicesCriteria t LEFT JOIN FETCH t.policy LEFT JOIN FETCH t.createdBy LEFT JOIN FETCH t.updatedBy WHERE t.policy.policyId IN :policyIds")
+    List<TrustServicesCriteria> findByPolicyIdsWithAssociations(@Param("policyIds") Collection<Long> policyIds);
 }

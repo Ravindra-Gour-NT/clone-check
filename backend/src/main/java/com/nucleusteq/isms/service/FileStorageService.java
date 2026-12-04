@@ -11,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.UUID;
@@ -45,12 +46,20 @@ public class FileStorageService {
         if (!dir.exists())
             dir.mkdirs();
 
-        String filename =
-                UUID.randomUUID()
-                        + "_"
-                        + file.getOriginalFilename();
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename != null) {
+            int lastSeparator = Math.max(
+                    originalFilename.lastIndexOf('/'),
+                    originalFilename.lastIndexOf('\\'));
+            originalFilename = originalFilename.substring(lastSeparator + 1).trim();
+        }
+        if (originalFilename == null || originalFilename.isEmpty()) {
+            throw new ResourceNotFoundException("Invalid filename");
+        }
+        String filename = UUID.randomUUID() + "_" + originalFilename;
 
-        if(!(filename.endsWith(".pdf") || filename.endsWith(".docx")))
+        String lowercaseFilename = filename.toLowerCase(java.util.Locale.ROOT);
+        if (!(lowercaseFilename.endsWith(".pdf") || lowercaseFilename.endsWith(".docx")))
             throw new ResourceNotFoundException("Only PDF/DOCX allowed");
 
         String path = uploadDir + filename;
@@ -58,6 +67,20 @@ public class FileStorageService {
 
         return "uploads/policies/" + filename;
 
+    }
+
+    public Resource getPolicyFileResource(String key) throws IOException {
+        if (key == null || key.isBlank()) {
+            throw new ResourceNotFoundException("Policy file not found");
+        }
+        Path workingDirectory = Paths.get(System.getProperty("user.dir")).toRealPath();
+        Path policyDirectory = workingDirectory.resolve("uploads")
+                .resolve("policies").toRealPath();
+        Path file = workingDirectory.resolve(key).toRealPath();
+        if (!file.startsWith(policyDirectory) || !Files.isRegularFile(file)) {
+            throw new ResourceNotFoundException("Policy file not found");
+        }
+        return new org.springframework.core.io.UrlResource(file.toUri());
     }
 
     /**

@@ -297,6 +297,97 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("BAD_REQUEST", errorDetails));
     }
 
+    /** Another user changed the same record first (JPA @Version, edge case #30). */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Object>> handleOptimisticLock(
+            org.springframework.orm.ObjectOptimisticLockingFailureException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Concurrent update rejected on {}: {}", request.getRequestURI(), ex.getMessage());
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.CONFLICT.value())
+                .errorCode("CONFLICT")
+                .message("This item was changed by someone else. Refresh and try again.")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("CONFLICT", errorDetails));
+    }
+
+    /**
+     * Client mistakes that the catch-all handler used to report as 500:
+     * missing query parameter / multipart part -> 400, wrong HTTP method -> 405.
+     */
+    @ExceptionHandler({
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class
+    })
+    public ResponseEntity<ApiResponse<Object>> handleMissingRequestPart(Exception ex, HttpServletRequest request) {
+        return clientError(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException ex,
+            HttpServletRequest request
+    ) {
+        return clientError(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", ex.getMessage(), request);
+    }
+
+    private ResponseEntity<ApiResponse<Object>> clientError(
+            HttpStatus status, String code, String message, HttpServletRequest request) {
+        log.warn("{} on {}: {}", code, request.getRequestURI(), message);
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(status.value())
+                .errorCode(code)
+                .message(message)
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(status).body(ApiResponse.error(code, errorDetails));
+    }
+
+    /** Upload larger than spring.servlet.multipart.max-file-size. */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.PAYLOAD_TOO_LARGE.value())
+                .errorCode("PAYLOAD_TOO_LARGE")
+                .message("File size exceeds the upload limit")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiResponse.error("PAYLOAD_TOO_LARGE", errorDetails));
+    }
+
+    /**
+     * Missing or malformed JSON body (e.g. a reject call without its required comment body).
+     * Previously fell through to the generic handler and returned 500.
+     */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Object>> handleUnreadableBody(
+            org.springframework.http.converter.HttpMessageNotReadableException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Unreadable request body on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+
+        ErrorDetails errorDetails = ErrorDetails.withTimestamp()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .errorCode("BAD_REQUEST")
+                .message("Request body is missing or is not valid JSON")
+                .path(request.getRequestURI())
+                .traceId(generateTraceId())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("BAD_REQUEST", errorDetails));
+    }
+
     /**
      * Handles resource not found (e.g. entity not found, invalid file type).
      * Returns 404 with the exception message so the client can display it.

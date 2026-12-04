@@ -1,0 +1,448 @@
+package com.nucleusteq.isms.service;
+
+import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
+import com.nucleusteq.isms.dto.workflow.CollectorAssignRequest;
+import com.nucleusteq.isms.dto.workflow.EvidenceSubmitRequest;
+import com.nucleusteq.isms.dto.workflow.StatusTransitionRequest;
+import com.nucleusteq.isms.enums.ProjectControlStatus;
+import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.enums.WorkflowQueueStage;
+import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
+import com.nucleusteq.isms.model.*;
+import com.nucleusteq.isms.repository.*;
+import com.nucleusteq.isms.security.AuthorizationContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class WorkflowFsmServiceTest {
+
+    @Mock private ProjectControlRepository projectControlRepository;
+    @Mock private CollectorAssignmentRepository collectorAssignmentRepository;
+    @Mock private EvidenceRepository evidenceRepository;
+    @Mock private StatusHistoryRepository statusHistoryRepository;
+    @Mock private UserRepository userRepository;
+    @Mock private UserRoleMappingRepository userRoleMappingRepository;
+    @Mock private AuthorizationService authorizationService;
+    @Mock private ProjectControlHelper helper;
+    @Mock private FileStorageService fileStorageService;
+
+    @InjectMocks
+    private WorkflowFsmService workflowService;
+
+    private Organization org;
+    private Department dept;
+    private User deptHead;
+    private User collector;
+    private User auditor;
+    private ProjectControl control;
+
+    @BeforeEach
+    void setUp() {
+        org = Organization.builder().id(1L).name("Acme").build();
+        dept = Department.builder().id(5L).name("IT").build();
+        deptHead = User.builder().userId(10L).firstName("Dept").lastName("Head").organization(org).isActive(true).build();
+        collector = User.builder().userId(20L).firstName("Jane").lastName("Collector").organization(org).isActive(true).build();
+        auditor = User.builder().userId(30L).firstName("Ext").lastName("Auditor").organization(org).isActive(true).build();
+
+        control = ProjectControl.builder()
+                .id(50L)
+                .organization(org)
+                .assignedDept(dept)
+                .currentStatus(ProjectControlStatus.ALLOCATED_DEPT.name())
+                .isDisabled(false)
+                .build();
+    }
+
+    @Test
+    void assignCollector_happyPath_transitionsToAllocatedCollector() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        when(userRepository.findById(20L)).thenReturn(Optional.of(collector));
+        when(userRoleMappingRepository.findByUser_UserIdAndOrganization_Id(20L, 1L))
+                .thenReturn(List.of(roleMapping("EVIDENCE_COLLECTOR", dept)));
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(collectorAssignmentRepository
+                .findFirstByProjectControlIdOrderByAssignedAtDescIdDesc(50L))
+                .thenReturn(Optional.empty());
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).currentStatus("ALLOCATED_COLLECTOR").build());
+
+        CollectorAssignRequest req = CollectorAssignRequest.builder().collectorUserId(20L).build();
+        ProjectControlDto res = workflowService.assignCollector(10L, 50L, req);
+
+        assertThat(res.getCurrentStatus()).isEqualTo("ALLOCATED_COLLECTOR");
+        assertThat(control.getAssignedUser()).isEqualTo(collector);
+        verify(collectorAssignmentRepository).save(any(CollectorAssignment.class));
+        verify(helper).recordStatusHistory(eq(control), eq("ALLOCATED_DEPT"), eq("ALLOCATED_COLLECTOR"), eq(deptHead), anyString());
+    }
+
+    @Test
+    void assignCollector_updatesExistingAssignmentInsteadOfInsertingDuplicate() {
+        User previousCollector = User.builder()
+                .userId(21L)
+                .firstName("Previous")
+                .lastName("Collector")
+                .organization(org)
+                .isActive(true)
+                .build();
+        CollectorAssignment existingAssignment = CollectorAssignment.builder()
+                .id(100L)
+                .projectControl(control)
+                .user(previousCollector)
+                .assignedBy(deptHead)
+                .build();
+        control.setCurrentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        when(userRepository.findById(20L)).thenReturn(Optional.of(collector));
+        when(userRoleMappingRepository.findByUser_UserIdAndOrganization_Id(20L, 1L))
+                .thenReturn(List.of(roleMapping("EVIDENCE_COLLECTOR", dept)));
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(collectorAssignmentRepository
+                .findFirstByProjectControlIdOrderByAssignedAtDescIdDesc(50L))
+                .thenReturn(Optional.of(existingAssignment));
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder()
+                .id(50L)
+                .currentStatus("ALLOCATED_COLLECTOR")
+                .build());
+
+        workflowService.assignCollector(10L, 50L,
+                CollectorAssignRequest.builder().collectorUserId(20L).build());
+
+        verify(collectorAssignmentRepository).save(existingAssignment);
+        assertThat(existingAssignment.getUser()).isEqualTo(collector);
+        assertThat(existingAssignment.getAssignedBy()).isEqualTo(deptHead);
+        verify(helper).recordStatusHistory(
+                eq(control),
+                eq("ALLOCATED_COLLECTOR"),
+                eq("ALLOCATED_COLLECTOR"),
+                eq(deptHead),
+                anyString());
+    }
+
+    @Test
+    void submitEvidence_happyPath_savesEvidenceAndTransitionsToSubmitted() {
+        control.setCurrentStatus(ProjectControlStatus.SELF_REVIEW.name());
+        control.setAssignedUser(collector);
+
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).currentStatus("SUBMITTED").build());
+
+        EvidenceSubmitRequest req = EvidenceSubmitRequest.builder()
+                .fileUrl("https://storage.example.com/policy.pdf")
+                .fileName("policy.pdf")
+                .description("Approved security policy PDF")
+                .build();
+
+        ProjectControlDto res = workflowService.submitEvidence(10L, 50L, req);
+
+        assertThat(res.getCurrentStatus()).isEqualTo("SUBMITTED");
+        verify(evidenceRepository).save(any(Evidence.class));
+        verify(helper).recordStatusHistory(eq(control), eq("SELF_REVIEW"), eq("SUBMITTED"), eq(collector), anyString());
+    }
+
+    @Test
+    void submitEvidence_byUnassignedCollector_throwsAccessDenied() {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        control.setAssignedUser(collector); // userId 20
+
+        User otherCollector = User.builder().userId(99L).build();
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(otherCollector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(99L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+
+        EvidenceSubmitRequest req = EvidenceSubmitRequest.builder()
+                .fileUrl("https://example.com/a.pdf").fileName("a.pdf").description("Some evidence").build();
+
+        assertThatThrownBy(() -> workflowService.submitEvidence(10L, 50L, req))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("assigned to you");
+    }
+
+    @Test
+    void deptReviewReject_withoutComment_throwsIllegalArgument() {
+        control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+
+        StatusTransitionRequest req = StatusTransitionRequest.builder().comment("   ").build();
+
+        assertThatThrownBy(() -> workflowService.deptReviewReject(10L, 50L, req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("comment explaining the reason is required");
+    }
+
+    @Test
+    void externalReviewAccept_happyPath_finalizesControl() {
+        control.setCurrentStatus(ProjectControlStatus.EXTERNAL_REVIEW.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(auditor);
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).currentStatus("FINALIZED").build());
+
+        ProjectControlDto res = workflowService.externalReviewAccept(10L, 50L,
+                StatusTransitionRequest.builder().comment("Verified compliant").build());
+
+        assertThat(res.getCurrentStatus()).isEqualTo("FINALIZED");
+        assertThat(control.getCurrentStatus()).isEqualTo("FINALIZED");
+        verify(helper).recordStatusHistory(control, "EXTERNAL_REVIEW", "EXTERNAL_ACCEPTED", auditor, "Verified compliant");
+        verify(helper).recordStatusHistory(control, "EXTERNAL_ACCEPTED", "FINALIZED", auditor,
+                "Finalized and locked after external acceptance");
+    }
+
+    @Test
+    void externalReviewAccept_beforeExternalReviewStarted_isRejected() {
+        control.setCurrentStatus(ProjectControlStatus.INTERNAL_ACCEPTED.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(auditor);
+
+        assertThatThrownBy(() -> workflowService.externalReviewAccept(10L, 50L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("INTERNAL_ACCEPTED to EXTERNAL_ACCEPTED");
+    }
+
+    @Test
+    void startExternalReview_movesInternalAcceptedToExternalReview() {
+        control.setCurrentStatus(ProjectControlStatus.INTERNAL_ACCEPTED.name());
+        stubTransition(auditor);
+
+        workflowService.startExternalReview(10L, 50L, null);
+
+        assertThat(control.getCurrentStatus()).isEqualTo("EXTERNAL_REVIEW");
+        verify(helper).recordStatusHistory(control, "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", auditor,
+                "External review started");
+    }
+
+    @Test
+    void externalReviewGap_returnsControlToDeptReview() {
+        control.setCurrentStatus(ProjectControlStatus.EXTERNAL_REVIEW.name());
+        stubTransition(auditor);
+
+        workflowService.externalReviewGap(10L, 50L, StatusTransitionRequest.builder().comment("Log retention gap").build());
+
+        assertThat(control.getCurrentStatus()).isEqualTo("DEPT_REVIEW");
+    }
+
+    @Test
+    void deptReviewAccept_sendsControlToOrgReview() {
+        control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        stubTransition(deptHead);
+
+        workflowService.deptReviewAccept(10L, 50L, null);
+
+        assertThat(control.getCurrentStatus()).isEqualTo("ORG_REVIEW");
+    }
+
+    @Test
+    void orgReviewAccept_movesToInternalAccepted() {
+        control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
+        stubTransition(deptHead);
+
+        workflowService.orgReviewAccept(10L, 50L, null);
+
+        assertThat(control.getCurrentStatus()).isEqualTo("INTERNAL_ACCEPTED");
+    }
+
+    @Test
+    void orgReviewReject_withoutComment_throwsIllegalArgument() {
+        control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+
+        assertThatThrownBy(() -> workflowService.orgReviewReject(10L, 50L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("comment explaining the reason is required");
+    }
+
+    @Test
+    void assignCollector_withoutDepartment_isRejected() {
+        control.setAssignedDept(null);
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(1L).roles(Set.of(UserRoleType.ORG_ADMIN)).build());
+
+        assertThatThrownBy(() -> workflowService.assignCollector(10L, 50L,
+                CollectorAssignRequest.builder().collectorUserId(20L).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("department before assigning a collector");
+    }
+
+    @Test
+    void assignCollector_userWithoutCollectorRoleInDepartment_isRejected() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(1L).roles(Set.of(UserRoleType.ORG_ADMIN)).build());
+        when(userRepository.findById(20L)).thenReturn(Optional.of(collector));
+        Department otherDept = Department.builder().id(9L).name("HR").build();
+        when(userRoleMappingRepository.findByUser_UserIdAndOrganization_Id(20L, 1L))
+                .thenReturn(List.of(roleMapping("EVIDENCE_COLLECTOR", otherDept), roleMapping("DEPT_HEAD", dept)));
+
+        assertThatThrownBy(() -> workflowService.assignCollector(10L, 50L,
+                CollectorAssignRequest.builder().collectorUserId(20L).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("EVIDENCE_COLLECTOR role in department 'IT'");
+    }
+
+    @Test
+    void getQueue_deptHeadSeesOnlyOwnDepartments() {
+        when(authorizationService.getCurrentContext()).thenReturn(AuthorizationContext.builder()
+                .userId(10L).organizationId(1L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        when(projectControlRepository.findQueueForDepartments(eq(1L), any(), eq(Set.of(5L)))).thenReturn(List.of(control));
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).build());
+
+        assertThat(workflowService.getQueue(WorkflowQueueStage.DEPT_REVIEW, null)).hasSize(1);
+        verify(projectControlRepository, never()).findQueue(any(), any());
+    }
+
+    @Test
+    void getQueue_orgAdminSeesWholeOrganizationAndSkipsControlsWithoutDepartment() {
+        ProjectControl noDept = ProjectControl.builder().id(51L).organization(org)
+                .currentStatus("ALLOCATED_DEPT").isDisabled(false).build();
+        when(authorizationService.getCurrentContext()).thenReturn(AuthorizationContext.builder()
+                .userId(1L).organizationId(1L).roles(Set.of(UserRoleType.ORG_ADMIN)).build());
+        when(projectControlRepository.findQueue(eq(1L), any())).thenReturn(List.of(control, noDept));
+        when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).build());
+
+        assertThat(workflowService.getQueue(WorkflowQueueStage.ASSIGNMENT, null)).hasSize(1);
+    }
+
+    @Test
+    void getQueue_collectorCannotOpenReviewQueue() {
+        when(authorizationService.getCurrentContext()).thenReturn(AuthorizationContext.builder()
+                .userId(20L).organizationId(1L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+
+        assertThatThrownBy(() -> workflowService.getQueue(WorkflowQueueStage.DEPT_REVIEW, null))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void getQueue_portalAdminMustPassOrganization() {
+        when(authorizationService.getCurrentContext()).thenReturn(AuthorizationContext.builder()
+                .userId(99L).roles(Set.of(UserRoleType.PORTAL_ADMIN)).build());
+
+        assertThatThrownBy(() -> workflowService.getQueue(WorkflowQueueStage.ORG_REVIEW, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("organizationId is required");
+    }
+
+    @Test
+    void uploadEvidence_pdfUnder5Mb_isStored() throws Exception {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        stubUploadAccess();
+        MockMultipartFile pdf = new MockMultipartFile("file", "backup-policy.pdf", "application/pdf", new byte[1024]);
+        when(fileStorageService.saveEvidenceFile(pdf, 50L, 0L)).thenReturn("50/0/uuid_backup-policy.pdf");
+
+        var res = workflowService.uploadEvidenceFile(10L, 50L, pdf);
+
+        assertThat(res.getFileUrl()).isEqualTo("50/0/uuid_backup-policy.pdf");
+        assertThat(res.getFileName()).isEqualTo("backup-policy.pdf");
+        assertThat(control.getCurrentStatus()).isEqualTo("IN_PROGRESS"); // upload alone does not transition
+    }
+
+    @Test
+    void uploadEvidence_nonPdf_isRejected() {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        stubUploadAccess();
+        MockMultipartFile png = new MockMultipartFile("file", "screenshot.png", "image/png", new byte[10]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, png))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Only PDF");
+    }
+
+    @Test
+    void uploadEvidence_over5Mb_returns413() {
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        stubUploadAccess();
+        MockMultipartFile big = new MockMultipartFile("file", "big.pdf", "application/pdf",
+                new byte[(int) WorkflowFsmService.MAX_EVIDENCE_BYTES + 1]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, big))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("5MB");
+    }
+
+    @Test
+    void uploadEvidence_beforeWorkStarted_isRejected() {
+        control.setCurrentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name());
+        stubUploadAccess();
+        MockMultipartFile pdf = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[10]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, pdf))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("IN_PROGRESS or SELF_REVIEW");
+    }
+
+    @Test
+    void downloadEvidence_fromAnotherControl_isNotFound() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        ProjectControl other = ProjectControl.builder().id(77L).build();
+        when(evidenceRepository.findById(9L)).thenReturn(Optional.of(Evidence.builder().id(9L).projectControl(other).build()));
+
+        assertThatThrownBy(() -> workflowService.loadEvidenceForDownload(10L, 50L, 9L))
+                .isInstanceOf(com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException.class);
+    }
+
+    private void stubUploadAccess() {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).build());
+    }
+
+    private void stubTransition(User actor) {
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(actor);
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(helper.mapToDto(control)).thenAnswer(inv -> ProjectControlDto.builder()
+                .id(50L).currentStatus(control.getCurrentStatus()).build());
+    }
+
+    private UserRoleMapping roleMapping(String roleName, Department department) {
+        Role role = new Role();
+        role.setName(roleName);
+        UserRoleMapping mapping = new UserRoleMapping();
+        mapping.setRole(role);
+        mapping.setDepartment(department);
+        return mapping;
+    }
+
+    @Test
+    void invalidStateTransition_throwsIllegalArgument() {
+        control.setCurrentStatus(ProjectControlStatus.ALLOCATED_DEPT.name()); // cannot jump straight to FINALIZED
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(auditor);
+
+        assertThatThrownBy(() -> workflowService.externalReviewAccept(10L, 50L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid state transition");
+    }
+}

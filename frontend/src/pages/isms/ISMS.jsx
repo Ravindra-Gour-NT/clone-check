@@ -1,7 +1,6 @@
 import React from "react"
 import { Navigate } from "react-router-dom"
 import { useSelector } from "react-redux"
-import { Button } from "../../components/button/Button.jsx"
 import { useLocation, Link } from "react-router-dom"
 import Header from "../../components/Header.jsx"
 
@@ -16,8 +15,9 @@ import { ProjectsContent } from "./ProjectsContent.jsx"
 import { ProjectScopingContent } from "./ProjectScopingContent.jsx"
 import { MyTasksContent } from "./MyTasksContent.jsx"
 import { ReviewQueueContent } from "./ReviewQueueContent.jsx"
-import { OrganizationsContent } from "./OrganizationsContent.jsx"
+import { OrganizationProfileContent, OrganizationsContent } from "./OrganizationsContent.jsx"
 import { DepartmentsContent } from "./DepartmentsContent.jsx"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 
 import "../../assets/css/custom-css/Dashboard.css"
 import "../../assets/css/custom-css/ISMS.css"
@@ -52,6 +52,7 @@ const SIDEBAR_ITEMS = [
     label: "Project Templates",
     path: "/isms/project-templates",
     icon: "template",
+    portalAdminOnly: true,
   },
   {
     key: "project-scoping",
@@ -133,35 +134,13 @@ const ICON_MAP = {
 function ISMS() {
   const location = useLocation()
 
-  const { role, userObj } = useSelector(
+  const { userObj } = useSelector(
     (state) => state.user || {}
   )
 
-  const roleValue =
-    role ??
-    userObj?.role ??
-    userObj?.data?.role
-
-  const currentRole =
-    typeof roleValue === "string"
-      ? roleValue
-          .trim()
-          .toUpperCase()
-          .replace(/^ROLE_/, "")
-      : String(
-          roleValue?.roleName ??
-          roleValue?.name ??
-          roleValue?.authority ??
-          ""
-        )
-          .trim()
-          .toUpperCase()
-          .replace(/^ROLE_/, "")
-
-  const isPortalAdmin = [
-    "ADMIN",
-    "PORTAL_ADMIN",
-  ].includes(currentRole)
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead = hasAnyRole(claims, "DEPT_HEAD")
   const organizationName =
     userObj?.organizationName ??
     userObj?.organization?.name ??
@@ -170,6 +149,12 @@ function ISMS() {
 
   if (
     location.pathname.startsWith("/isms/organizations") &&
+    !isPortalAdmin
+  ) {
+    return <Navigate to="/dashboard" replace />
+  }
+  if (
+    location.pathname.startsWith("/isms/project-templates") &&
     !isPortalAdmin
   ) {
     return <Navigate to="/dashboard" replace />
@@ -184,6 +169,12 @@ function ISMS() {
 
   const controlIdFromUrl = controlDetailMatch
     ? controlDetailMatch[1]
+    : null
+  const organizationProfileMatch = pathname.match(
+    /^\/isms\/organizations\/([^/]+)$/
+  )
+  const organizationIdFromUrl = organizationProfileMatch
+    ? organizationProfileMatch[1]
     : null
 
   const activeSidebarKey = (() => {
@@ -219,7 +210,9 @@ function ISMS() {
             {SIDEBAR_ITEMS
               .filter(
                 (item) =>
-                  !item.adminOnly || isPortalAdmin
+                  (!item.adminOnly || isPortalAdmin) &&
+                  (!item.portalAdminOnly || isPortalAdmin) &&
+                  !(isDepartmentHead && ["projects", "departments"].includes(item.key))
               )
               .map((item) => {
                 const iconSrc =
@@ -261,6 +254,8 @@ function ISMS() {
             <ControlDetailView
               controlId={controlIdFromUrl}
             />
+          ) : organizationIdFromUrl ? (
+            <OrganizationProfileContent organizationId={organizationIdFromUrl} />
           ) : activeSidebarKey === "projects" ? (
             <ProjectsContent />
           ) : activeSidebarKey === "project-templates" ? (

@@ -4,6 +4,7 @@ import { Button } from "../../components/button/Button.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import iconEye from "../../assets/icons/eye.svg"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js";
@@ -427,7 +428,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   if (loading) {
     return (
         <div className="control-detail-view control-detail-view--loading">
-          <p>Loading control…</p>
+          <LoadingSpinner label="Loading control..." size="large" />
         </div>
     )
   }
@@ -763,8 +764,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                   <div className="control-detail-view__attached-file-actions">
                                     <Button
                                         variant="icon"
-                                        icon={iconEye}
-                                        aria-label={isDownloading ? "Opening…" : "View"}
+                                        icon={isDownloading ? undefined : iconEye}
+                                        loading={isDownloading}
+                                        aria-label="View"
                                         title="View"
                                         className="control-detail-view__attached-action-btn"
                                         onClick={() => handleViewEvidenceFile(ev.id, att.id)}
@@ -775,7 +777,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                         className="control-detail-view__attached-remove"
                                         onClick={() => handleDeleteEvidenceFile(ev.id, att.id)}
                                         disabled={isBusy}
+                                        aria-busy={isRemoving || undefined}
                                     >
+                                      {isRemoving && <LoadingSpinner size="small" />}
                                       {isRemoving ? "Removing…" : "Remove"}
                                     </button>
                                   </div>
@@ -791,7 +795,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                   evidenceFileInputRef.current?.click()
                                 }}
                                 disabled={isUploading}
+                                aria-busy={isUploading || undefined}
                             >
+                              {isUploading && <LoadingSpinner size="small" />}
                               {isUploading ? "Uploading…" : "Attach file"}
                             </button>
                           </div>

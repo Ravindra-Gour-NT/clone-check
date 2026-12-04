@@ -8,6 +8,7 @@
  */
 import React, { useRef } from "react"
 import { Toggle } from "../../../components/toggle/Toggle.jsx"
+import { LoadingSpinner } from "../../../components/loading-spinner/LoadingSpinner.jsx"
 import { getInitials, getUserRoles, getDepartmentDisplay } from "../utils/usersHelpers.js"
 import { ROLE_LABELS } from "../constants/usersConstants.js"
 
@@ -18,6 +19,7 @@ import { ROLE_LABELS } from "../constants/usersConstants.js"
  * @param {boolean}  props.loading            - Show loading state?
  * @param {string}   props.searchQuery        - Active search query (for empty message)
  * @param {boolean}  props.canManageUsers     - Whether to show status toggle
+ * @param {Function} props.canToggleUserStatus - Whether this actor can change this user's status
  * @param {number}   props.page               - Current 1-based page (for row numbering)
  * @param {number}   props.pageSize           - Items per page (for row numbering)
  * @param {Function} props.onToggleStatus     - (user) => void
@@ -29,6 +31,7 @@ export function UsersTable({
   loading,
   searchQuery,
   canManageUsers,
+  canToggleUserStatus,
   page,
   pageSize,
   onToggleStatus,
@@ -58,7 +61,9 @@ export function UsersTable({
   if (loading) {
     return (
       <div className="users-table-wrap">
-        <div className="users-loading">Loading users…</div>
+        <div className="users-loading">
+          <LoadingSpinner label="Loading users..." size="large" />
+        </div>
       </div>
     )
   }
@@ -177,7 +182,7 @@ export function UsersTable({
                       />
                       {isActive ? "Active" : "Inactive"}
                     </span>
-                    {canManageUsers && (
+                    {canManageUsers && (!canToggleUserStatus || canToggleUserStatus(user)) && (
                       <Toggle
                         checked={isActive}
                         onChange={() => onToggleStatus(user)}

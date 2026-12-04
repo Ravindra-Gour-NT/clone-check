@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
+import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
@@ -9,6 +10,7 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
 import iconEye from "../../assets/icons/eye.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
+import { AllotProjectModal } from "../../components/allot-project-modal/AllotProjectModal.jsx"
 import {
   createOrganization,
   getOrganizations,
@@ -24,6 +26,7 @@ import {
   getCountryStates,
 } from "../../service/locationApi.js"
 import "./organizations-content.css"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
 
 const EMPTY_FORM = {
@@ -142,6 +145,7 @@ export function OrganizationsContent() {
   const [submitting, setSubmitting] = useState(false)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
+  const [allotOrg, setAllotOrg] = useState(null)
   const mockMode = organizationApiUsesMockData()
 
   const loadLocationCountries = useCallback(async () => {
@@ -485,7 +489,18 @@ const handleView = async (row) => {
 
   const columns = [
     { id: "id", label: "ID" },
-    { id: "name", label: "Organization" },
+    {
+      id: "name",
+      label: "Organization",
+      renderCell: (_, row) => (
+        <Link
+          className="organizations-name-link"
+          to={`/isms/organizations/${row.id}`}
+        >
+          {row.name ?? row.organization?.name ?? `Organization #${row.id}`}
+        </Link>
+      ),
+    },
     { id: "planType", label: "Plan" },
     {
       id: "status",
@@ -544,19 +559,33 @@ const handleView = async (row) => {
         </label>
       </div>
 
-      {loading ? <div className="organizations-state">Loading organizations…</div> : tableRows.length ? (
+      {loading ? (
+        <div className="organizations-state">
+          <LoadingSpinner label="Loading organizations..." size="large" />
+        </div>
+      ) : tableRows.length ? (
         <div className="organizations-table-wrap">
         <Table key={`${statusFilter}:${searchQuery}`} columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
           <div className="organizations-row-actions">
             <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
             <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
+            {String(row.status || "").toUpperCase() === "ACTIVE" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAllotOrg(row)}
+                title="Allot Project Template"
+              >
+                Allot Project
+              </Button>
+            )}
           </div>
         )} />
         </div>
       ) : <div className="organizations-state"><strong>No organizations found.</strong><p>Try another search/status or add an organization.</p></div>}
 
       <Drawer open={formOpen} onClose={() => setFormOpen(false)} title={editingId ? "Edit Organization" : "Add Organization"} panelClassName="drawer-panel--wide" footer={(
-        <><Button variant="ghost" onClick={() => setFormOpen(false)}>Cancel</Button><Button variant="primary" disabled={submitting} onClick={handleSave}>{submitting ? "Saving…" : editingId ? "Save Changes" : "Create Organization"}</Button></>
+        <><Button variant="ghost" onClick={() => setFormOpen(false)} disabled={submitting}>Cancel</Button><Button variant="primary" loading={submitting} onClick={handleSave}>{editingId ? "Save Changes" : "Create Organization"}</Button></>
       )}>
         <div className="organizations-form-section">
           <h3>Organization Details</h3>
@@ -583,7 +612,7 @@ const handleView = async (row) => {
               label="Country"
               list="organization-country-options"
               value={form.country}
-              hint={countriesLoading ? "Loading countries…" : countriesError}
+              hint={countriesLoading ? <LoadingSpinner size="small" label="Loading countries..." /> : countriesError}
               autoComplete="country-name"
               onChange={handleCountryChange}
             />
@@ -594,7 +623,7 @@ const handleView = async (row) => {
               label="State / Province"
               list="organization-state-options"
               value={form.state}
-              hint={statesLoading ? "Loading state/province suggestions…" : statesError}
+              hint={statesLoading ? <LoadingSpinner size="small" label="Loading state/province suggestions..." /> : statesError}
               onChange={handleStateChange}
             />
             <datalist id="organization-state-options">
@@ -604,7 +633,7 @@ const handleView = async (row) => {
               label="City"
               list="organization-city-options"
               value={form.city}
-              hint={citiesLoading ? "Loading city suggestions…" : citiesError}
+              hint={citiesLoading ? <LoadingSpinner size="small" label="Loading city suggestions..." /> : citiesError}
               onChange={(value) => updateField("city", value)}
             />
             <datalist id="organization-city-options">
@@ -665,7 +694,143 @@ const handleView = async (row) => {
         </div>}
       </Drawer>
 
+      <AllotProjectModal
+        open={!!allotOrg}
+        organization={allotOrg}
+        onClose={() => setAllotOrg(null)}
+        onSuccess={(created) => {
+          setToastMessage(
+            `Project "${created.name}" allotted with ${created.totalControls ?? 0} inherited controls!`
+          )
+          setToastVisible(true)
+        }}
+      />
+
       <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
+    </div>
+  )
+}
+
+export function OrganizationProfileContent({ organizationId }) {
+  const [organization, setOrganization] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError("")
+    getOrganizationById(organizationId)
+      .then((result) => {
+        if (!cancelled) setOrganization(result)
+      })
+      .catch((requestError) => {
+        if (!cancelled) {
+          setError(getOrganizationErrorDetails(requestError, { id: organizationId }).message)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [organizationId])
+
+  if (loading) {
+    return (
+      <div className="organizations-content organizations-state">
+        <LoadingSpinner label="Loading organization profile..." size="large" />
+      </div>
+    )
+  }
+
+  if (error || !organization) {
+    return (
+      <div className="organizations-content">
+        <div className="organizations-profile-heading">
+          <Link className="organizations-back-link" to="/isms/organizations">
+            Back to Organizations
+          </Link>
+          <h2 className="tsc-title">Organization Profile</h2>
+        </div>
+        <div className="organizations-profile-error" role="alert">
+          <strong>Unable to load organization</strong>
+          <p>{error || "Organization not found."}</p>
+        </div>
+      </div>
+    )
+  }
+
+  const name = organization.name ?? organization.organization?.name
+  const status = String(organization.status ?? organization.organization?.status ?? "UNKNOWN").toUpperCase()
+  const planType = organization.planType ?? organization.organization?.planType
+
+  return (
+    <div className="organizations-content organizations-profile">
+      <div className="organizations-profile-heading">
+        <Link className="organizations-back-link" to="/isms/organizations">
+          Back to Organizations
+        </Link>
+        <div>
+          <h2 className="tsc-title">{name || "Organization Profile"}</h2>
+          <p className="organizations-subtitle">
+            Organization #{organization.id} · {planType || "No plan"}
+          </p>
+        </div>
+        <span className={`org-list-status org-list-status--${status.toLowerCase()}`}>
+          {status}
+        </span>
+      </div>
+
+      <div className="organizations-profile-grid">
+        <section className="organizations-profile-card">
+          <h3>Organization Details</h3>
+          <Detail label="Name" value={name} />
+          <Detail label="Organization ID" value={organization.id} />
+          <Detail label="Plan Type" value={planType} />
+          <Detail label="Status" value={status} />
+          <Detail label="Created At" value={formatOrganizationDate(organization.createdAt ?? organization.organization?.createdAt)} />
+          <Detail label="Updated At" value={formatOrganizationDate(organization.updatedAt ?? organization.organization?.updatedAt)} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Point of Contact</h3>
+          <Detail label="Name" value={organization.contact?.name ?? organization.contactName} />
+          <Detail label="Email" value={organization.contact?.email ?? organization.contactEmail} />
+          <Detail label="Phone" value={organization.contact?.phone ?? organization.contactPhone} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Headquarters Address</h3>
+          <Detail label="Address Line" value={organization.address?.addressLine ?? organization.addressLine} />
+          <Detail label="City" value={organization.address?.city ?? organization.city} />
+          <Detail label="State" value={organization.address?.state ?? organization.state} />
+          <Detail label="Country" value={organization.address?.country ?? organization.country} />
+          <Detail label="ZIP/PIN Code" value={organization.address?.zipPinCode ?? organization.zipPinCode} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Organization Admin</h3>
+          <Detail
+            label="Name"
+            value={[
+              organization.orgAdmin?.firstName ?? organization.admin?.firstName,
+              organization.orgAdmin?.middleName ?? organization.admin?.middleName,
+              organization.orgAdmin?.lastName ?? organization.admin?.lastName,
+            ].filter(Boolean).join(" ")}
+          />
+          <Detail label="Email" value={organization.orgAdmin?.email ?? organization.admin?.email ?? organization.orgAdminEmail} />
+          <Detail label="Role" value={organization.orgAdmin?.role ?? organization.admin?.role ?? "ORG_ADMIN"} />
+        </section>
+
+        <section className="organizations-profile-card">
+          <h3>Organization Statistics</h3>
+          <Detail label="Departments" value={organization.stats?.departments ?? organization.departmentCount ?? 0} />
+          <Detail label="Users" value={organization.stats?.users ?? organization.userCount ?? 0} />
+        </section>
+      </div>
     </div>
   )
 }

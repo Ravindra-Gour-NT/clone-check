@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -38,6 +39,11 @@ public class Policy {
     private String filePath;
 
     @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
@@ -60,6 +66,16 @@ public class Policy {
     public enum Status {
         ACTIVE,
         INACTIVE
+    }
+
+    @JsonProperty("organizationId")
+    public Long getOrganizationId() {
+        return organization != null ? organization.getId() : null;
+    }
+
+    @JsonProperty("createdByUserId")
+    public Long getCreatedByUserId() {
+        return createdBy != null ? createdBy.getUserId() : null;
     }
 
     @PrePersist

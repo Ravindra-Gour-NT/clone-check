@@ -9,6 +9,7 @@ import UpdatePassword from "../pages/update-password/UpdatePassword.jsx"
 import Account from "../pages/account/Account.jsx"
 import ISMS from "../pages/isms/ISMS.jsx"
 import Users from "../pages/users/Users.jsx"
+import Profile from "../pages/profile/Profile.jsx"
 
 export function AppRouter() {
   return (
@@ -32,6 +33,15 @@ export function AppRouter() {
           element={
             <ProtectedRoute>
               <Account />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
             </ProtectedRoute>
           }
         />

@@ -14,7 +14,6 @@ import com.nucleusteq.isms.config.CacheConfig;
 import com.nucleusteq.isms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.nucleusteq.isms.utils.AuditConstants;
@@ -33,14 +32,20 @@ public class TrustServicesCriteriaService {
     private final TrustServicesCriteriaRepository repository;
     private final AuditService auditService;
     private final ControlRepository controlRepository;
+    private final OrganizationCatalogScopeService catalogScope;
 
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
+    @Transactional
     public TrustServicesCriteriaResponse create(
             TrustServicesCriteriaRequest request,
             Long userId
     ) {
+        catalogScope.requireCanCreateCustomRecord();
         Policy policy = policyRepository.findById(request.getPolicyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        if (!catalogScope.isPortalAdmin()) {
+            catalogScope.requireCanUsePolicyForCustomControl(policy);
+        }
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -60,25 +65,36 @@ public class TrustServicesCriteriaService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheConfig.CACHE_CRITERIA, key = "'policy-' + (#policyId != null ? #policyId : 'all')")
     public List<TrustServicesCriteriaResponse> getAll(Long policyId) {
-        List<TrustServicesCriteria> list = policyId != null
-                ? repository.findByPolicyIdWithAssociations(policyId)
-                : repository.findAllWithAssociations();
+        List<TrustServicesCriteria> list = catalogScope.visibleCriteria().stream()
+                .filter(criteria -> policyId == null || (criteria.getPolicy() != null
+                        && policyId.equals(criteria.getPolicy().getPolicyId())))
+                .toList();
+        List<com.nucleusteq.isms.model.Control> visibleControls =
+                catalogScope.visibleControls();
         return list.stream()
-                .map(this::mapToResponse)
+                .map(criteria -> mapToResponse(criteria, visibleControls.stream()
+                        .filter(control -> control.getTrustServicesCriteria() != null
+                                && criteria.getTrustServicesCriteriaId().equals(
+                                        control.getTrustServicesCriteria()
+                                                .getTrustServicesCriteriaId()))
+                        .count()))
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheConfig.CACHE_CRITERION, key = "#id")
     public TrustServicesCriteriaResponse getById(Long id) {
         TrustServicesCriteria entity = repository.findByIdWithAssociations(id)
                 .orElseThrow(() -> new ResourceNotFoundException("TSC not found"));
+        if (!catalogScope.canViewCriteria(entity)) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "You cannot access this trust services criterion");
+        }
         return mapToResponse(entity);
     }
 
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
+    @Transactional
     public TrustServicesCriteriaResponse update(
             Long id,
             TrustServicesCriteriaRequest request,
@@ -88,9 +104,13 @@ public class TrustServicesCriteriaService {
                 repository.findById(id)
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("TSC not found"));
+        catalogScope.requireManageCriteria(entity);
 
         Policy policy = policyRepository.findById(request.getPolicyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        if (!catalogScope.isPortalAdmin()) {
+            catalogScope.requireManagePolicy(policy);
+        }
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -132,12 +152,14 @@ public class TrustServicesCriteriaService {
     @Transactional
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
     public void delete(Long id, String reason, Long userId) {
+        TrustServicesCriteria existing = repository.findByIdWithAssociations(id)
+                .orElseThrow(() -> new ResourceNotFoundException("TSC not found"));
+        catalogScope.requireManageCriteria(existing);
         if (controlRepository.existsByTrustServicesCriteria_TrustServicesCriteriaId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Cannot delete mapped TSC");
         }
 
-        TrustServicesCriteria entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Control family not found"));
+        TrustServicesCriteria entity = existing;
 
         // Capture oldd values
         String oldName = entity.getName();
@@ -164,6 +186,7 @@ public class TrustServicesCriteriaService {
     }
 
     @CacheEvict(cacheNames = { CacheConfig.CACHE_CRITERIA, CacheConfig.CACHE_CRITERION }, allEntries = true)
+    @Transactional
     public TrustServicesCriteriaResponse toggleStatus(
             Long id,
             Long userId
@@ -172,6 +195,7 @@ public class TrustServicesCriteriaService {
                 repository.findById(id)
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("TSC not found"));
+        catalogScope.requireManageCriteria(entity);
 
         String oldStatus = entity.getStatus().name();
 
@@ -209,6 +233,19 @@ public class TrustServicesCriteriaService {
     private TrustServicesCriteriaResponse mapToResponse(
             TrustServicesCriteria entity
     ) {
+        long mappedCount = catalogScope.visibleControls().stream()
+                .filter(control -> control.getTrustServicesCriteria() != null
+                        && entity.getTrustServicesCriteriaId().equals(
+                                control.getTrustServicesCriteria()
+                                        .getTrustServicesCriteriaId()))
+                .count();
+        return mapToResponse(entity, mappedCount);
+    }
+
+    private TrustServicesCriteriaResponse mapToResponse(
+            TrustServicesCriteria entity,
+            long mappedCount
+    ) {
         return TrustServicesCriteriaResponse.builder()
                 .id(entity.getTrustServicesCriteriaId())
                 .policyId(entity.getPolicy().getPolicyId())
@@ -219,11 +256,7 @@ public class TrustServicesCriteriaService {
                 .updatedBy(entity.getUpdatedBy().getUserId())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
-                .mappedControlCount(
-                        controlRepository.countByTrustServicesCriteria_TrustServicesCriteriaId(
-                                entity.getTrustServicesCriteriaId()
-                        )
-                )
+                .mappedControlCount(mappedCount)
                 .build();
     }
 }

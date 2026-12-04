@@ -22,9 +22,16 @@ import {
     downloadPolicyFile,
     uploadPolicyFile
 } from "../../service/policyApi.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 
 export function PolicyRepositoryContent() {
   const dialog = useDialog()
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") &&
+    !hasAnyRole(claims, "ORG_ADMIN", "ADMIN", "PORTAL_ADMIN")
+  const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [policiesList, setPoliciesList] = useState([])
   const [searchQuery, setSearchQuery] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
@@ -71,6 +78,8 @@ export function PolicyRepositoryContent() {
           const policies = await getAllPolicies()
           const formatted = policies.map((p) => ({
               id: p.policyId ?? p.id,
+              organizationId: p.organizationId ?? null,
+              createdByUserId: p.createdByUserId ?? null,
               name: p.name,
               description: p.description,
               version:p.version ?? "v1.0",
@@ -88,6 +97,7 @@ export function PolicyRepositoryContent() {
     }
 
   const handleCreatePolicy = async ({ name, description,version,file }) => {
+      if (!canCreateCatalog) return
       try {
           const createdPolicy = await createPolicy({
               name,
@@ -140,6 +150,7 @@ export function PolicyRepositoryContent() {
     isPolicyActive(policy) && (policy.mappedControlCount ?? 0) > 0
 
   const openEditDrawer = (policy) => {
+    if (!canManagePolicy(policy)) return
     setEditingPolicy(policy)
     setEditDrawerOpen(true)
   }
@@ -149,6 +160,7 @@ export function PolicyRepositoryContent() {
   }
 
   const openDeleteDrawer = (policy) => {
+    if (!canManagePolicy(policy)) return
     setPolicyToDelete(policy)
     setDeleteForm({ confirmName: "", reasonForDeletion: "" })
     setDeleteFormErrors({})
@@ -181,7 +193,7 @@ export function PolicyRepositoryContent() {
   }
 
   const handleConfirmDelete = async () => {
-    if (!validateDeleteForm() || !policyToDelete) return
+    if (!validateDeleteForm() || !policyToDelete || !canManagePolicy(policyToDelete)) return
     try {
       await deletePolicy(policyToDelete.id, deleteForm.reasonForDeletion?.trim() || "")
       await loadPolicies()
@@ -218,7 +230,7 @@ export function PolicyRepositoryContent() {
     }
 
   const handleEditPolicy = async (updated) => {
-    if (!editingPolicy) return
+    if (!editingPolicy || !canManagePolicy(editingPolicy)) return
       try {
         // version handling on each update or edit
           const newVersion = incrementVersion(editingPolicy.version)
@@ -238,6 +250,13 @@ export function PolicyRepositoryContent() {
           setToastVisible(true)
       }
   }
+  const canManagePolicy = (policy) => {
+    if (isPortalAdmin) return true
+    if (!policy?.organizationId) return false
+    return !isDepartmentHead ||
+      Number(policy.createdByUserId) === Number(claims.userId)
+  }
+
   return (
     <div className="tsc-content policy-repository">
       <div className="policy-repository-header">
@@ -251,29 +270,35 @@ export function PolicyRepositoryContent() {
             onChange={setSearchQuery}
             aria-label="Search Policies"
           />
-          <Button variant="primary" onClick={openCreateDrawer}>
-            Add New Policy
-          </Button>
+          {canCreateCatalog && (
+            <Button variant="primary" onClick={openCreateDrawer}>
+              Add New Policy
+            </Button>
+          )}
         </div>
       </div>
 
-      <CreatePolicyDrawer
-        open={createDrawerOpen}
-        onClose={closeCreateDrawer}
-        existingNames={policiesList.map((p) => p.name)}
-        onSubmit={handleCreatePolicy}
-      />
+      {canCreateCatalog && (
+        <CreatePolicyDrawer
+          open={createDrawerOpen}
+          onClose={closeCreateDrawer}
+          existingNames={policiesList.map((p) => p.name)}
+          onSubmit={handleCreatePolicy}
+        />
+      )}
 
-      <EditPolicyDrawer
-        open={editDrawerOpen}
-        onClose={closeEditDrawer}
-        policy={editingPolicy}
-        existingNames={policiesList.map((p) => p.name)}
-        onSubmit={handleEditPolicy}
-      />
+      {editingPolicy && canManagePolicy(editingPolicy) && (
+        <EditPolicyDrawer
+          open={editDrawerOpen}
+          onClose={closeEditDrawer}
+          policy={editingPolicy}
+          existingNames={policiesList.map((p) => p.name)}
+          onSubmit={handleEditPolicy}
+        />
+      )}
 
       <Drawer
-        open={deleteDrawerOpen}
+        open={deleteDrawerOpen && canManagePolicy(policyToDelete)}
         onClose={closeDeleteDrawer}
         title="Delete Policy"
         variant="danger"
@@ -382,19 +407,23 @@ export function PolicyRepositoryContent() {
                 </span>
               </div>
               <div className="policy-card-actions">
-                <Button
-                  variant="icon"
-                  icon={iconPencil}
-                  aria-label="Edit Policy"
-                  onClick={() => openEditDrawer(policy)}
-                />
-                <Button
-                  variant="icon"
-                  icon={iconTrash}
-                  aria-label="Delete Policy"
-                  onClick={() => openDeleteDrawer(policy)}
-                  title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : "Delete policy"}
-                />
+                {canManagePolicy(policy) && (
+                  <>
+                    <Button
+                      variant="icon"
+                      icon={iconPencil}
+                      aria-label="Edit Policy"
+                      onClick={() => openEditDrawer(policy)}
+                    />
+                    <Button
+                      variant="icon"
+                      icon={iconTrash}
+                      aria-label="Delete Policy"
+                      onClick={() => openDeleteDrawer(policy)}
+                      title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : "Delete policy"}
+                    />
+                  </>
+                )}
               </div>
             </div>
           </article>
