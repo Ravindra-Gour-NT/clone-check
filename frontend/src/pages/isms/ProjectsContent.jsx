@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from "react"
 import { useSelector } from "react-redux"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
+import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
@@ -16,6 +18,11 @@ import "./projects-content.css"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
 const PAGE_SIZE = 20
+const PROJECT_STATUS_FILTERS = [
+  { value: "ACTIVE", label: "Active" },
+  { value: "INACTIVE", label: "Inactive" },
+  { value: "ALL", label: "All" },
+]
 const EMPTY_FORM = {
   organizationId: "",
   templateId: "",
@@ -39,6 +46,7 @@ function getRoleName(role) {
 }
 
 export function ProjectsContent() {
+  const dialog = useDialog()
   const userState = useSelector((state) => state.user || {})
   const userObj = userState.userObj
   const role = getRoleName(
@@ -55,7 +63,11 @@ export function ProjectsContent() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)
   const [editingProject, setEditingProject] = useState(null)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [searchTerm, setSearchTerm] = useState("")
+  const [statusFilter, setStatusFilter] = useState("ACTIVE")
   const [loading, setLoading] = useState(true)
+  const [projectsLoadFailed, setProjectsLoadFailed] = useState(false)
   const [optionsLoading, setOptionsLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [page, setPage] = useState(1)
@@ -65,14 +77,17 @@ export function ProjectsContent() {
   const [toastMessage, setToastMessage] = useState("")
   const [toastVisible, setToastVisible] = useState(false)
 
-  const loadProjects = useCallback(async (pageNumber) => {
+  const loadProjects = useCallback(async (pageNumber, query, status) => {
     setLoading(true)
+    setProjectsLoadFailed(false)
     setErrorMessage("")
 
     try {
       const response = await getProjects({
         page: pageNumber - 1,
         size: PAGE_SIZE,
+        search: query,
+        status,
       })
       const content = Array.isArray(response) ? response : response.content ?? []
       setProjects(content)
@@ -83,6 +98,7 @@ export function ProjectsContent() {
           : response.totalElements ?? content.length
       )
     } catch (error) {
+      setProjectsLoadFailed(true)
       setErrorMessage(getErrorMessage(error, "Could not load projects."))
     } finally {
       setLoading(false)
@@ -91,11 +107,20 @@ export function ProjectsContent() {
 
   useEffect(() => {
     if (canViewProjects) {
-      loadProjects(page)
+      loadProjects(page, searchTerm, statusFilter)
     } else {
       setLoading(false)
     }
-  }, [canViewProjects, loadProjects, page])
+  }, [canViewProjects, loadProjects, page, searchTerm, statusFilter])
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setPage(1)
+      setSearchTerm(searchQuery.trim())
+    }, 300)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [searchQuery])
 
   const loadAssignmentOptions = async () => {
     setOptionsLoading(true)
@@ -155,7 +180,7 @@ export function ProjectsContent() {
         )
       }
       if (page === 1) {
-        await loadProjects(1)
+        await loadProjects(1, searchTerm, statusFilter)
       } else {
         setPage(1)
       }
@@ -184,7 +209,13 @@ export function ProjectsContent() {
   }
 
   const handleDelete = async (project) => {
-    if (!window.confirm(`Archive "${project.name}"? Its controls and evidence are kept.`)) return
+    const confirmed = await dialog.confirm({
+      title: "Archive project?",
+      message: `Archive "${project.name}"? Its controls and evidence will be kept.`,
+      actionLabel: "Archive",
+      cancelLabel: "Cancel",
+    })
+    if (!confirmed) return
 
     setErrorMessage("")
     try {
@@ -192,11 +223,33 @@ export function ProjectsContent() {
       await projectApi.archiveProject(project.organizationId, project.id)
       setToastMessage("Project archived.")
       setToastVisible(true)
-      await loadProjects(page)
+      await loadProjects(page, searchTerm, statusFilter)
     } catch (error) {
       setErrorMessage(getErrorMessage(error, "Could not delete the project."))
     }
   }
+
+  const statusTabs = (
+    <div className="projects-status-tabs" role="tablist" aria-label="Filter projects by status">
+      {PROJECT_STATUS_FILTERS.map((filter) => (
+        <button
+          key={filter.value}
+          type="button"
+          role="tab"
+          aria-selected={statusFilter === filter.value}
+          className={`projects-status-tab ${
+            statusFilter === filter.value ? "projects-status-tab--active" : ""
+          }`}
+          onClick={() => {
+            setPage(1)
+            setStatusFilter(filter.value)
+          }}
+        >
+          {filter.label}
+        </button>
+      ))}
+    </div>
+  )
 
   if (!canViewProjects) {
     return (
@@ -219,16 +272,35 @@ export function ProjectsContent() {
               : "Projects assigned to your organization."}
           </p>
         </div>
-        {isPortalAdmin && !formOpen && (
-          <Button variant="primary" onClick={openCreateForm}>
-            Assign Project
-          </Button>
-        )}
+        <div className="projects-header-actions">
+          <div className="projects-search-form">
+            <Searchbar
+              placeholder="Search projects, organizations, templates, or creators..."
+              value={searchQuery}
+              onChange={setSearchQuery}
+              ariaLabel="Search projects"
+              maxLength={255}
+            />
+          </div>
+          {isPortalAdmin && !formOpen && (
+            <Button variant="primary" onClick={openCreateForm}>
+              Assign Project
+            </Button>
+          )}
+        </div>
       </div>
 
       {errorMessage && (
         <div className="projects-error" role="alert">
-          {errorMessage}
+          <span>{errorMessage}</span>
+          {projectsLoadFailed && (
+            <Button
+              variant="secondary"
+              onClick={() => loadProjects(page, searchTerm, statusFilter)}
+            >
+              Retry
+            </Button>
+          )}
         </div>
       )}
 
@@ -236,50 +308,97 @@ export function ProjectsContent() {
         <div className="projects-loading">
           <LoadingSpinner label="Loading projects..." size="large" />
         </div>
+      ) : projectsLoadFailed ? (
+        null
       ) : projects.length === 0 ? (
-        <div className="isms-content-placeholder">
-          {isPortalAdmin
-            ? "No projects yet. Assign a project to get started."
-            : "No projects have been assigned to your organization yet."}
-        </div>
+        <>
+          {statusTabs}
+          <div className="isms-content-placeholder">
+            {searchTerm
+              ? "No projects match your search. Try another term."
+              : statusFilter !== "ALL"
+                ? `No ${statusFilter.toLowerCase()} projects.`
+                : isPortalAdmin
+                  ? "No projects yet. Assign a project to get started."
+                  : "No projects have been assigned to your organization yet."}
+          </div>
+        </>
       ) : (
         <>
+          {statusTabs}
           <div className="projects-table-wrapper">
-            <table className="controls-table">
+            <table
+              className={`controls-table projects-table ${
+                isPortalAdmin ? "projects-table--portal-admin" : ""
+              }`}
+            >
               <thead>
                 <tr>
-                  <th>Project</th>
-                  <th>Organization</th>
-                  <th>Template</th>
-                  <th>Status</th>
-                  <th>Created By</th>
-                  {isPortalAdmin && <th>Actions</th>}
+                  <th className="projects-table__project">Project</th>
+                  <th className="projects-table__organization">Organization</th>
+                  <th className="projects-table__template">Template</th>
+                  <th className="projects-table__status">Status</th>
+                  <th className="projects-table__created-by">Created By</th>
+                  {isPortalAdmin && (
+                    <th className="projects-table__actions">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {projects.map((project) => (
                   <tr key={project.id}>
-                    <td>{project.name}</td>
-                    <td>{project.organizationName || project.organizationId}</td>
-                    <td>{project.templateName || project.templateId}</td>
-                    <td>{project.status}</td>
-                    <td>{project.createdByUserName || project.createdByUserId}</td>
+                    <td className="projects-table__project" data-label="Project">
+                      <span className="projects-table__cell-text" title={project.name}>
+                        {project.name}
+                      </span>
+                    </td>
+                    <td className="projects-table__organization" data-label="Organization">
+                      <span
+                        className="projects-table__cell-text"
+                        title={project.organizationName || project.organizationId}
+                      >
+                        {project.organizationName || project.organizationId}
+                      </span>
+                    </td>
+                    <td className="projects-table__template" data-label="Template">
+                      <span
+                        className="projects-table__cell-text"
+                        title={project.templateName || project.templateId}
+                      >
+                        {project.templateName || project.templateId}
+                      </span>
+                    </td>
+                    <td className="projects-table__status" data-label="Status">
+                      <span className="projects-table__cell-text" title={project.status}>
+                        {project.status}
+                      </span>
+                    </td>
+                    <td className="projects-table__created-by" data-label="Created By">
+                      <span
+                        className="projects-table__cell-text"
+                        title={project.createdByUserName || project.createdByUserId}
+                      >
+                        {project.createdByUserName || project.createdByUserId}
+                      </span>
+                    </td>
                     {isPortalAdmin && (
-                      <td className="projects-row-actions">
-                        <Button
-                          variant="icon"
-                          icon={iconPencil}
-                          aria-label={`Edit ${project.name}`}
-                          title="Edit project"
-                          onClick={() => handleEdit(project)}
-                        />
-                        <Button
-                          variant="icon"
-                          icon={iconTrash}
-                          aria-label={`Archive ${project.name}`}
-                          title="Archive project"
-                          onClick={() => handleDelete(project)}
-                        />
+                      <td className="projects-table__actions" data-label="Actions">
+                        <div className="projects-row-actions">
+                          <Button
+                            variant="icon"
+                            icon={iconPencil}
+                            aria-label={`Edit ${project.name}`}
+                            title="Edit project"
+                            onClick={() => handleEdit(project)}
+                          />
+                          <Button
+                            variant="icon"
+                            icon={iconTrash}
+                            aria-label={`Archive ${project.name}`}
+                            title="Archive project"
+                            onClick={() => handleDelete(project)}
+                          />
+                        </div>
                       </td>
                     )}
                   </tr>

@@ -10,10 +10,19 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Locale;
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/projects")
 @RequiredArgsConstructor
 public class ProjectController {
+
+    private static final Set<String> PROJECT_STATUS_FILTERS = Set.of(
+            "ACTIVE",
+            "INACTIVE",
+            "ALL"
+    );
 
     private final ProjectService projectService;
 
@@ -22,11 +31,26 @@ public class ProjectController {
     public Page<ProjectResponseDto> getAllProjects(
             @RequestParam(required = false) Long organizationId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "ACTIVE") String status) {
         if (page < 0 || size < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page and size must be positive");
         }
-        return projectService.getProjects(organizationId, page, Math.min(size, 50));
+        String normalizedStatus = status.trim().toUpperCase(Locale.ROOT);
+        if (!PROJECT_STATUS_FILTERS.contains(normalizedStatus)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Status must be one of: ACTIVE, INACTIVE, ALL"
+            );
+        }
+        return projectService.getProjects(
+                organizationId,
+                page,
+                Math.min(size, 50),
+                search,
+                normalizedStatus
+        );
     }
 
     @GetMapping("/{id}")

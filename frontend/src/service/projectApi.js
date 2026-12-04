@@ -46,11 +46,19 @@ export const projectApi = {
 // Cross-organization project list for the Projects page (read-only).
 // Create/update/archive go through projectApi (org-scoped v1) so templates are deep-cloned
 // and nothing is hard-deleted.
-export async function getProjects({ page = 0, size = 20, organizationId } = {}) {
+export async function getProjects({
+  page = 0,
+  size = 20,
+  organizationId,
+  search,
+  status = "ACTIVE",
+} = {}) {
   const { data } = await api.get("/api/projects", {
     params: {
       page,
       size,
+      status,
+      ...(search?.trim() ? { search: search.trim() } : {}),
       ...(organizationId == null ? {} : { organizationId }),
     },
   })
