@@ -1,14 +1,11 @@
 import React, { useMemo, useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
-import { useSelector } from "react-redux"
 import { getControls } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
 import { getAllPolicies } from "../../service/policyApi.js";
 import { Button } from "../../components/button/Button.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
-import { Toast } from "../../components/toast/Toast.jsx"
-import { CustomProjectModal } from "../../components/custom-project-modal/CustomProjectModal.jsx"
 import "./isms-dashboard.css"
 
 function getResponseList(response, resourceName) {
@@ -76,24 +73,6 @@ function WarningIcon() {
 }
 
 export function ISMSDashboardContent({ organizationName }) {
-  const { userObj, role } = useSelector((state) => state.user || {})
-  const rawRole = String(
-    (typeof role === "string" ? role : role?.roleName) ??
-    (typeof userObj?.role === "string" ? userObj.role : userObj?.role?.roleName) ??
-    userObj?.roleName ??
-    userObj?.data?.role ??
-    ""
-  ).trim().toUpperCase().replace(/^ROLE_/, "")
-  const orgId =
-    userObj?.organizationId ??
-    userObj?.organization?.id ??
-    userObj?.data?.organizationId ??
-    userObj?.data?.organization?.id
-  const isOrgAdmin = rawRole === "ORG_ADMIN" && !!orgId
-
-  const [customModalOpen, setCustomModalOpen] = useState(false)
-  const [toastVisible, setToastVisible] = useState(false)
-  const [toastMessage, setToastMessage] = useState("")
   const [controlsData, setControlsData] = useState([])
   const [criteriaRef, setCriteriaRef] = useState([])
   const [policiesRef, setPoliciesRef] = useState([])
@@ -284,11 +263,6 @@ export function ISMSDashboardContent({ organizationName }) {
             aria-label="Jump to Control ID or Policy"
           />
         </form>
-        {isOrgAdmin && (
-          <Button variant="primary" onClick={() => setCustomModalOpen(true)}>
-            New Custom Project
-          </Button>
-        )}
       </div>
 
       {dashboardLoading ? (
@@ -450,16 +424,6 @@ export function ISMSDashboardContent({ organizationName }) {
       </>
       )}
 
-      <CustomProjectModal
-        open={customModalOpen}
-        organizationId={orgId}
-        onClose={() => setCustomModalOpen(false)}
-        onSuccess={(created) => {
-          setToastMessage(`Custom project "${created.name}" created!`)
-          setToastVisible(true)
-        }}
-      />
-      <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
     </div>
   )
 }

@@ -427,16 +427,19 @@ public class WorkflowFsmService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         validateDeptScopeIfDeptScoped(pc);
         User actor = helper.loadCurrentUser();
+        String rejectionReason = request != null ? request.getComment() : null;
 
-        return transitionState(
+        ProjectControlDto rejected = transitionState(
                 pc,
                 Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
                 ProjectControlStatus.INTERNAL_REJECTED,
                 actor,
-                request != null ? request.getComment() : null,
+                rejectionReason,
                 true,
                 null
         );
+        scheduleCollectorRejectionNotification(pc, actor, rejectionReason.trim());
+        return rejected;
     }
 
     @Transactional
@@ -611,6 +614,54 @@ public class WorkflowFsmService {
             } catch (RuntimeException e) {
                 log.error("Evidence submission committed for controlId={}, but notification to {} failed",
                         pc.getId(), departmentHead.getEmail(), e);
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+    }
+
+    private void scheduleCollectorRejectionNotification(ProjectControl pc, User reviewer, String reason) {
+        User collector = pc.getAssignedUser();
+        if (collector == null
+                || pc.getProject() == null
+                || pc.getAssignedDept() == null
+                || pc.getControlLibrary() == null) {
+            log.error("Cannot notify evidence collector: rejection details are missing for controlId={}",
+                    pc.getId());
+            return;
+        }
+        if (!Boolean.TRUE.equals(collector.getIsActive())
+                || collector.getEmail() == null
+                || collector.getEmail().isBlank()) {
+            log.warn("ControlId={} was rejected but the assigned collector has no active account with an email",
+                    pc.getId());
+            return;
+        }
+
+        Runnable dispatch = () -> {
+            try {
+                emailService.sendEvidenceRejectedEmail(
+                        collector.getEmail(),
+                        collector.getFirstName(),
+                        pc.getProject().getName(),
+                        pc.getAssignedDept().getName(),
+                        pc.getControlLibrary().getCode(),
+                        pc.getControlLibrary().getName(),
+                        reviewer.getFullName(),
+                        reason
+                );
+            } catch (RuntimeException e) {
+                log.error("Evidence rejection committed for controlId={}, but notification to {} failed",
+                        pc.getId(), collector.getEmail(), e);
             }
         };
 
