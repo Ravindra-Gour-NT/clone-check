@@ -144,6 +144,18 @@ function ISMS() {
   const claims = getAuthClaims()
   const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
   const isDepartmentHead = hasAnyRole(claims, "DEPT_HEAD")
+  const isEvidenceCollectorOnly =
+    hasAnyRole(claims, "EVIDENCE_COLLECTOR") &&
+    !hasAnyRole(
+      claims,
+      "ADMIN",
+      "PORTAL_ADMIN",
+      "ORG_ADMIN",
+      "DEPT_HEAD",
+      "DEPT_INTERNAL_AUDITOR",
+      "ORG_INTERNAL_AUDITOR",
+      "EXTERNAL_AUDITOR"
+    )
   const organizationName =
     userObj?.organizationName ??
     userObj?.organization?.name ??
@@ -161,6 +173,12 @@ function ISMS() {
     !isPortalAdmin
   ) {
     return <Navigate to="/dashboard" replace />
+  }
+  if (
+    location.pathname.startsWith("/isms/project-scoping") &&
+    isEvidenceCollectorOnly
+  ) {
+    return <Navigate to="/isms/my-tasks" replace />
   }
 
   const pathname =
@@ -216,6 +234,7 @@ function ISMS() {
                   (!item.adminOnly || isPortalAdmin) &&
                   (!item.portalAdminOnly || isPortalAdmin) &&
                   !(item.hideFromPortalAdmin && isPortalAdmin) &&
+                  !(item.key === "project-scoping" && isEvidenceCollectorOnly) &&
                   !(isDepartmentHead && ["projects", "departments"].includes(item.key))
               )
               .map((item) => {

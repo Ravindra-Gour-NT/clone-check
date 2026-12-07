@@ -382,3 +382,8 @@
     flex: 1;
   }
 }
+.users-reactivation-note {
+  max-width: 190px;
+  color: var(--color-text-secondary, #475467);
+  font-size: 12px;
+}

@@ -88,9 +88,13 @@ export const onboardUser = async (orgId, data) => {
  * @param {number} orgId
  * @param {number} userId
  * @param {"ACTIVE" | "INACTIVE"} status
+ * @param {string} [reason] - Required by the backend when reactivating an account
  */
-export const updateUserStatus = async (orgId, userId, status) => {
-  const res = await api.patch(`/api/v1/organizations/${orgId}/users/${userId}/status`, { status })
+export const updateUserStatus = async (orgId, userId, status, reason) => {
+  const res = await api.patch(`/api/v1/organizations/${orgId}/users/${userId}/status`, {
+    status,
+    ...(reason ? { reason } : {}),
+  })
   invalidatePrefix(CACHE_KEY_USERS)
   return res.data
 }

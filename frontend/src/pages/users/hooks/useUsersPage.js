@@ -224,7 +224,9 @@ export function useUsersPage() {
 
   const canToggleUserStatus = useCallback((user) => {
     if (currentRole === "ORG_ADMIN") return true
-    return currentRole === "DEPT_HEAD" && user.statusChangeAllowed === true
+    return currentRole === "DEPT_HEAD"
+      && user.status === "ACTIVE"
+      && user.statusChangeAllowed === true
   }, [currentRole])
 
   useEffect(() => {
@@ -299,21 +301,29 @@ export function useUsersPage() {
   }
 
   // ── Status toggle handler ─────────────────────────────────────────────────
-  async function handleToggleStatus(user) {
-    const newStatus = user.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"
+  async function handleToggleStatus(user, reactivationReason = "") {
+    const isReactivation = user.status !== "ACTIVE"
+    const reason = reactivationReason.trim()
+    if (isReactivation && reason.length < 5) {
+      showToast("Enter a reason of at least 5 characters to reactivate this account.")
+      return false
+    }
+    const newStatus = isReactivation ? "ACTIVE" : "INACTIVE"
     setUsers((prev) =>
       prev.map((u) => (u.userId === user.userId ? { ...u, status: newStatus } : u))
     )
     try {
-      await updateUserStatus(orgId, user.userId, newStatus)
+      await updateUserStatus(orgId, user.userId, newStatus, reason)
       showToast(
         `${user.firstName} ${user.lastName} marked as ${newStatus === "ACTIVE" ? "Active" : "Inactive"}.`
       )
+      return true
     } catch (err) {
       setUsers((prev) =>
         prev.map((u) => (u.userId === user.userId ? { ...u, status: user.status } : u))
       )
       showToast("Failed to update status. Please try again.")
+      return false
     }
   }
 

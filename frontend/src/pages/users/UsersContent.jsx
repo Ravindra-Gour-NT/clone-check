@@ -154,6 +154,7 @@ export function UsersContent() {
         page={page}
         pageSize={pageSize}
         onToggleStatus={handleToggleStatus}
+        canReactivateUsers={currentRole === "ORG_ADMIN"}
         onRowDoubleClick={openProfileModal}
       />
 
