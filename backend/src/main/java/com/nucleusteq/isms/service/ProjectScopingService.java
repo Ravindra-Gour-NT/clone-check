@@ -56,7 +56,6 @@ public class ProjectScopingService {
         authorizationService.validateAnyRole(
                 UserRoleType.PORTAL_ADMIN,
                 UserRoleType.ORG_ADMIN,
-                UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR,
                 UserRoleType.ORG_INTERNAL_AUDITOR,
                 UserRoleType.EXTERNAL_AUDITOR,
