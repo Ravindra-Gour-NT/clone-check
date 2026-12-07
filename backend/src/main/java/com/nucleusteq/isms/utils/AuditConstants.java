@@ -27,4 +27,5 @@ public class AuditConstants {
     public static final String ACTION_REVIEW_REJECT = "REVIEW_REJECT";
     public static final String ACTION_PASSWORD_RESET = "PASSWORD_RESET";
     public static final String ACTION_PASSWORD_CHANGE = "PASSWORD_CHANGE";
+    public static final String ACTION_REACTIVATION = "REACTIVATION";
 }

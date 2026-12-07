@@ -532,11 +532,30 @@ class WorkflowFsmServiceTest {
     @Test
     void downloadEvidence_fromAnotherControl_isNotFound() {
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).build());
         ProjectControl other = ProjectControl.builder().id(77L).build();
         when(evidenceRepository.findById(9L)).thenReturn(Optional.of(Evidence.builder().id(9L).projectControl(other).build()));
 
         assertThatThrownBy(() -> workflowService.loadEvidenceForDownload(10L, 50L, 9L))
                 .isInstanceOf(com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getControlEvidence_unassignedCollectorIsDenied() {
+        control.setAssignedUser(collector);
+        User otherCollector = User.builder().userId(99L).build();
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(otherCollector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(99L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+
+        assertThatThrownBy(() -> workflowService.getControlEvidence(10L, 50L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("assigned to you");
+
+        verify(evidenceRepository, never()).findByProjectControlIdOrderByUploadedAtDesc(50L);
     }
 
     private void stubUploadAccess() {

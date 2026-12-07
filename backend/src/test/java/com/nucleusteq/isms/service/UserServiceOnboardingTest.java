@@ -2,7 +2,9 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.users.CreateUserRequest;
 import com.nucleusteq.isms.dto.users.AssignUserRoleRequest;
+import com.nucleusteq.isms.dto.users.UpdateUserStatusRequest;
 import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
+import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
@@ -17,6 +19,7 @@ import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.security.AuthorizationContext;
 import com.nucleusteq.isms.security.AuthorizationContextHolder;
+import com.nucleusteq.isms.utils.AuditConstants;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
 import com.nucleusteq.isms.validation.UserOnboardingValidator;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +38,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -50,6 +54,7 @@ class UserServiceOnboardingTest {
     private UserRoleMappingRepository mappingRepository;
     private PasswordResetService passwordResetService;
     private PasswordEncoder passwordEncoder;
+    private AuditService auditService;
     private Organization organization;
     private Role role;
     private UserService userService;
@@ -65,6 +70,7 @@ class UserServiceOnboardingTest {
         passwordEncoder = mock(PasswordEncoder.class);
         JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
         passwordResetService = mock(PasswordResetService.class);
+        auditService = mock(AuditService.class);
         organization = Organization.builder().id(5L).name("Example").build();
         role = Role.builder().id(8L).name("EVIDENCE_COLLECTOR").build();
         savedMappings = new ArrayList<>();
@@ -79,7 +85,7 @@ class UserServiceOnboardingTest {
                 jwtTokenProvider,
                 new UserOnboardingValidator(),
                 passwordResetService,
-                mock(AuditService.class)
+                auditService
         );
 
         AuthorizationContextHolder.setContext(AuthorizationContext.builder()
@@ -130,6 +136,102 @@ class UserServiceOnboardingTest {
         assertEquals(42L, response.getUserId());
         assertFalse(response.getIsActive());
         verify(passwordResetService).createAndSendUserOnboardingToken(any(User.class));
+    }
+
+    @Test
+    void updateUserStatus_reactivationRequiresReason() {
+        User inactiveUser = User.builder()
+                .userId(42L)
+                .firstName("Inactive")
+                .lastName("User")
+                .email("inactive@example.com")
+                .organization(organization)
+                .isActive(false)
+                .build();
+        when(userRepository.findByUserIdAndOrganization_Id(42L, 5L))
+                .thenReturn(Optional.of(inactiveUser));
+        UpdateUserStatusRequest request = new UpdateUserStatusRequest();
+        request.setStatus(Status.ACTIVE);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.updateUserStatus(5L, 42L, request));
+    }
+
+    @Test
+    void updateUserStatus_orgAdminReactivatesWithReasonAndAuditEntry() {
+        User inactiveUser = User.builder()
+                .userId(42L)
+                .firstName("Inactive")
+                .lastName("User")
+                .email("inactive@example.com")
+                .organization(organization)
+                .isActive(false)
+                .build();
+        String reason = "Employment reverified by organization administrator.";
+        when(userRepository.findByUserIdAndOrganization_Id(42L, 5L))
+                .thenReturn(Optional.of(inactiveUser));
+        UpdateUserStatusRequest request = new UpdateUserStatusRequest();
+        request.setStatus(Status.ACTIVE);
+        request.setReason(reason);
+
+        userService.updateUserStatus(5L, 42L, request);
+
+        assertTrue(inactiveUser.getIsActive());
+        verify(auditService).record(
+                eq(AuditConstants.ENTITY_USER),
+                eq(42L),
+                eq(5L),
+                eq(AuditConstants.ACTION_REACTIVATION),
+                eq(reason),
+                any(),
+                any());
+    }
+
+    @Test
+    void updateUserStatus_departmentHeadCannotReactivateEvenWithReason() {
+        User inactiveUser = User.builder()
+                .userId(42L)
+                .firstName("Inactive")
+                .lastName("User")
+                .email("inactive@example.com")
+                .organization(organization)
+                .isActive(false)
+                .build();
+        when(userRepository.findByUserIdAndOrganization_Id(42L, 5L))
+                .thenReturn(Optional.of(inactiveUser));
+        AuthorizationContextHolder.setContext(AuthorizationContext.builder()
+                .userId(1L)
+                .organizationId(5L)
+                .roles(Set.of(UserRoleType.DEPT_HEAD))
+                .active(true)
+                .build());
+        UpdateUserStatusRequest request = new UpdateUserStatusRequest();
+        request.setStatus(Status.ACTIVE);
+        request.setReason("Manager confirmed account holder.");
+
+        assertThrows(AccessDeniedException.class,
+                () -> userService.updateUserStatus(5L, 42L, request));
+    }
+
+    @Test
+    void updateUserStatus_invalidatesOutstandingPasswordLinksWhenDeactivating() {
+        User activeUser = User.builder()
+                .userId(42L)
+                .firstName("Active")
+                .lastName("User")
+                .email("active@example.com")
+                .organization(organization)
+                .isActive(true)
+                .build();
+        when(userRepository.findByUserIdAndOrganization_Id(42L, 5L))
+                .thenReturn(Optional.of(activeUser));
+        UpdateUserStatusRequest request = new UpdateUserStatusRequest();
+        request.setStatus(Status.INACTIVE);
+
+        userService.updateUserStatus(5L, 42L, request);
+
+        assertFalse(activeUser.getIsActive());
+        verify(passwordResetService).invalidateOutstandingTokensForUser(42L);
     }
 
     @Test
