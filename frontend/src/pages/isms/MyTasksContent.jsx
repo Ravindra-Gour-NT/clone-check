@@ -11,13 +11,13 @@ import { workflowApi } from "../../service/workflowApi.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024
-const CAN_SUBMIT = new Set(["IN_PROGRESS", "SELF_REVIEW", "INTERNAL_REJECTED"])
+const CAN_SUBMIT = new Set(["IN_PROGRESS", "SELF_REVIEW"])
 const DONE = new Set(["SUBMITTED", "DEPT_REVIEW", "ORG_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", "EXTERNAL_ACCEPTED", "FINALIZED"])
 
 /**
  * My Tasks (Evidence Collector): controls assigned to me.
  * ALLOCATED_COLLECTOR → Start work → IN_PROGRESS → (optional) Self review → Upload PDF + Submit → SUBMITTED.
- * Rejected controls come back as IN_PROGRESS with the reviewer's comment in History.
+ * Rejected controls stay INTERNAL_REJECTED until the collector explicitly starts rework.
  */
 export function MyTasksContent() {
   const [tasks, setTasks] = useState([])
@@ -121,6 +121,12 @@ export function MyTasksContent() {
                           <Button variant="primary" disabled={busy}
                             onClick={() => runAction(task, workflowApi.startProgress, `Started ${task.controlCode}`)}>
                             Start Work
+                          </Button>
+                        )}
+                        {task.currentStatus === "INTERNAL_REJECTED" && (
+                          <Button variant="primary" disabled={busy}
+                            onClick={() => runAction(task, workflowApi.startProgress, `Started rework for ${task.controlCode}`)}>
+                            Start Rework
                           </Button>
                         )}
                         {task.currentStatus === "IN_PROGRESS" && (

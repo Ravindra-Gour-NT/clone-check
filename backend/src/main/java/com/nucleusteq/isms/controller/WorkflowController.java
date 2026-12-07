@@ -122,7 +122,7 @@ public class WorkflowController {
             @Valid @RequestBody StatusTransitionRequest request
     ) {
         ProjectControlDto updated = workflowService.deptReviewReject(projectId, controlId, request);
-        return ResponseEntity.ok(ApiResponse.success("Evidence rejected and reverted to IN_PROGRESS", updated));
+        return ResponseEntity.ok(ApiResponse.success("Evidence rejected; collector must start rework", updated));
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/org-review/accept")
@@ -144,7 +144,7 @@ public class WorkflowController {
             @Valid @RequestBody StatusTransitionRequest request
     ) {
         ProjectControlDto updated = workflowService.orgReviewReject(projectId, controlId, request);
-        return ResponseEntity.ok(ApiResponse.success("Rejected by org review and reverted to IN_PROGRESS", updated));
+        return ResponseEntity.ok(ApiResponse.success("Rejected by org review; collector must start rework", updated));
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/external-review/start")

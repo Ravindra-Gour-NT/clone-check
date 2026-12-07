@@ -141,4 +141,78 @@ public final class EmailTemplates {
                         APP_NAME, COMPANY_NAME
                 );
     }
+
+    public static final String EVIDENCE_SUBMITTED_SUBJECT =
+            APP_NAME + " - Evidence Submitted for Department Review";
+
+    public static String evidenceSubmittedHtml(
+            String departmentHeadFirstName,
+            String projectName,
+            String departmentName,
+            String controlCode,
+            String controlName,
+            String collectorName,
+            String reviewUrl
+    ) {
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:0;font-family:Arial,sans-serif;background:#f4f4f4;">
+                  <table width="600" cellpadding="0" cellspacing="0"
+                         style="background:#ffffff;border-radius:8px;overflow:hidden;">
+                    <tr>
+                      <td style="background:%s;padding:24px 32px;">
+                        <h1 style="margin:0;color:#ffffff;font-size:20px;">%s Evidence Submitted</h1>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:32px;color:#444;font-size:14px;line-height:1.6;">
+                        <p>Hi <strong>%s</strong>,</p>
+                        <p><strong>%s</strong> submitted evidence for a control assigned to
+                           <strong>%s</strong>.</p>
+                        <p><strong>Project:</strong> %s<br>
+                           <strong>Control:</strong> %s &mdash; %s</p>
+                        <p>Please review the submission in the ISMS portal.</p>
+                        <p style="text-align:center;margin:28px 0;">
+                          <a href="%s"
+                             style="background:%s;color:#ffffff;padding:12px 28px;text-decoration:none;
+                                    border-radius:6px;font-size:15px;font-weight:bold;display:inline-block;">
+                            Open Review Queue
+                          </a>
+                        </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="background:#f9f9f9;padding:16px 32px;border-top:1px solid #eee;">
+                        <p style="margin:0;color:#aaa;font-size:12px;">
+                          %s &mdash; %s. This is an automated email, please do not reply.
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(
+                PRIMARY_COLOR, APP_NAME,
+                escapeHtml(departmentHeadFirstName),
+                escapeHtml(collectorName),
+                escapeHtml(departmentName),
+                escapeHtml(projectName),
+                escapeHtml(controlCode),
+                escapeHtml(controlName),
+                escapeHtml(reviewUrl),
+                PRIMARY_COLOR, APP_NAME, COMPANY_NAME
+        );
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
 }

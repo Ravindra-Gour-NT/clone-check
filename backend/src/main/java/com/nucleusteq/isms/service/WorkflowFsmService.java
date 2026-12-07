@@ -17,6 +17,8 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,7 +35,8 @@ import java.util.stream.Collectors;
  * ALLOCATED_DEPT -> ALLOCATED_COLLECTOR -> IN_PROGRESS -> SELF_REVIEW -> SUBMITTED
  *   -> (dept accept) ORG_REVIEW -> (org accept) INTERNAL_ACCEPTED
  *   -> (external start) EXTERNAL_REVIEW -> (external accept) EXTERNAL_ACCEPTED -> FINALIZED (system)
- * Rejections: dept/org reject -> IN_PROGRESS (comment required); external gap -> DEPT_REVIEW (comment required)
+ * Rejections: dept/org reject -> INTERNAL_REJECTED -> IN_PROGRESS on collector rework start;
+ * external gap -> DEPT_REVIEW (comment required)
  * </pre>
  * Enforces allowed state transitions, role/assignment checks, FINALIZED lock,
  * mandatory rejection/gap comments, evidence persistence, and immutable audit history.
@@ -54,8 +57,7 @@ public class WorkflowFsmService {
     /** States in which the collector may upload/submit evidence. */
     private static final Set<String> EVIDENCE_EDITABLE_STATUSES = Set.of(
             ProjectControlStatus.IN_PROGRESS.name(),
-            ProjectControlStatus.SELF_REVIEW.name(),
-            ProjectControlStatus.INTERNAL_REJECTED.name());
+            ProjectControlStatus.SELF_REVIEW.name());
 
     private final ProjectControlRepository projectControlRepository;
     private final CollectorAssignmentRepository collectorAssignmentRepository;
@@ -63,10 +65,12 @@ public class WorkflowFsmService {
     private final StatusHistoryRepository statusHistoryRepository;
     private final UserRepository userRepository;
     private final UserRoleMappingRepository userRoleMappingRepository;
+    private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
     private final FileStorageService fileStorageService;
     private final AuditService auditService;
+    private final EmailService emailService;
 
     /**
      * Stores an evidence PDF for a control the caller may submit evidence for. The returned
@@ -232,16 +236,29 @@ public class WorkflowFsmService {
                 UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         User actor = helper.loadCurrentUser();
-        validateCollectorOwnershipIfCollectorOnly(pc, actor);
+        boolean rework = ProjectControlStatus.INTERNAL_REJECTED.name().equals(pc.getCurrentStatus());
+        if (rework) {
+            AuthorizationContext context = authorizationService.getCurrentContext();
+            if (!context.hasAnyRole(UserRoleType.EVIDENCE_COLLECTOR)
+                    || pc.getAssignedUser() == null
+                    || !pc.getAssignedUser().getUserId().equals(actor.getUserId())) {
+                throw new AccessDeniedException("Only the assigned evidence collector can start rework");
+            }
+        } else {
+            validateCollectorOwnershipIfCollectorOnly(pc, actor);
+        }
 
         return transitionState(
                 pc,
-                Set.of(ProjectControlStatus.ALLOCATED_COLLECTOR.name()),
+                Set.of(
+                        ProjectControlStatus.ALLOCATED_COLLECTOR.name(),
+                        ProjectControlStatus.INTERNAL_REJECTED.name()
+                ),
                 ProjectControlStatus.IN_PROGRESS,
                 actor,
                 request != null ? request.getComment() : null,
                 false,
-                "Work started on control"
+                rework ? "Collector started rework after internal rejection" : "Work started on control"
         );
     }
 
@@ -309,7 +326,7 @@ public class WorkflowFsmService {
                 ? request.getComment().trim()
                 : "Evidence submitted: " + evidence.getFileName();
 
-        return transitionState(
+        ProjectControlDto result = transitionState(
                 pc,
                 allowedFrom,
                 ProjectControlStatus.SUBMITTED,
@@ -318,6 +335,8 @@ public class WorkflowFsmService {
                 false,
                 "Evidence submitted"
         );
+        scheduleDepartmentHeadNotification(pc, actor);
+        return result;
     }
 
     @Transactional
@@ -371,7 +390,7 @@ public class WorkflowFsmService {
         return transitionState(
                 pc,
                 Set.of(ProjectControlStatus.ORG_REVIEW.name()),
-                ProjectControlStatus.IN_PROGRESS,
+                ProjectControlStatus.INTERNAL_REJECTED,
                 actor,
                 request != null ? request.getComment() : null,
                 true,
@@ -411,7 +430,7 @@ public class WorkflowFsmService {
         return transitionState(
                 pc,
                 Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
-                ProjectControlStatus.IN_PROGRESS,
+                ProjectControlStatus.INTERNAL_REJECTED,
                 actor,
                 request != null ? request.getComment() : null,
                 true,
@@ -549,6 +568,60 @@ public class WorkflowFsmService {
     // ─────────────────────────────────────────────────────────────────────────
     // SHARED FSM ENGINE & GUARDS
     // ─────────────────────────────────────────────────────────────────────────
+
+    private void scheduleDepartmentHeadNotification(ProjectControl pc, User collector) {
+        if (pc.getOrganization() == null
+                || pc.getAssignedDept() == null
+                || pc.getProject() == null
+                || pc.getControlLibrary() == null) {
+            log.error("Cannot notify department head: required submission details are missing for controlId={}",
+                    pc.getId());
+            return;
+        }
+
+        OrganizationDepartment organizationDepartment = organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(
+                        pc.getAssignedDept().getId(),
+                        pc.getOrganization().getId())
+                .orElse(null);
+        User departmentHead = organizationDepartment == null ? null : organizationDepartment.getHeadUser();
+        if (departmentHead == null
+                || !Boolean.TRUE.equals(departmentHead.getIsActive())
+                || departmentHead.getEmail() == null
+                || departmentHead.getEmail().isBlank()) {
+            log.warn("Evidence submitted for controlId={} but no active department head with email is assigned",
+                    pc.getId());
+            return;
+        }
+
+        Runnable dispatch = () -> {
+            try {
+                emailService.sendEvidenceSubmittedEmail(
+                        departmentHead.getEmail(),
+                        departmentHead.getFirstName(),
+                        pc.getProject().getName(),
+                        pc.getAssignedDept().getName(),
+                        pc.getControlLibrary().getCode(),
+                        pc.getControlLibrary().getName(),
+                        collector.getFullName()
+                );
+            } catch (RuntimeException e) {
+                log.error("Evidence submission committed for controlId={}, but notification to {} failed",
+                        pc.getId(), departmentHead.getEmail(), e);
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+    }
 
     private ProjectControlDto transitionState(
             ProjectControl pc,
