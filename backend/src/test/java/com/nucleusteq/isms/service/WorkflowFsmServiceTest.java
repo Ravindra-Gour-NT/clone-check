@@ -64,7 +64,8 @@ class WorkflowFsmServiceTest {
         dept = Department.builder().id(5L).name("IT").build();
         deptHead = User.builder().userId(10L).firstName("Dept").lastName("Head")
                 .email("dept-head@example.com").organization(org).isActive(true).build();
-        collector = User.builder().userId(20L).firstName("Jane").lastName("Collector").organization(org).isActive(true).build();
+        collector = User.builder().userId(20L).firstName("Jane").lastName("Collector")
+                .email("collector@example.com").organization(org).isActive(true).build();
         auditor = User.builder().userId(30L).firstName("Ext").lastName("Auditor").organization(org).isActive(true).build();
         project = Project.builder().id(100L).name("Acme SOC 2").organization(org).build();
         controlLibrary = ControlsLibrary.builder().id(70L).code("CC6.1").name("Logical Access").build();
@@ -234,6 +235,7 @@ class WorkflowFsmServiceTest {
     @Test
     void deptReviewReject_keepsControlRejectedUntilCollectorStartsRework() {
         control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        control.setAssignedUser(collector);
         when(authorizationService.getCurrentContext()).thenReturn(
                 AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
         stubTransition(deptHead);
@@ -260,6 +262,42 @@ class WorkflowFsmServiceTest {
                 "IN_PROGRESS",
                 collector,
                 "Collector started rework after internal rejection");
+    }
+
+    @Test
+    void deptReviewReject_notifiesAssignedCollectorAfterCommitWithReason() {
+        control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        control.setAssignedUser(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        stubTransition(deptHead);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            workflowService.deptReviewReject(10L, 50L,
+                    StatusTransitionRequest.builder()
+                            .comment("Please attach the approved policy version")
+                            .build());
+
+            verify(emailService, never()).sendEvidenceRejectedEmail(
+                    anyString(), anyString(), anyString(), anyString(),
+                    anyString(), anyString(), anyString(), anyString());
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCommit());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(emailService).sendEvidenceRejectedEmail(
+                "collector@example.com",
+                "Jane",
+                "Acme SOC 2",
+                "IT",
+                "CC6.1",
+                "Logical Access",
+                "Dept Head",
+                "Please attach the approved policy version"
+        );
     }
 
     @Test

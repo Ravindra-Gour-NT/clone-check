@@ -6,6 +6,7 @@ import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import { CustomProjectModal } from "../../components/custom-project-modal/CustomProjectModal.jsx"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import { getOrganizations } from "../../service/OrganizationApi.js"
@@ -55,7 +56,13 @@ export function ProjectsContent() {
       userObj?.data?.role
   )
   const isPortalAdmin = role === "PORTAL_ADMIN" || role === "ADMIN"
-  const canViewProjects = isPortalAdmin || role === "ORG_ADMIN"
+  const isOrgAdmin = role === "ORG_ADMIN"
+  const organizationId =
+    userObj?.organizationId ??
+    userObj?.organization?.id ??
+    userObj?.data?.organizationId ??
+    userObj?.data?.organization?.id
+  const canViewProjects = isPortalAdmin || isOrgAdmin
 
   const [projects, setProjects] = useState([])
   const [organizations, setOrganizations] = useState([])
@@ -76,6 +83,7 @@ export function ProjectsContent() {
   const [errorMessage, setErrorMessage] = useState("")
   const [toastMessage, setToastMessage] = useState("")
   const [toastVisible, setToastVisible] = useState(false)
+  const [customProjectModalOpen, setCustomProjectModalOpen] = useState(false)
 
   const loadProjects = useCallback(async (pageNumber, query, status) => {
     setLoading(true)
@@ -282,6 +290,11 @@ export function ProjectsContent() {
               maxLength={255}
             />
           </div>
+          {isOrgAdmin && organizationId && (
+            <Button variant="primary" onClick={() => setCustomProjectModalOpen(true)}>
+              Add Project
+            </Button>
+          )}
           {isPortalAdmin && !formOpen && (
             <Button variant="primary" onClick={openCreateForm}>
               Assign Project
@@ -532,6 +545,21 @@ export function ProjectsContent() {
           )}
         </form>
       </Drawer>
+
+      <CustomProjectModal
+        open={customProjectModalOpen}
+        organizationId={organizationId}
+        onClose={() => setCustomProjectModalOpen(false)}
+        onSuccess={(created) => {
+          setToastMessage(`Project "${created.name}" created.`)
+          setToastVisible(true)
+          setStatusFilter("ACTIVE")
+          setSearchQuery("")
+          setSearchTerm("")
+          setPage(1)
+          loadProjects(1, "", "ACTIVE")
+        }}
+      />
 
       <Toast
         message={toastMessage}
