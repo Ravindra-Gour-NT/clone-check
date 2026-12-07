@@ -81,6 +81,11 @@ public class PasswordResetService {
         createAndSendToken(user, TokenPurpose.ADMIN_EMAIL_CHANGE);
     }
 
+    @Transactional
+    public void invalidateOutstandingTokensForUser(Long userId) {
+        tokenRepository.invalidateAllByUserId(userId);
+    }
+
     private void createAndSendToken(User user, TokenPurpose purpose) {
         tokenRepository.invalidateAllByUserId(user.getUserId());
 

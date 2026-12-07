@@ -14,6 +14,7 @@ import com.nucleusteq.isms.dto.users.UpdateUserStatusRequest;
 import com.nucleusteq.isms.enums.UserRole;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
+import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.exceptionhandler.InvalidAssignmentException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Department;
@@ -376,18 +377,35 @@ public class UserService {
                         "User not found in this organization"));
         List<UserRoleMapping> mappings =
                 mappingRepository.findByUser_UserIdAndOrganization_Id(userId, organizationId);
+        boolean oldActive = Boolean.TRUE.equals(user.getIsActive());
+        boolean newActive = request.getStatus() == Status.ACTIVE;
+        String reason = request.getReason() == null ? null : request.getReason().trim();
+        if (!oldActive && newActive) {
+            if (!context.hasRole(UserRoleType.ORG_ADMIN)) {
+                throw new AccessDeniedException(
+                        "Only organization administrators can reactivate accounts");
+            }
+            if (reason == null || reason.length() < 5) {
+                throw new IllegalArgumentException(
+                        "A reason of at least 5 characters is required to reactivate an account");
+            }
+        }
         if (isDepartmentHeadOnly(context)) {
             validateDepartmentHeadStatusChange(context, mappings);
         }
-        boolean oldActive = Boolean.TRUE.equals(user.getIsActive());
-        user.setIsActive(request.getStatus() == Status.ACTIVE);
+        if (oldActive && !newActive) {
+            passwordResetService.invalidateOutstandingTokensForUser(userId);
+        }
+        user.setIsActive(newActive);
         userRepository.save(user);
         auditService.record(
                 AuditConstants.ENTITY_USER,
                 userId,
                 organizationId,
-                AuditConstants.ACTION_STATUS_CHANGE,
-                null,
+                !oldActive && newActive
+                        ? AuditConstants.ACTION_REACTIVATION
+                        : AuditConstants.ACTION_STATUS_CHANGE,
+                reason,
                 AuditService.values("active", oldActive),
                 AuditService.values("active", user.getIsActive())
         );

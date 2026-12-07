@@ -133,7 +133,8 @@ public class WorkflowFsmService {
     /** Loads a stored evidence file after checking it belongs to the control the caller can access. */
     @Transactional(readOnly = true)
     public Evidence loadEvidenceForDownload(Long projectId, Long controlId, Long evidenceId) {
-        helper.loadControlAndValidateAccess(projectId, controlId);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
         Evidence evidence = evidenceRepository.findById(evidenceId)
                 .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
@@ -531,7 +532,8 @@ public class WorkflowFsmService {
 
     @Transactional(readOnly = true)
     public List<StatusHistoryDto> getControlTimeline(Long projectId, Long controlId) {
-        helper.loadControlAndValidateAccess(projectId, controlId);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
         return statusHistoryRepository.findByProjectControlIdOrderByChangedAtDesc(controlId)
                 .stream()
                 .map(h -> StatusHistoryDto.builder()
@@ -549,7 +551,8 @@ public class WorkflowFsmService {
 
     @Transactional(readOnly = true)
     public List<EvidenceDto> getControlEvidence(Long projectId, Long controlId) {
-        helper.loadControlAndValidateAccess(projectId, controlId);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
         return evidenceRepository.findByProjectControlIdOrderByUploadedAtDesc(controlId)
                 .stream()
                 .map(e -> EvidenceDto.builder()

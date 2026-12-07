@@ -26,7 +26,7 @@ public class ProjectScopingController {
     private final ProjectScopingService scopingService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR', 'EVIDENCE_COLLECTOR')")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR')")
     public ResponseEntity<ApiResponse<Page<ProjectControlDto>>> getProjectControls(
             @PathVariable Long projectId,
             @RequestParam(defaultValue = "true") boolean includeDisabled,

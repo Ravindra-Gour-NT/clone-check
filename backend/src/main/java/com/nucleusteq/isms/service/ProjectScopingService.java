@@ -61,8 +61,7 @@ public class ProjectScopingService {
                 UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR,
                 UserRoleType.ORG_INTERNAL_AUDITOR,
-                UserRoleType.EXTERNAL_AUDITOR,
-                UserRoleType.EVIDENCE_COLLECTOR
+                UserRoleType.EXTERNAL_AUDITOR
         );
         helper.loadProjectAndValidateAccess(projectId);
 
