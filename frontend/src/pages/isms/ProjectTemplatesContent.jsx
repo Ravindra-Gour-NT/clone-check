@@ -27,10 +27,12 @@ export function ProjectTemplatesContent() {
   const [editingTemplate, setEditingTemplate] = useState(null)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
+  const [toastType, setToastType] = useState("success")
   const [statusChangingId, setStatusChangingId] = useState(null)
 
-  const showToast = (msg) => {
+  const showToast = (msg, type = "success") => {
     setToastMessage(msg)
+    setToastType(type)
     setToastVisible(true)
   }
 
@@ -72,7 +74,7 @@ export function ProjectTemplatesContent() {
       setCreateModalOpen(true)
     } catch (err) {
       console.error("Failed to load template:", err)
-      showToast(getApiErrorMessage(err, "Failed to load project template"))
+      showToast(getApiErrorMessage(err, "Failed to load project template"), "error")
     }
   }
 
@@ -91,7 +93,7 @@ export function ProjectTemplatesContent() {
       closeDrawer()
     } catch (err) {
       console.error("Failed to save template:", err)
-      showToast(getApiErrorMessage(err, "Failed to save project template"))
+      showToast(getApiErrorMessage(err, "Failed to save project template"), "error")
     }
   }
 
@@ -112,7 +114,7 @@ export function ProjectTemplatesContent() {
       showToast(`Template "${updated.name}" is now ${updated.isActive ? "Active" : "Inactive"}`)
     } catch (err) {
       console.error("Failed to toggle template status:", err)
-      showToast(getApiErrorMessage(err, `Failed to ${action} project template`))
+      showToast(getApiErrorMessage(err, `Failed to ${action} project template`), "error")
     } finally {
       setStatusChangingId(null)
     }
@@ -229,6 +231,7 @@ export function ProjectTemplatesContent() {
       <Toast
         visible={toastVisible}
         message={toastMessage}
+        type={toastType}
         onClose={() => setToastVisible(false)}
       />
     </div>

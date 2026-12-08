@@ -115,15 +115,17 @@ public class SecurityConfig {
                                 .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/supplemental", "/api/v1/projects/*/controls/assign-departments")
                                 .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/org-review/**")
+                                .hasAnyRole("ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/external-review/**")
                                 .hasAnyRole("EXTERNAL_AUDITOR", "PORTAL_ADMIN")
                         .requestMatchers("/api/v1/projects/*/controls/**").authenticated()
+                        .requestMatchers("/api/v1/workflow/queue").authenticated()
                         .requestMatchers("/api/v1/tasks/my").authenticated()
 
-                        // Organization Admin endpoints
-                        .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
-                        .requestMatchers("/api/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
-                        .requestMatchers("/api/projects/*/scope-controls").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        // Organization, Department & User Management (v1)
+                        .requestMatchers("/api/v1/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers("/api/v1/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
 
 
                         // All other authenticated endpoints

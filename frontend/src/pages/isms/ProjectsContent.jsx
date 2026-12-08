@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from "react"
-import { useSelector } from "react-redux"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
@@ -12,6 +11,7 @@ import {
   projectApi,
 } from "../../service/projectApi.js"
 import { templateApi } from "../../service/templateApi.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import "./projects-content.css"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
@@ -27,27 +27,10 @@ function getErrorMessage(error, fallback) {
   return error?.response?.data?.message ?? error?.message ?? fallback
 }
 
-function getRoleName(role) {
-  if (typeof role === "string") {
-    return role.trim().toUpperCase().replace(/^ROLE_/, "")
-  }
-
-  return String(role?.roleName ?? role?.name ?? role?.authority ?? "")
-    .trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, "")
-}
-
 export function ProjectsContent() {
-  const userState = useSelector((state) => state.user || {})
-  const userObj = userState.userObj
-  const role = getRoleName(
-    userState.role ??
-      userObj?.role ??
-      userObj?.data?.role
-  )
-  const isPortalAdmin = role === "PORTAL_ADMIN" || role === "ADMIN"
-  const canViewProjects = isPortalAdmin || role === "ORG_ADMIN"
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const canViewProjects = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN")
 
   const [projects, setProjects] = useState([])
   const [organizations, setOrganizations] = useState([])
@@ -174,10 +157,10 @@ export function ProjectsContent() {
   const handleEdit = (project) => {
     setEditingProject(project)
     setForm({
-      organizationId: String(project.organizationId),
-      templateId: String(project.templateId),
-      name: project.name,
-      status: project.status,
+      organizationId: String(project.organizationId ?? ""),
+      templateId: project.templateId != null ? String(project.templateId) : "",
+      name: project.name ?? "",
+      status: project.status ?? "ACTIVE",
     })
     setFormOpen(true)
     setErrorMessage("")
