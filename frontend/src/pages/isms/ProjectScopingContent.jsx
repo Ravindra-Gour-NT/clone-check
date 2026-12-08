@@ -187,7 +187,11 @@ export function ProjectScopingContent() {
         </div>
         {canEdit && projectId && (
           <div className="tsc-header-actions">
-            <Button variant="primary" onClick={() => setSupplementalOpen(true)}>
+            <Button
+              variant="primary"
+              className="btn--hover-lift"
+              onClick={() => setSupplementalOpen(true)}
+            >
               Add Supplemental Control
             </Button>
           </div>
@@ -257,7 +261,7 @@ export function ProjectScopingContent() {
           </label>
           <Button
             variant="primary"
-            className="cw-assign-department-button"
+            className="cw-assign-department-button btn--hover-lift"
             onClick={handleBulkAssign}
             disabled={!bulkDeptId || selected.size === 0}
             loading={assigning}

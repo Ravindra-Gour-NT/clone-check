@@ -166,13 +166,13 @@ function ISMS() {
     location.pathname.startsWith("/isms/organizations") &&
     !isPortalAdmin
   ) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to="/isms/dashboard" replace />
   }
   if (
     location.pathname.startsWith("/isms/project-templates") &&
     !isPortalAdmin
   ) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to="/isms/dashboard" replace />
   }
   if (
     location.pathname.startsWith("/isms/project-scoping") &&

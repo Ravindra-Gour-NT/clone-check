@@ -20,7 +20,7 @@ export function AppRouter() {
         <Route path="/update-password" element={<UpdatePassword />} />
         <Route path="/reset-password" element={<UpdatePassword />} />
         <Route
-          path="/dashboard"
+          path="/isms/dashboard"
           element={
             <ProtectedRoute>
               <Dashboard />
@@ -29,13 +29,26 @@ export function AppRouter() {
         />
 
         <Route
-          path="/account"
+          path="/isms/account"
           element={
             <ProtectedRoute>
               <Account />
             </ProtectedRoute>
           }
         />
+
+        <Route
+          path="/isms/users/*"
+          element={
+            <ProtectedRoute>
+              <Users />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="/dashboard" element={<Navigate to="/isms/dashboard" replace />} />
+        <Route path="/account" element={<Navigate to="/isms/account" replace />} />
+        <Route path="/users/*" element={<Navigate to="/isms/users" replace />} />
 
         <Route
           path="/profile"
@@ -56,14 +69,6 @@ export function AppRouter() {
           element={
             <ProtectedRoute>
               <ISMS />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/users/*"
-          element={
-            <ProtectedRoute>
-              <Users />
             </ProtectedRoute>
           }
         />

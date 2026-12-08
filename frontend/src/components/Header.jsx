@@ -8,10 +8,10 @@ import { normalizeRoleName } from "../pages/users/utils/usersHelpers.js"
 import "../assets/css/custom-css/header.css"
 
 const ALL_NAV_TABS = [
-  { key: "dashboard", label: "Dashboard", path: "/dashboard" },
-  { key: "account", label: "Account", path: "/account" },
+  { key: "dashboard", label: "Dashboard", path: "/isms/dashboard" },
+  { key: "account", label: "Account", path: "/isms/account" },
   { key: "isms", label: "ISMS", path: "/isms" },
-  { key: "users", label: "Users", path: "/users" },
+  { key: "users", label: "Users", path: "/isms/users" },
 ]
 
 function Header() {

@@ -296,7 +296,11 @@ export function ProjectsContent() {
             </Button>
           )}
           {isPortalAdmin && !formOpen && (
-            <Button variant="primary" onClick={openCreateForm}>
+            <Button
+              variant="primary"
+              className="btn--hover-lift"
+              onClick={openCreateForm}
+            >
               Assign Project
             </Button>
           )}
