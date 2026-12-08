@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { useDispatch, useSelector } from "react-redux"
 import { logout } from "../store/slice/userSlice.js"
@@ -19,6 +19,7 @@ function Header() {
   const navigate = useNavigate()
   const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const accountMenuRef = useRef(null)
 
   const { userObj, role } = useSelector((state) => state.user || {})
   const firstName = String(
@@ -81,6 +82,21 @@ function Header() {
     setMobileMenuOpen((prev) => !prev)
   }
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined
+
+    const closeOnOutsideClick = (event) => {
+      if (!accountMenuRef.current?.contains(event.target)) {
+        setMobileMenuOpen(false)
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsideClick)
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick)
+    }
+  }, [mobileMenuOpen])
+
   const handleLogout = () => {
     clearApiCache()
     dispatch(logout())
@@ -113,7 +129,7 @@ function Header() {
               </li>
             ))}
 
-            <li className="nav-item cta-item">
+            <li className="nav-item cta-item" ref={accountMenuRef}>
               <button
                 className="hamburger-menu"
                 onClick={toggleMobileMenu}

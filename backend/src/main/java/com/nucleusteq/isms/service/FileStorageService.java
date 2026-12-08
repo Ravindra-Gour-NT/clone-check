@@ -14,12 +14,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class FileStorageService {
 
     private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
+    private static final Set<String> ALLOWED_POLICY_EXTENSIONS = Set.of(
+            "pdf", "doc", "docx", "xls", "xlsx", "csv", "png", "jpg", "jpeg");
 
     @Autowired(required = false)
     private SupabaseStorageService supabaseStorageService;
@@ -56,11 +60,16 @@ public class FileStorageService {
         if (originalFilename == null || originalFilename.isEmpty()) {
             throw new ResourceNotFoundException("Invalid filename");
         }
-        String filename = UUID.randomUUID() + "_" + originalFilename;
+        int extensionSeparator = originalFilename.lastIndexOf('.');
+        String extension = extensionSeparator >= 0
+                ? originalFilename.substring(extensionSeparator + 1).toLowerCase(Locale.ROOT)
+                : "";
+        if (!ALLOWED_POLICY_EXTENSIONS.contains(extension)) {
+            throw new ResourceNotFoundException(
+                    "Allowed policy file types: PDF, DOC, DOCX, XLS, XLSX, CSV, PNG, JPG, JPEG");
+        }
 
-        String lowercaseFilename = filename.toLowerCase(java.util.Locale.ROOT);
-        if (!(lowercaseFilename.endsWith(".pdf") || lowercaseFilename.endsWith(".docx")))
-            throw new ResourceNotFoundException("Only PDF/DOCX allowed");
+        String filename = UUID.randomUUID() + "_" + originalFilename;
 
         String path = uploadDir + filename;
         file.transferTo(new File(path));

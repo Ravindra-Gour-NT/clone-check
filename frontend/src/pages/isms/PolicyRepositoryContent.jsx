@@ -10,6 +10,7 @@ import { EditPolicyDrawer } from "../../components/edit-policy-drawer/EditPolicy
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import iconDocument from "../../assets/icons/document.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
@@ -20,9 +21,11 @@ import {
     togglePolicyStatus,
     deletePolicy,
     downloadPolicyFile,
+    getPolicyFileBlobUrl,
     uploadPolicyFile
 } from "../../service/policyApi.js"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
+import { getApiErrorMessage } from "../../utils/apiError.js"
 
 export function PolicyRepositoryContent() {
   const dialog = useDialog()
@@ -33,6 +36,7 @@ export function PolicyRepositoryContent() {
     !hasAnyRole(claims, "ORG_ADMIN", "ADMIN", "PORTAL_ADMIN")
   const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [policiesList, setPoliciesList] = useState([])
+  const [policiesLoading, setPoliciesLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
@@ -43,6 +47,10 @@ export function PolicyRepositoryContent() {
   const [deleteFormErrors, setDeleteFormErrors] = useState({})
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
+  const [toastType, setToastType] = useState("success")
+  const [policyUploading, setPolicyUploading] = useState(false)
+  const [policyViewer, setPolicyViewer] = useState(null)
+  const [viewingPolicyId, setViewingPolicyId] = useState(null)
 
     const filteredPolicies = useMemo(() => {
         if (!searchQuery.trim()) return policiesList
@@ -66,6 +74,7 @@ export function PolicyRepositoryContent() {
             } catch (e) {
                 console.error(e);
                 setToastMessage("Error loading Policies!");
+                setToastType("error")
                 setToastVisible(true);
             }
         };
@@ -73,7 +82,8 @@ export function PolicyRepositoryContent() {
         fetchPolicies();
     }, []);
 
-    const loadPolicies = async () => {
+    const loadPolicies = async ({ showLoading = true } = {}) => {
+      if (showLoading) setPoliciesLoading(true)
       try {
           const policies = await getAllPolicies()
           const formatted = policies.map((p) => ({
@@ -90,14 +100,20 @@ export function PolicyRepositoryContent() {
               filePath: p.filePath
           }))
           setPoliciesList(formatted)
+          return true
       } catch {
           setToastMessage("Failed to load policies")
+          setToastType("error")
           setToastVisible(true)
+          return false
+      } finally {
+          if (showLoading) setPoliciesLoading(false)
       }
     }
 
   const handleCreatePolicy = async ({ name, description,version,file }) => {
-      if (!canCreateCatalog) return
+      if (!canCreateCatalog || policyUploading) return false
+      setPolicyUploading(true)
       try {
           const createdPolicy = await createPolicy({
               name,
@@ -108,18 +124,28 @@ export function PolicyRepositoryContent() {
               await uploadPolicyFile(createdPolicy.policyId,file)
           }
 
-          await loadPolicies()
-          setToastMessage("Policy created successfully.")
+          const refreshed = await loadPolicies()
+          setToastType(refreshed ? "success" : "error")
+          setToastMessage(
+              refreshed
+                  ? "Policy and document uploaded successfully."
+                  : "Policy and document uploaded successfully, but the policy list could not be refreshed."
+          )
           setToastVisible(true)
+          return true
       } catch (err) {
-          setToastMessage("Operation failed")
+          setToastMessage(getApiErrorMessage(err, "Could not create the policy or upload its document."))
+          setToastType("error")
           setToastVisible(true)
+          return false
+      } finally {
+          setPolicyUploading(false)
       }
   }
 
   const isPolicyActive = (policy) => policy.status === "ACTIVE"
 
-  const handlePolicyDownload = async (policy) => {
+  const handlePolicyView = async (policy) => {
     if (!policy.filePath) {
       await dialog.alert({
         title: "Document unavailable",
@@ -129,22 +155,38 @@ export function PolicyRepositoryContent() {
     }
 
     try {
-      await downloadPolicyFile(policy.id)
+      setViewingPolicyId(policy.id)
+      const url = await getPolicyFileBlobUrl(policy.id, policy.filePath)
+      setPolicyViewer({ id: policy.id, name: policy.name, filePath: policy.filePath, url })
     } catch (error) {
-      console.error("Policy file download failed", error)
-      const responseMessage =
-        typeof error?.response?.data === "string"
-          ? error.response.data
-          : error?.response?.data?.message
+      console.error("Policy file preview failed", error)
+      await dialog.alert({
+        title: "Unable to view document",
+        message: getApiErrorMessage(error, "Unable to load the policy document."),
+      })
+    } finally {
+      setViewingPolicyId(null)
+    }
+  }
+
+  const closePolicyViewer = () => setPolicyViewer(null)
+
+  const handlePolicyViewerDownload = async () => {
+    if (!policyViewer) return
+    try {
+      await downloadPolicyFile(policyViewer.id)
+    } catch (error) {
       await dialog.alert({
         title: "Download failed",
-        message:
-          (typeof responseMessage === "string" && responseMessage) ||
-          error?.message ||
-          "Unable to download the policy document.",
+        message: getApiErrorMessage(error, "Unable to download the policy document."),
       })
     }
   }
+
+  useEffect(() => {
+    if (!policyViewer?.url) return undefined
+    return () => URL.revokeObjectURL(policyViewer.url)
+  }, [policyViewer?.url])
 
   const isDeleteDisabled = (policy) =>
     isPolicyActive(policy) && (policy.mappedControlCount ?? 0) > 0
@@ -199,6 +241,7 @@ export function PolicyRepositoryContent() {
       await loadPolicies()
       closeDeleteDrawer()
       setToastMessage("Policy deleted successfully.")
+      setToastType("success")
       setToastVisible(true)
     } catch (err) {
       console.error(err)
@@ -207,6 +250,7 @@ export function PolicyRepositoryContent() {
         err?.response?.data ||
         "Delete failed"
       setToastMessage(message)
+      setToastType("error")
       setToastVisible(true)
     }
   }
@@ -243,10 +287,12 @@ export function PolicyRepositoryContent() {
           })
           await loadPolicies()
           setToastMessage("Policy updated successfully.")
+          setToastType("success")
           setToastVisible(true)
           closeEditDrawer()
       } catch (err) {
           setToastMessage("Operation failed")
+          setToastType("error")
           setToastVisible(true)
       }
   }
@@ -284,6 +330,7 @@ export function PolicyRepositoryContent() {
           onClose={closeCreateDrawer}
           existingNames={policiesList.map((p) => p.name)}
           onSubmit={handleCreatePolicy}
+          submitting={policyUploading}
         />
       )}
 
@@ -365,19 +412,61 @@ export function PolicyRepositoryContent() {
         )}
       </Drawer>
 
-      <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
+      <Toast
+        message={toastMessage}
+        visible={toastVisible}
+        type={toastType}
+        onClose={() => setToastVisible(false)}
+      />
 
-      <div className="policy-repository-grid">
-        {filteredPolicies.map((policy) => (
+      <Drawer
+        open={Boolean(policyViewer)}
+        onClose={closePolicyViewer}
+        title={policyViewer?.name || "Policy document"}
+        panelClassName="drawer-panel--wide"
+        footer={
+          <>
+            <Button variant="secondary" onClick={handlePolicyViewerDownload}>
+              Download
+            </Button>
+            <Button variant="primary" onClick={closePolicyViewer}>
+              Close
+            </Button>
+          </>
+        }
+      >
+        {policyViewer?.url ? (
+          <iframe
+            title={`${policyViewer.name} document preview`}
+            src={policyViewer.url}
+            style={{ width: "100%", height: "70vh", border: 0 }}
+          />
+        ) : null}
+        <p>Some document formats may not preview in your browser. Use Download if needed.</p>
+      </Drawer>
+
+      {policiesLoading ? (
+        <div className="isms-content-placeholder">
+          <LoadingSpinner label="Loading policies..." size="large" />
+        </div>
+      ) : (
+        <div className="policy-repository-grid">
+          {filteredPolicies.map((policy) => (
           <article key={policy.id} className="policy-card">
             <div className="policy-card-header">
-                <img
-                    src={iconDocument}
-                    className="policy-card-icon"
-                    onClick={() => handlePolicyDownload(policy)}
-                    style={{ cursor: "pointer" }}
-                    alt={"Doc"}
-                />
+                <button
+                  type="button"
+                  aria-label={`View ${policy.name} document`}
+                  onClick={() => handlePolicyView(policy)}
+                  disabled={viewingPolicyId === policy.id}
+                  style={{ border: 0, padding: 0, background: "transparent", cursor: "pointer" }}
+                >
+                  {viewingPolicyId === policy.id ? (
+                    <LoadingSpinner size="small" label="Loading document..." />
+                  ) : (
+                    <img src={iconDocument} className="policy-card-icon" alt="" />
+                  )}
+                </button>
                 <h3 className="policy-card-title">{policy.name}</h3>
             </div>
             <p className="policy-card-description">{policy.description}</p>
@@ -427,8 +516,9 @@ export function PolicyRepositoryContent() {
               </div>
             </div>
           </article>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
