@@ -235,6 +235,7 @@ function ISMS() {
                   (!item.portalAdminOnly || isPortalAdmin) &&
                   !(item.hideFromPortalAdmin && isPortalAdmin) &&
                   !(item.key === "project-scoping" && isEvidenceCollectorOnly) &&
+                  !(item.key === "review-queue" && isEvidenceCollectorOnly) &&
                   !(isDepartmentHead && ["projects", "departments"].includes(item.key))
               )
               .map((item) => {
