@@ -41,6 +41,7 @@ export function ProjectScopingContent() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
+  const [assigning, setAssigning] = useState(false)
 
   const [statusFilter, setStatusFilter] = useState("")
   const [deptFilter, setDeptFilter] = useState("")
@@ -138,7 +139,8 @@ export function ProjectScopingContent() {
   }, [controls])
 
   const handleBulkAssign = async () => {
-    if (!bulkDeptId || selected.size === 0) return
+    if (!bulkDeptId || selected.size === 0 || assigning) return
+    setAssigning(true)
     try {
       const updated = await scopingApi.assignDepartment(projectId, {
         projectControlIds: Array.from(selected),
@@ -149,6 +151,8 @@ export function ProjectScopingContent() {
       showToast(`${updated.length} control(s) assigned to department`)
     } catch (err) {
       setError(getApiErrorMessage(err, "Could not assign department"))
+    } finally {
+      setAssigning(false)
     }
   }
 
@@ -256,8 +260,9 @@ export function ProjectScopingContent() {
             className="cw-assign-department-button"
             onClick={handleBulkAssign}
             disabled={!bulkDeptId || selected.size === 0}
+            loading={assigning}
           >
-            Assign Department
+            {assigning ? "Assigning..." : "Assign Department"}
           </Button>
           <span className="cw-muted">
             {counts.total} controls · {counts.unassigned} without department · {counts.disabled} disabled
