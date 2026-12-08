@@ -1,7 +1,9 @@
 
 import api from "./service.js"
+import { getCached, invalidatePrefix } from "./apiCache.js"
 
 const BASE_URL = "/api/v1/departments"
+const CACHE_PREFIX = "departments"
 
 /**
  * Unwraps API responses that may be returned directly
@@ -48,29 +50,32 @@ export { getApiErrorMessage } from "../utils/apiError.js"
  * Fetch all departments visible to the authenticated user.
  */
 export async function getDepartments() {
-  const { data } = await api.get(BASE_URL)
-
-  return normalizeList(data)
+  return getCached(`${CACHE_PREFIX}_all`, async () => {
+    const { data } = await api.get(BASE_URL)
+    return normalizeList(data)
+  })
 }
 
 /**
  * Fetch active departments headed by the authenticated Department Head.
  */
 export async function getManagedDepartments() {
-  const { data } = await api.get(`${BASE_URL}/managed`)
-
-  return normalizeList(data)
+  return getCached(`${CACHE_PREFIX}_managed`, async () => {
+    const { data } = await api.get(`${BASE_URL}/managed`)
+    return normalizeList(data)
+  })
 }
 
 /**
  * Fetch one department by ID.
  */
 export async function getDepartmentById(id) {
-  const { data } = await api.get(
-    `${BASE_URL}/${encodeURIComponent(id)}`
-  )
-
-  return unwrapResponse(data)
+  return getCached(`${CACHE_PREFIX}_id:${id}`, async () => {
+    const { data } = await api.get(
+      `${BASE_URL}/${encodeURIComponent(id)}`
+    )
+    return unwrapResponse(data)
+  })
 }
 
 /**
@@ -86,6 +91,7 @@ export async function getDepartmentById(id) {
  * the authenticated user.
  */
 export async function createDepartment(payload) {
+  invalidatePrefix(CACHE_PREFIX)
   const { data } = await api.post(BASE_URL, {
     name: payload.name.trim(),
   })
@@ -97,6 +103,7 @@ export async function createDepartment(payload) {
  * Rename a department.
  */
 export async function renameDepartment(id, payload) {
+  invalidatePrefix(CACHE_PREFIX)
   const { data } = await api.patch(
     `${BASE_URL}/${encodeURIComponent(id)}`,
     {
@@ -114,6 +121,7 @@ export async function updateDepartmentStatus(
   id,
   isActive
 ) {
+  invalidatePrefix(CACHE_PREFIX)
   const { data } = await api.patch(
     `${BASE_URL}/${encodeURIComponent(id)}/status`,
     {
