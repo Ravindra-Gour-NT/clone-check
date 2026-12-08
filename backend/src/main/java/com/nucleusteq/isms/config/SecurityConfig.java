@@ -93,6 +93,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/controls/**", "/api/policies/**",
                                 "/api/trust-services-criteria/**", "/api/control-families/**")
                                 .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/templates/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
                         .requestMatchers("/api/v1/templates/**").hasRole("PORTAL_ADMIN")
                         .requestMatchers("/api/v1/controls-library/**")
                                 .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")

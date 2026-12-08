@@ -17,7 +17,7 @@ import { MyTasksContent } from "./MyTasksContent.jsx"
 import { ReviewQueueContent } from "./ReviewQueueContent.jsx"
 import { OrganizationProfileContent, OrganizationsContent } from "./OrganizationsContent.jsx"
 import { DepartmentsContent } from "./DepartmentsContent.jsx"
-import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
+import { getAuthClaims, getDefaultLandingPath, hasAnyRole } from "../../utils/authClaims.js"
 
 import "../../assets/css/custom-css/Dashboard.css"
 import "../../assets/css/custom-css/ISMS.css"
@@ -40,80 +40,104 @@ const SIDEBAR_ITEMS = [
     label: "ISMS Dashboard",
     path: "/isms",
     icon: "dashboard",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN", "DEPT_HEAD"],
   },
   {
     key: "projects",
     label: "Projects",
     path: "/isms/projects",
     icon: "template",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN"],
   },
   {
     key: "project-templates",
     label: "Project Templates",
     path: "/isms/project-templates",
     icon: "template",
-    portalAdminOnly: true,
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN"],
   },
   {
     key: "project-scoping",
     label: "Project Scoping",
     path: "/isms/project-scoping",
     icon: "scoping",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN"],
   },
   {
     key: "controls",
     label: "Controls",
     path: "/isms/controls",
     icon: "document",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN", "DEPT_HEAD"],
   },
   {
     key: "my-tasks",
     label: "My Tasks",
     path: "/isms/my-tasks",
     icon: "tasks",
+    allowedRoles: ["EVIDENCE_COLLECTOR", "DEPT_HEAD", "ORG_ADMIN"],
   },
   {
     key: "review-queue",
     label: "Review Queue",
     path: "/isms/review-queue",
     icon: "reviewQueue",
+    allowedRoles: [
+      "ORG_ADMIN",
+      "DEPT_HEAD",
+      "DEPT_INTERNAL_AUDITOR",
+      "ORG_INTERNAL_AUDITOR",
+      "EXTERNAL_AUDITOR",
+    ],
   },
   {
     key: "trust-service-criteria",
     label: "Trust Service Criteria",
     path: "/isms/trust-service-criteria",
     icon: "trust",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN", "DEPT_HEAD"],
   },
   {
     key: "control-families",
     label: "Control Families",
     path: "/isms/control-families",
     icon: "families",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN", "DEPT_HEAD"],
   },
   {
     key: "organizations",
     label: "Organizations",
     path: "/isms/organizations",
     icon: "organization",
-    adminOnly: true,
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN"],
   },
   {
     key: "departments",
     label: "Departments",
     path: "/isms/departments",
     icon: "families",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN"],
   },
   {
     key: "policy-repository",
     label: "Policy Repository",
     path: "/isms/policy-repository",
     icon: "book",
+    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN", "DEPT_HEAD"],
   },
   {
     key: "reports",
     label: "Reports",
     path: "/isms/reports",
     icon: "reports",
+    allowedRoles: [
+      "PORTAL_ADMIN",
+      "ADMIN",
+      "ORG_ADMIN",
+      "DEPT_HEAD",
+      "ORG_INTERNAL_AUDITOR",
+      "EXTERNAL_AUDITOR",
+    ],
   },
 ]
 
@@ -139,26 +163,11 @@ function ISMS() {
   )
 
   const claims = getAuthClaims()
-  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
-  const isDepartmentHead = hasAnyRole(claims, "DEPT_HEAD")
   const organizationName =
     userObj?.organizationName ??
     userObj?.organization?.name ??
     userObj?.data?.organizationName ??
     userObj?.data?.organization?.name
-
-  if (
-    location.pathname.startsWith("/isms/organizations") &&
-    !isPortalAdmin
-  ) {
-    return <Navigate to="/dashboard" replace />
-  }
-  if (
-    location.pathname.startsWith("/isms/project-templates") &&
-    !isPortalAdmin
-  ) {
-    return <Navigate to="/dashboard" replace />
-  }
 
   const pathname =
     location.pathname.replace(/\/$/, "") || "/isms"
@@ -177,24 +186,37 @@ function ISMS() {
     ? organizationProfileMatch[1]
     : null
 
-  const activeSidebarKey = (() => {
-    const currentPath =
-      location.pathname.replace(/\/$/, "") || "/isms"
-
+  const activeItem = (() => {
     const matches = SIDEBAR_ITEMS.filter(
       (item) =>
-        currentPath === item.path ||
-        currentPath.startsWith(item.path + "/")
+        pathname === item.path ||
+        pathname.startsWith(item.path + "/")
     )
 
-    const current = matches.sort(
-      (a, b) => b.path.length - a.path.length
-    )[0]
-
-    return current
-      ? current.key
-      : "isms-dashboard"
+    return (
+      matches.sort((a, b) => b.path.length - a.path.length)[0] ??
+      SIDEBAR_ITEMS[0]
+    )
   })()
+
+  const activeSidebarKey = activeItem.key
+
+  const landingPath = getDefaultLandingPath(claims.roles)
+  if (
+    claims.roles.length > 0 &&
+    activeItem.allowedRoles &&
+    !hasAnyRole(claims, ...activeItem.allowedRoles) &&
+    pathname !== landingPath
+  ) {
+    return <Navigate to={landingPath} replace />
+  }
+
+  const visibleSidebarItems =
+    claims.roles.length > 0
+      ? SIDEBAR_ITEMS.filter(
+          (item) => !item.allowedRoles || hasAnyRole(claims, ...item.allowedRoles)
+        )
+      : SIDEBAR_ITEMS
 
   return (
     <div className="dashboard-page isms-page">
@@ -207,14 +229,7 @@ function ISMS() {
         <aside className="isms-sidebar">
           <ul className="isms-sidebar-nav">
 
-            {SIDEBAR_ITEMS
-              .filter(
-                (item) =>
-                  (!item.adminOnly || isPortalAdmin) &&
-                  (!item.portalAdminOnly || isPortalAdmin) &&
-                  !(isDepartmentHead && ["projects", "departments"].includes(item.key))
-              )
-              .map((item) => {
+            {visibleSidebarItems.map((item) => {
                 const iconSrc =
                   ICON_MAP[item.icon] || iconDocument
 
