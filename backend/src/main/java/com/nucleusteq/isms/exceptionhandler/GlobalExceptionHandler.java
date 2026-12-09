@@ -24,10 +24,6 @@ import java.util.UUID;
 @Slf4j
 public class GlobalExceptionHandler {
 
-    /**
-     * Handles validation failures from @Valid on request body (e.g. blank email, invalid format).
-     * Returns 400 Bad Request with field-level error messages.
-     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Object>> handleValidation(
             MethodArgumentNotValidException ex,

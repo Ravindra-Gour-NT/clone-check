@@ -6,8 +6,10 @@
  *   2) Double-tapping on mobile / touchscreen / trackpad
  *   3) Single-clicking the user's name directly
  */
-import React, { useRef } from "react"
+import React, { useRef, useState } from "react"
 import { Toggle } from "../../../components/toggle/Toggle.jsx"
+import { Button } from "../../../components/button/Button.jsx"
+import { CommentModal } from "../../../components/control-workflow/CommentModal.jsx"
 import { LoadingSpinner } from "../../../components/loading-spinner/LoadingSpinner.jsx"
 import { getInitials, getUserRoles, getDepartmentDisplay } from "../utils/usersHelpers.js"
 import { ROLE_LABELS } from "../constants/usersConstants.js"
@@ -23,6 +25,7 @@ import { ROLE_LABELS } from "../constants/usersConstants.js"
  * @param {number}   props.page               - Current 1-based page (for row numbering)
  * @param {number}   props.pageSize           - Items per page (for row numbering)
  * @param {Function} props.onToggleStatus     - (user) => void
+ * @param {boolean} props.canReactivateUsers  - Whether the actor can reactivate accounts
  * @param {Function} [props.onRowDoubleClick] - (user) => void (triggered to open user profile modal)
  */
 export function UsersTable({
@@ -32,6 +35,7 @@ export function UsersTable({
   searchQuery,
   canManageUsers,
   canToggleUserStatus,
+  canReactivateUsers,
   page,
   pageSize,
   onToggleStatus,
@@ -39,6 +43,12 @@ export function UsersTable({
 }) {
   // Track timestamps for reliable double-click and double-tap detection on any device
   const lastClickRef = useRef({ time: 0, userId: null })
+  const [reactivationTarget, setReactivationTarget] = useState(null)
+
+  async function submitReactivation(reason) {
+    const succeeded = await onToggleStatus(reactivationTarget, reason)
+    if (succeeded) setReactivationTarget(null)
+  }
 
   function handleRowClick(e, user) {
     // Ignore clicks on form controls (toggle, button, input)
@@ -182,12 +192,28 @@ export function UsersTable({
                       />
                       {isActive ? "Active" : "Inactive"}
                     </span>
-                    {canManageUsers && (!canToggleUserStatus || canToggleUserStatus(user)) && (
+                    {isActive && canManageUsers && (!canToggleUserStatus || canToggleUserStatus(user)) && (
                       <Toggle
                         checked={isActive}
                         onChange={() => onToggleStatus(user)}
                         variant="success"
                       />
+                    )}
+                    {!isActive && canManageUsers && canReactivateUsers && (
+                      <Button
+                        variant="secondary"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setReactivationTarget(user)
+                        }}
+                      >
+                        Reactivate
+                      </Button>
+                    )}
+                    {!isActive && canManageUsers && !canReactivateUsers && (
+                      <span className="users-reactivation-note">
+                        Only an organization admin can reactivate
+                      </span>
                     )}
                   </div>
                 </td>
@@ -196,6 +222,16 @@ export function UsersTable({
           })}
         </tbody>
       </table>
+      <CommentModal
+        open={Boolean(reactivationTarget)}
+        title="Reactivate account"
+        description={`Reactivate ${reactivationTarget?.email}? This decision and reason will be recorded in the audit log.`}
+        confirmLabel="Reactivate"
+        minLength={5}
+        maxLength={1000}
+        onConfirm={submitReactivation}
+        onClose={() => setReactivationTarget(null)}
+      />
     </div>
   )
 }

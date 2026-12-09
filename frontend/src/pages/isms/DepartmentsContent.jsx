@@ -19,6 +19,7 @@ import {
   renameDepartment,
   updateDepartmentStatus,
 } from "../../service/departmentApi.js"
+import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 import "./departments-content.css"
 
 const EMPTY_FORM = { name: "" }
@@ -135,7 +136,7 @@ export function DepartmentsContent() {
 
       try {
         const result = await getDepartments()
-        setDepartments(result)
+        setDepartments(sortByCreatedAtDescending(result))
       } catch (error) {
         setPageError(
           getApiErrorMessage(

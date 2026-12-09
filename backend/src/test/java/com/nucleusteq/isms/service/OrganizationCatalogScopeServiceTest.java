@@ -355,6 +355,37 @@ class OrganizationCatalogScopeServiceTest {
     }
 
     @Test
+    void organizationAdminCanAddGlobalLibraryControlUnderAssignedPolicy() {
+        setContext(UserRoleType.ORG_ADMIN, 10L, 1L, Set.of());
+        Policy assignedPolicy = new Policy();
+        assignedPolicy.setPolicyId(42L);
+        ControlsLibrary assignedLibraryControl = ControlsLibrary.builder()
+                .id(100L)
+                .code("CC1.1")
+                .policy(assignedPolicy)
+                .build();
+        ControlsLibrary supplementalLibraryControl = ControlsLibrary.builder()
+                .id(101L)
+                .code("CC1.2")
+                .policy(assignedPolicy)
+                .build();
+        ProjectControl projectControl = ProjectControl.builder()
+                .controlLibrary(assignedLibraryControl)
+                .policy(assignedPolicy)
+                .build();
+        when(projectControlRepository.findCatalogScopeForOrganization(1L))
+                .thenReturn(List.of(projectControl));
+        when(policyRepository.findByOrganization_Id(1L)).thenReturn(List.of());
+        when(controlRepository.findByControlCodesWithAssociations(Set.of("CC1.1")))
+                .thenReturn(List.of());
+        when(controlsLibraryRepository.findByOrganizationIsNullOrderByCodeAsc())
+                .thenReturn(List.of(assignedLibraryControl, supplementalLibraryControl));
+
+        assertTrue(scopeService.visibleLibraryControls().contains(supplementalLibraryControl));
+        assertTrue(scopeService.canUseLibraryControl(supplementalLibraryControl));
+    }
+
+    @Test
     void departmentHeadCannotUseAssignedGlobalPolicyToCreateOrganizationControls() {
         setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
         Policy assignedPolicy = new Policy();

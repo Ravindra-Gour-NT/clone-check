@@ -2,6 +2,7 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.AuthResponse;
 import com.nucleusteq.isms.dto.UserLoginRequest;
+import com.nucleusteq.isms.dto.audit.AuditEvent;
 import com.nucleusteq.isms.enums.Status;
 import com.nucleusteq.isms.dto.users.AssignUserRoleRequest;
 import com.nucleusteq.isms.dto.users.CreateUserRequest;
@@ -13,6 +14,7 @@ import com.nucleusteq.isms.dto.users.UpdateUserStatusRequest;
 import com.nucleusteq.isms.enums.UserRole;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
+import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.exceptionhandler.InvalidAssignmentException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Department;
@@ -29,6 +31,7 @@ import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.security.AuthorizationContext;
 import com.nucleusteq.isms.security.AuthorizationContextHolder;
 import com.nucleusteq.isms.utils.JwtTokenProvider;
+import com.nucleusteq.isms.utils.AuditConstants;
 import com.nucleusteq.isms.validation.UserOnboardingValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,6 +81,7 @@ public class UserService {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserOnboardingValidator userOnboardingValidator;
     private final PasswordResetService passwordResetService;
+    private final AuditService auditService;
 
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
@@ -102,6 +106,35 @@ public class UserService {
                 .orElseGet(() -> createNewUser(request, email, organization, role));
 
         createAssignment(user, role, department, organization);
+        if (isNewUser) {
+            auditService.record(
+                    AuditConstants.ENTITY_USER,
+                    user.getUserId(),
+                    organizationId,
+                    AuditConstants.ACTION_CREATE,
+                    null,
+                    null,
+                    AuditService.values(
+                            "email", user.getEmail(),
+                            "role", role.getName(),
+                            "departmentId", department != null ? department.getId() : null,
+                            "active", user.getIsActive()
+                    )
+            );
+        } else {
+            auditService.record(
+                    AuditConstants.ENTITY_USER,
+                    user.getUserId(),
+                    organizationId,
+                    AuditConstants.ACTION_ASSIGN,
+                    "Role assigned to existing user",
+                    null,
+                    AuditService.values(
+                            "role", role.getName(),
+                            "departmentId", department != null ? department.getId() : null
+                    )
+            );
+        }
         if (isNewUser) {
             passwordResetService.createAndSendUserOnboardingToken(user);
         }
@@ -153,6 +186,18 @@ public class UserService {
         validateRoleAssignmentScope(context, userId, role, department, organizationId);
         Organization organization = getOrganization(organizationId);
         createAssignment(user, role, department, organization);
+        auditService.record(
+                AuditConstants.ENTITY_USER,
+                user.getUserId(),
+                organizationId,
+                AuditConstants.ACTION_ASSIGN,
+                "Role assigned",
+                null,
+                AuditService.values(
+                        "role", role.getName(),
+                        "departmentId", department != null ? department.getId() : null
+                )
+        );
 
         log.info("Role assignment created. operation=assignRole userId={} organizationId={}",
                 userId, organizationId);
@@ -281,6 +326,10 @@ public class UserService {
         User user = userRepository.findByUserIdAndOrganization_Id(userId, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User not found in this organization"));
+        String oldFirstName = user.getFirstName();
+        String oldMiddleName = user.getMiddleName();
+        String oldLastName = user.getLastName();
+        String oldEmail = user.getEmail();
         String email = normalizeEmail(request.getEmail());
         if (!email.equalsIgnoreCase(user.getEmail())
                 && userRepository.existsByEmailIgnoreCaseAndUserIdNot(email, userId)) {
@@ -292,6 +341,25 @@ public class UserService {
         user.setLastName(request.getLastName().trim());
         user.setEmail(email);
         userRepository.save(user);
+        auditService.record(
+                AuditConstants.ENTITY_USER,
+                userId,
+                organizationId,
+                AuditConstants.ACTION_UPDATE,
+                null,
+                AuditService.values(
+                        "firstName", oldFirstName,
+                        "middleName", oldMiddleName,
+                        "lastName", oldLastName,
+                        "email", oldEmail
+                ),
+                AuditService.values(
+                        "firstName", user.getFirstName(),
+                        "middleName", user.getMiddleName(),
+                        "lastName", user.getLastName(),
+                        "email", user.getEmail()
+                )
+        );
         log.info("User profile updated. operation=updateUser userId={} organizationId={}",
                 userId, organizationId);
         return buildResponse(user, organizationId);
@@ -309,18 +377,45 @@ public class UserService {
                         "User not found in this organization"));
         List<UserRoleMapping> mappings =
                 mappingRepository.findByUser_UserIdAndOrganization_Id(userId, organizationId);
+        boolean oldActive = Boolean.TRUE.equals(user.getIsActive());
+        boolean newActive = request.getStatus() == Status.ACTIVE;
+        String reason = request.getReason() == null ? null : request.getReason().trim();
+        if (!oldActive && newActive) {
+            if (!context.hasRole(UserRoleType.ORG_ADMIN)) {
+                throw new AccessDeniedException(
+                        "Only organization administrators can reactivate accounts");
+            }
+            if (reason == null || reason.length() < 5) {
+                throw new IllegalArgumentException(
+                        "A reason of at least 5 characters is required to reactivate an account");
+            }
+        }
         if (isDepartmentHeadOnly(context)) {
             validateDepartmentHeadStatusChange(context, mappings);
         }
-        user.setIsActive(request.getStatus() == Status.ACTIVE);
+        if (oldActive && !newActive) {
+            passwordResetService.invalidateOutstandingTokensForUser(userId);
+        }
+        user.setIsActive(newActive);
         userRepository.save(user);
+        auditService.record(
+                AuditConstants.ENTITY_USER,
+                userId,
+                organizationId,
+                !oldActive && newActive
+                        ? AuditConstants.ACTION_REACTIVATION
+                        : AuditConstants.ACTION_STATUS_CHANGE,
+                reason,
+                AuditService.values("active", oldActive),
+                AuditService.values("active", user.getIsActive())
+        );
         log.info("User status updated. operation=updateUserStatus userId={} "
                         + "organizationId={} active={}",
                 userId, organizationId, user.getIsActive());
         return buildResponse(user, filterMappingsToActorScope(context, mappings));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse authenticateUser(UserLoginRequest request) {
         String email = normalizeEmail(request.getEmail());
         User user = userRepository.findByEmailIgnoreCase(email)
@@ -394,6 +489,16 @@ public class UserService {
 
         log.info("User authenticated. operation=login userId={} organizationId={}",
                 user.getUserId(), organizationId);
+        auditService.record(new AuditEvent(
+                AuditConstants.ENTITY_USER,
+                user.getUserId(),
+                organizationId,
+                "LOGIN_SUCCESS",
+                null,
+                user.getUserId(),
+                null,
+                AuditService.values("email", user.getEmail())
+        ));
         return AuthResponse.builder()
                 .token(token)
                 .expiresIn(jwtTokenProvider.getExpirationTimeMs())

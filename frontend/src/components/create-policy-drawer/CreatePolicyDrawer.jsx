@@ -8,25 +8,39 @@ import { validateTitle, validateDescription } from "../../utils/validations.js"
 
 const FORM_EMPTY = { name: "", description: "", status: true, creationNote: "" }
 const UNIQUE_NAME_ERROR = "This name is already in use."
+const ALLOWED_POLICY_FILE_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "csv",
+  "png",
+  "jpg",
+  "jpeg",
+])
+const POLICY_FILE_TYPES_LABEL =
+  "PDF, DOC, DOCX, XLS, XLSX, CSV, PNG, JPG, or JPEG"
 
 /**
- * Add Policy drawer: basic details (name, description, status) plus optional file upload from computer.
+ * Add Policy drawer: basic details (name, description, status) plus a required document upload.
  *
  * @param {boolean} open
  * @param {() => void} onClose
  * @param {string[]} existingNames - Names already in use (for unique validation)
- * @param {(data: { name: string, description: string, status: boolean, creationNote: string, file?: File }) => void} onSubmit
+ * @param {(data: { name: string, description: string, status: boolean, creationNote: string, file: File }) => void} onSubmit
  */
 export function CreatePolicyDrawer({
   open,
   onClose,
   existingNames = [],
   onSubmit,
+  submitting = false,
 }) {
   const [form, setForm] = useState(FORM_EMPTY)
   const [file, setFile] = useState(/** @type {File | null} */ (null))
   const [errors, setErrors] = useState({})
-  const [fileError, setFileError] = useState(false)
+  const [fileError, setFileError] = useState("")
   const nameInputRef = useRef(null)
   const fileInputRef = useRef(null)
 
@@ -35,7 +49,7 @@ export function CreatePolicyDrawer({
       setForm(FORM_EMPTY)
       setFile(null)
       setErrors({})
-      setFileError(false)
+      setFileError("")
       setTimeout(() => nameInputRef.current?.focus(), 100)
     }
   }, [open])
@@ -47,8 +61,21 @@ export function CreatePolicyDrawer({
 
   const handleFileChange = (e) => {
     const chosen = e.target.files?.[0]
-    setFile(chosen ?? null)
-    if (fileError) setFileError(false)
+    if (!chosen) {
+      setFile(null)
+      return
+    }
+
+    const extension = chosen.name.split(".").pop()?.toLowerCase()
+    if (!extension || !ALLOWED_POLICY_FILE_EXTENSIONS.has(extension)) {
+      setFile(null)
+      setFileError(`Unsupported file type. Choose ${POLICY_FILE_TYPES_LABEL}.`)
+      e.target.value = ""
+      return
+    }
+
+    setFile(chosen)
+    setFileError("")
   }
 
   const openFileBrowse = () => fileInputRef.current?.click()
@@ -64,8 +91,8 @@ export function CreatePolicyDrawer({
   const isFileFilled = file != null
   const isFormValid = isNameFilled && !isDuplicateName && isDescriptionFilled && isFileFilled
 
-  const handleSubmit = () => {
-    if (!isFormValid) return
+  const handleSubmit = async () => {
+    if (!isFormValid || submitting) return
     const err = {}
     const titleError = validateTitle(form.name)
     if (titleError) err.name = titleError
@@ -74,30 +101,35 @@ export function CreatePolicyDrawer({
     const descError = validateDescription(form.description)
     if (descError) err.description = descError
     setErrors(err)
-    setFileError(!isFileFilled)
+    setFileError(isFileFilled ? "" : "Required")
     if (Object.keys(err).length > 0 || !isFileFilled) return
-    onSubmit({
+    const submitted = await onSubmit({
       name: nameTrim,
       description: descriptionTrim,
       status: form.status,
       creationNote: (form.creationNote || "").trim(),
       file: file ?? undefined,
     })
-    onClose()
+    if (submitted !== false) onClose()
   }
 
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={() => !submitting && onClose()}
       title="Add New Policy"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid}>
-            Create Policy
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={!isFormValid}
+            loading={submitting}
+          >
+            {submitting ? "Uploading..." : "Create Policy"}
           </Button>
         </>
       }
@@ -113,6 +145,7 @@ export function CreatePolicyDrawer({
           className={`drawer-input ${nameError ? "drawer-field--error" : ""}`}
           value={form.name}
           onChange={(e) => handleChange("name", e.target.value)}
+          disabled={submitting}
           placeholder=" "
           aria-required="true"
           aria-invalid={!!nameError}
@@ -134,6 +167,7 @@ export function CreatePolicyDrawer({
           className={`drawer-input drawer-textarea ${errors.description ? "drawer-field--error" : ""}`}
           value={form.description}
           onChange={(e) => handleChange("description", e.target.value)}
+          disabled={submitting}
           placeholder=" "
           rows={3}
           aria-required="true"
@@ -155,7 +189,12 @@ export function CreatePolicyDrawer({
         >
           {form.status ? "Active" : "Inactive"}
         </span>
-        <Toggle checked={form.status} onChange={(active) => handleChange("status", active)} variant="primary" />
+        <Toggle
+          checked={form.status}
+          onChange={(active) => handleChange("status", active)}
+          variant="primary"
+          disabled={submitting}
+        />
       </div>
 
       <div className="create-policy-drawer-file">
@@ -164,14 +203,20 @@ export function CreatePolicyDrawer({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,application/pdf"
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg"
             onChange={handleFileChange}
             className="create-policy-drawer-file-input"
-            aria-label="Choose PDF file (required)"
+            disabled={submitting}
+            aria-label="Choose policy document (required)"
             aria-required="true"
-            aria-invalid={fileError}
+            aria-invalid={Boolean(fileError)}
           />
-          <Button variant="secondary" type="button" onClick={openFileBrowse}>
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={openFileBrowse}
+            disabled={submitting}
+          >
             Browse
           </Button>
           {file && (
@@ -180,8 +225,10 @@ export function CreatePolicyDrawer({
             </span>
           )}
         </div>
-        {fileError && <span className="drawer-field-error">Required</span>}
-        <p className="create-policy-drawer-file-hint">PDF files only</p>
+        {fileError && <span className="drawer-field-error">{fileError}</span>}
+        <p className="create-policy-drawer-file-hint">
+          Accepted: {POLICY_FILE_TYPES_LABEL}
+        </p>
       </div>
 
       <div className={`drawer-field ${form.creationNote ? "drawer-field--float" : ""}`}>
@@ -193,6 +240,7 @@ export function CreatePolicyDrawer({
           className="drawer-input drawer-textarea"
           value={form.creationNote}
           onChange={(e) => handleChange("creationNote", e.target.value)}
+          disabled={submitting}
           placeholder=" "
           rows={2}
           aria-label="Creation note (optional)"

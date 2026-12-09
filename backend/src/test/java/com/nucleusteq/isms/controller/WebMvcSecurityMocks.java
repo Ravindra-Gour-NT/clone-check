@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.controller;
 
+import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
 import com.nucleusteq.isms.utils.JwtAccessDeniedHandler;
@@ -24,6 +25,9 @@ public abstract class WebMvcSecurityMocks {
 
     @MockBean
     protected UserRoleMappingRepository userRoleMappingRepository;
+
+    @MockBean
+    protected OrganizationDepartmentRepository organizationDepartmentRepository;
 
     @MockBean
     protected JwtAccessDeniedHandler jwtAccessDeniedHandler;

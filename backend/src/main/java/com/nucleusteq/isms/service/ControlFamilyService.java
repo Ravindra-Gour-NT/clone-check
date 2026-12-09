@@ -56,6 +56,19 @@ public class ControlFamilyService {
         entity.setUpdatedBy(user);
 
         ControlFamilies saved = repository.save(entity);
+        auditService.record(
+                AuditConstants.ENTITY_CONTROL_FAMILY,
+                saved.getControlFamilyId(),
+                catalogScope.currentOrganizationId(),
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", saved.getName(),
+                        "description", saved.getDescription(),
+                        "policyId", policy.getPolicyId()
+                )
+        );
 
         return mapToResponse(saved);
     }

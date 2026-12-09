@@ -27,10 +27,13 @@ public class AuditLog {
     @Column(name = "entity_id", nullable = false)
     private Long entityId;
 
+    @Column(name = "organization_id")
+    private Long organizationId;
+
     @Column(name = "action", nullable = false)
     private String action;
 
-    @Column(name = "reason")
+    @Column(name = "reason", columnDefinition = "TEXT")
     private String reason;
 
     @ManyToOne

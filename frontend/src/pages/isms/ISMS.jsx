@@ -61,7 +61,7 @@ const SIDEBAR_ITEMS = [
     label: "Project Scoping",
     path: "/isms/project-scoping",
     icon: "scoping",
-    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN"],
+    hideFromPortalAdmin: true,
   },
   {
     key: "controls",
@@ -75,17 +75,17 @@ const SIDEBAR_ITEMS = [
     label: "My Tasks",
     path: "/isms/my-tasks",
     icon: "tasks",
-    allowedRoles: ["EVIDENCE_COLLECTOR", "DEPT_HEAD", "ORG_ADMIN"],
+    hideFromPortalAdmin: true,
   },
   {
     key: "review-queue",
     label: "Review Queue",
     path: "/isms/review-queue",
     icon: "reviewQueue",
+    hideFromPortalAdmin: true,
     allowedRoles: [
       "ORG_ADMIN",
       "DEPT_HEAD",
-      "DEPT_INTERNAL_AUDITOR",
       "ORG_INTERNAL_AUDITOR",
       "EXTERNAL_AUDITOR",
     ],
@@ -163,11 +163,43 @@ function ISMS() {
   )
 
   const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead = hasAnyRole(claims, "DEPT_HEAD")
+  const isEvidenceCollectorOnly =
+    hasAnyRole(claims, "EVIDENCE_COLLECTOR") &&
+    !hasAnyRole(
+      claims,
+      "ADMIN",
+      "PORTAL_ADMIN",
+      "ORG_ADMIN",
+      "DEPT_HEAD",
+      "ORG_INTERNAL_AUDITOR",
+      "EXTERNAL_AUDITOR"
+    )
   const organizationName =
     userObj?.organizationName ??
     userObj?.organization?.name ??
     userObj?.data?.organizationName ??
     userObj?.data?.organization?.name
+
+  if (
+    location.pathname.startsWith("/isms/organizations") &&
+    !isPortalAdmin
+  ) {
+    return <Navigate to="/isms/dashboard" replace />
+  }
+  if (
+    location.pathname.startsWith("/isms/project-templates") &&
+    !isPortalAdmin
+  ) {
+    return <Navigate to="/isms/dashboard" replace />
+  }
+  if (
+    location.pathname.startsWith("/isms/project-scoping") &&
+    isEvidenceCollectorOnly
+  ) {
+    return <Navigate to="/isms/my-tasks" replace />
+  }
 
   const pathname =
     location.pathname.replace(/\/$/, "") || "/isms"
@@ -229,7 +261,17 @@ function ISMS() {
         <aside className="isms-sidebar">
           <ul className="isms-sidebar-nav">
 
-            {visibleSidebarItems.map((item) => {
+            {SIDEBAR_ITEMS
+              .filter(
+                (item) =>
+                  (!item.adminOnly || isPortalAdmin) &&
+                  (!item.portalAdminOnly || isPortalAdmin) &&
+                  !(item.hideFromPortalAdmin && isPortalAdmin) &&
+                  !(item.key === "project-scoping" && isEvidenceCollectorOnly) &&
+                  !(item.key === "review-queue" && isEvidenceCollectorOnly) &&
+                  !(isDepartmentHead && ["projects", "departments"].includes(item.key))
+              )
+              .map((item) => {
                 const iconSrc =
                   ICON_MAP[item.icon] || iconDocument
 

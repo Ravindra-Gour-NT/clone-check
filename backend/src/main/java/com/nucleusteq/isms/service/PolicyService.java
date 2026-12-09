@@ -88,7 +88,24 @@ public class PolicyService {
             }
             policy.setOrganization(organization);
         }
-        return repo.save(policy);
+        Policy created = repo.save(policy);
+        auditService.record(
+                AuditConstants.ENTITY_POLICY,
+                created.getPolicyId(),
+                created.getOrganization() != null ? created.getOrganization().getId() : null,
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "name", created.getName(),
+                        "version", created.getVersion(),
+                        "status", created.getStatus() != null ? created.getStatus().name() : null,
+                        "organizationId", created.getOrganization() != null
+                                ? created.getOrganization().getId()
+                                : null
+                )
+        );
+        return created;
     }
 
     @Transactional
@@ -104,6 +121,10 @@ public class PolicyService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        String oldName = policy.getName();
+        String oldVersion = policy.getVersion();
+        String oldDescription = policy.getDescription();
+        String oldStatus = policy.getStatus() != null ? policy.getStatus().name() : null;
         if (req.getName() != null)
             policy.setName(req.getName());
 
@@ -117,7 +138,27 @@ public class PolicyService {
             policy.setStatus(req.getStatus());
 
         policy.setUpdatedBy(user);
-        return repo.save(policy);
+        Policy updated = repo.save(policy);
+        auditService.record(
+                AuditConstants.ENTITY_POLICY,
+                updated.getPolicyId(),
+                updated.getOrganization() != null ? updated.getOrganization().getId() : null,
+                AuditConstants.ACTION_UPDATE,
+                null,
+                AuditService.values(
+                        "name", oldName,
+                        "version", oldVersion,
+                        "description", oldDescription,
+                        "status", oldStatus
+                ),
+                AuditService.values(
+                        "name", updated.getName(),
+                        "version", updated.getVersion(),
+                        "description", updated.getDescription(),
+                        "status", updated.getStatus() != null ? updated.getStatus().name() : null
+                )
+        );
+        return updated;
     }
 
     @Transactional
@@ -126,12 +167,23 @@ public class PolicyService {
         Policy policy = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
         catalogScope.requireManagePolicy(policy);
+        String oldFilePath = policy.getFilePath();
         policy.setFilePath(filePath);
         String email = SecurityUtils.getCurrentUserEmail();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         policy.setUpdatedBy(user);
-        return repo.save(policy);
+        Policy updated = repo.save(policy);
+        auditService.record(
+                AuditConstants.ENTITY_POLICY,
+                updated.getPolicyId(),
+                updated.getOrganization() != null ? updated.getOrganization().getId() : null,
+                AuditConstants.ACTION_UPDATE,
+                "Policy file updated",
+                AuditService.values("filePath", oldFilePath),
+                AuditService.values("filePath", filePath)
+        );
+        return updated;
     }
 
     public void requireManagePolicy(Long id) {
@@ -166,17 +218,17 @@ public class PolicyService {
             );
         }
 
-        auditService.log(
+        auditService.record(
                 AuditConstants.ENTITY_POLICY,
                 id,
+                policy.getOrganization() != null ? policy.getOrganization().getId() : null,
                 AuditConstants.ACTION_DELETE,
                 reason != null ? reason : "",
-                userId,
-                oldName,
-                null,
-                oldDescription,
-                null,
-                oldStatus,
+                AuditService.values(
+                        "name", oldName,
+                        "description", oldDescription,
+                        "status", oldStatus
+                ),
                 null
         );
     }

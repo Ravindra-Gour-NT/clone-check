@@ -1,14 +1,32 @@
 import React, { useMemo, useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
-import { useSelector } from "react-redux"
 import { getControls } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
 import { getAllPolicies } from "../../service/policyApi.js";
 import { Button } from "../../components/button/Button.jsx"
-import { Toast } from "../../components/toast/Toast.jsx"
-import { CustomProjectModal } from "../../components/custom-project-modal/CustomProjectModal.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "./isms-dashboard.css"
+
+function getResponseList(response, resourceName) {
+  let value = response
+
+  while (value && !Array.isArray(value) && typeof value === "object") {
+    if (value.success === false) {
+      throw new Error(
+        value.message || value.error?.message || `Failed to load ${resourceName}.`
+      )
+    }
+    if (value.data === undefined || value.data === value) break
+    value = value.data
+  }
+
+  if (!Array.isArray(value)) {
+    throw new Error(`The ${resourceName} response was not a list.`)
+  }
+
+  return value
+}
 
 function BarChartIcon() {
   return (
@@ -55,23 +73,21 @@ function WarningIcon() {
 }
 
 export function ISMSDashboardContent({ organizationName }) {
-  const userObj = useSelector((state) => state.auth?.user)
-  const rawRole = String(userObj?.role ?? userObj?.data?.role ?? "").trim().toUpperCase().replace(/^ROLE_/, "")
-  const orgId = userObj?.organizationId ?? userObj?.organization?.id ?? userObj?.data?.organizationId
-  const isOrgAdmin = rawRole === "ORG_ADMIN" && !!orgId
-
-  const [customModalOpen, setCustomModalOpen] = useState(false)
-  const [toastVisible, setToastVisible] = useState(false)
-  const [toastMessage, setToastMessage] = useState("")
   const [controlsData, setControlsData] = useState([])
   const [criteriaRef, setCriteriaRef] = useState([])
   const [policiesRef, setPoliciesRef] = useState([])
   const [familiesRef, setFamiliesRef] = useState([])
+  const [dashboardLoading, setDashboardLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
 
     const loadDashboardData = async () => {
+      setDashboardLoading(true)
+      setDashboardError("")
+
       try {
         const [controls, criteria, policies, families] = await Promise.all([
           getControls(),
@@ -82,13 +98,22 @@ export function ISMSDashboardContent({ organizationName }) {
 
         if (cancelled) return
 
-        setControlsData(Array.isArray(controls) ? controls : controls?.data ?? [])
-        setCriteriaRef(criteria?.data ?? criteria ?? [])
-        setPoliciesRef(policies?.data ?? policies ?? [])
-        setFamiliesRef(families?.data ?? families ?? [])
-
+        setControlsData(getResponseList(controls, "controls"))
+        setCriteriaRef(getResponseList(criteria, "trust service criteria"))
+        setPoliciesRef(getResponseList(policies, "policies"))
+        setFamiliesRef(getResponseList(families, "control families"))
       } catch (e) {
         console.error("Dashboard load error:", e)
+        if (!cancelled) {
+          setDashboardError(
+            e?.response?.data?.message ??
+            e?.response?.data?.error?.message ??
+            e?.message ??
+            "Unable to load dashboard data."
+          )
+        }
+      } finally {
+        if (!cancelled) setDashboardLoading(false)
       }
     }
 
@@ -97,7 +122,7 @@ export function ISMSDashboardContent({ organizationName }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   const tscLookupFromRef = useMemo(() => {
     return Object.fromEntries((criteriaRef || []).map((c) => [c.trustServicesCriteriaId ?? c.id, c.name ?? c.title]))
@@ -238,13 +263,21 @@ export function ISMSDashboardContent({ organizationName }) {
             aria-label="Jump to Control ID or Policy"
           />
         </form>
-        {isOrgAdmin && (
-          <Button variant="primary" onClick={() => setCustomModalOpen(true)}>
-            New Custom Project
-          </Button>
-        )}
       </div>
 
+      {dashboardLoading ? (
+        <div className="isms-dashboard__load-state">
+          <LoadingSpinner label="Loading dashboard data..." size="large" />
+        </div>
+      ) : dashboardError ? (
+        <div className="isms-dashboard__load-state isms-dashboard__load-state--error" role="alert">
+          <p>{dashboardError}</p>
+          <Button onClick={() => setReloadKey((key) => key + 1)}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+      <>
       <div className="isms-dashboard__metrics">
         <div className="isms-dashboard__card">
           <div className="isms-dashboard__metric-title">Total Controls</div>
@@ -388,17 +421,9 @@ export function ISMSDashboardContent({ organizationName }) {
           </ul>
         </div>
       </div>
+      </>
+      )}
 
-      <CustomProjectModal
-        open={customModalOpen}
-        organizationId={orgId}
-        onClose={() => setCustomModalOpen(false)}
-        onSuccess={(created) => {
-          setToastMessage(`Custom project "${created.name}" created!`)
-          setToastVisible(true)
-        }}
-      />
-      <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
     </div>
   )
 }

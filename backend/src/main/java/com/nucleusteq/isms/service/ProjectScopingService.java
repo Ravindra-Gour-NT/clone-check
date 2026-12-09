@@ -7,6 +7,7 @@ import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.repository.*;
+import com.nucleusteq.isms.utils.AuditConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -43,6 +44,7 @@ public class ProjectScopingService {
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
     private final OrganizationCatalogScopeService catalogScope;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public Page<ProjectControlDto> getProjectControls(
@@ -58,8 +60,7 @@ public class ProjectScopingService {
                 UserRoleType.ORG_ADMIN,
                 UserRoleType.DEPT_INTERNAL_AUDITOR,
                 UserRoleType.ORG_INTERNAL_AUDITOR,
-                UserRoleType.EXTERNAL_AUDITOR,
-                UserRoleType.EVIDENCE_COLLECTOR
+                UserRoleType.EXTERNAL_AUDITOR
         );
         helper.loadProjectAndValidateAccess(projectId);
 
@@ -117,6 +118,15 @@ public class ProjectScopingService {
         pc = projectControlRepository.save(pc);
 
         helper.recordStatusHistory(pc, previousStatus, ProjectControlStatus.DISABLED.name(), actor, trimmedReason);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_CONTROL,
+                pc.getId(),
+                pc.getOrganization().getId(),
+                AuditConstants.ACTION_STATUS_CHANGE,
+                trimmedReason,
+                AuditService.values("status", previousStatus, "disabled", false),
+                AuditService.values("status", ProjectControlStatus.DISABLED.name(), "disabled", true)
+        );
         log.info("Disabled control id={} in project id={} by user id={}", controlId, projectId, actor.getUserId());
 
         return helper.mapToDto(pc);
@@ -144,6 +154,15 @@ public class ProjectScopingService {
                 ? comment.trim()
                 : "Control re-enabled during scoping";
         helper.recordStatusHistory(pc, ProjectControlStatus.DISABLED.name(), restoredStatus, actor, auditComment);
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_CONTROL,
+                pc.getId(),
+                pc.getOrganization().getId(),
+                AuditConstants.ACTION_STATUS_CHANGE,
+                auditComment,
+                AuditService.values("status", ProjectControlStatus.DISABLED.name(), "disabled", true),
+                AuditService.values("status", restoredStatus, "disabled", false)
+        );
         log.info("Enabled control id={} in project id={} (restored to {})", controlId, projectId, restoredStatus);
 
         return helper.mapToDto(pc);
@@ -203,6 +222,21 @@ public class ProjectScopingService {
                 actor,
                 "Supplemental control added to project"
         );
+        auditService.record(
+                AuditConstants.ENTITY_PROJECT_CONTROL,
+                pc.getId(),
+                orgId,
+                AuditConstants.ACTION_CREATE,
+                "Supplemental control added to project",
+                null,
+                AuditService.values(
+                        "projectId", projectId,
+                        "controlLibraryId", controlLib.getId(),
+                        "departmentId", dept != null ? dept.getId() : null,
+                        "policyId", pc.getPolicy() != null ? pc.getPolicy().getPolicyId() : null,
+                        "status", pc.getCurrentStatus()
+                )
+        );
         log.info("Added supplemental control {} to project id={}", controlLib.getCode(), projectId);
 
         return helper.mapToDto(pc);
@@ -228,6 +262,7 @@ public class ProjectScopingService {
             helper.ensureNotFinalized(pc);
             helper.ensureNotDisabled(pc);
 
+            Long oldDepartmentId = pc.getAssignedDept() != null ? pc.getAssignedDept().getId() : null;
             pc.setAssignedDept(department);
             if (request.getDueDate() != null) {
                 pc.setDueDate(request.getDueDate());
@@ -245,6 +280,18 @@ public class ProjectScopingService {
                     pc.getCurrentStatus(),
                     actor,
                     "Assigned to department: " + department.getName()
+            );
+            auditService.record(
+                    AuditConstants.ENTITY_PROJECT_CONTROL,
+                    pc.getId(),
+                    orgId,
+                    AuditConstants.ACTION_ASSIGN,
+                    "Assigned to department: " + department.getName(),
+                    AuditService.values("departmentId", oldDepartmentId),
+                    AuditService.values(
+                            "departmentId", department.getId(),
+                            "dueDate", pc.getDueDate()
+                    )
             );
         }
 

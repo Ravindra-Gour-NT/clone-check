@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -38,9 +39,12 @@ class WorkflowFsmServiceTest {
     @Mock private StatusHistoryRepository statusHistoryRepository;
     @Mock private UserRepository userRepository;
     @Mock private UserRoleMappingRepository userRoleMappingRepository;
+    @Mock private OrganizationDepartmentRepository organizationDepartmentRepository;
     @Mock private AuthorizationService authorizationService;
     @Mock private ProjectControlHelper helper;
     @Mock private FileStorageService fileStorageService;
+    @Mock private AuditService auditService;
+    @Mock private EmailService emailService;
 
     @InjectMocks
     private WorkflowFsmService workflowService;
@@ -50,18 +54,26 @@ class WorkflowFsmServiceTest {
     private User deptHead;
     private User collector;
     private User auditor;
+    private Project project;
+    private ControlsLibrary controlLibrary;
     private ProjectControl control;
 
     @BeforeEach
     void setUp() {
         org = Organization.builder().id(1L).name("Acme").build();
         dept = Department.builder().id(5L).name("IT").build();
-        deptHead = User.builder().userId(10L).firstName("Dept").lastName("Head").organization(org).isActive(true).build();
-        collector = User.builder().userId(20L).firstName("Jane").lastName("Collector").organization(org).isActive(true).build();
+        deptHead = User.builder().userId(10L).firstName("Dept").lastName("Head")
+                .email("dept-head@example.com").organization(org).isActive(true).build();
+        collector = User.builder().userId(20L).firstName("Jane").lastName("Collector")
+                .email("collector@example.com").organization(org).isActive(true).build();
         auditor = User.builder().userId(30L).firstName("Ext").lastName("Auditor").organization(org).isActive(true).build();
+        project = Project.builder().id(100L).name("Acme SOC 2").organization(org).build();
+        controlLibrary = ControlsLibrary.builder().id(70L).code("CC6.1").name("Logical Access").build();
 
         control = ProjectControl.builder()
                 .id(50L)
+                .project(project)
+                .controlLibrary(controlLibrary)
                 .organization(org)
                 .assignedDept(dept)
                 .currentStatus(ProjectControlStatus.ALLOCATED_DEPT.name())
@@ -150,6 +162,9 @@ class WorkflowFsmServiceTest {
                 AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
         when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
         when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).currentStatus("SUBMITTED").build());
+        when(organizationDepartmentRepository.findByDepartment_IdAndOrganization_Id(5L, 1L))
+                .thenReturn(Optional.of(OrganizationDepartment.builder()
+                        .organization(org).department(dept).headUser(deptHead).build()));
 
         EvidenceSubmitRequest req = EvidenceSubmitRequest.builder()
                 .fileUrl("https://storage.example.com/policy.pdf")
@@ -157,11 +172,30 @@ class WorkflowFsmServiceTest {
                 .description("Approved security policy PDF")
                 .build();
 
-        ProjectControlDto res = workflowService.submitEvidence(10L, 50L, req);
+        TransactionSynchronizationManager.initSynchronization();
+        ProjectControlDto res;
+        try {
+            res = workflowService.submitEvidence(10L, 50L, req);
+            verify(emailService, never()).sendEvidenceSubmittedEmail(
+                    anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCommit());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
 
         assertThat(res.getCurrentStatus()).isEqualTo("SUBMITTED");
         verify(evidenceRepository).save(any(Evidence.class));
         verify(helper).recordStatusHistory(eq(control), eq("SELF_REVIEW"), eq("SUBMITTED"), eq(collector), anyString());
+        verify(emailService).sendEvidenceSubmittedEmail(
+                "dept-head@example.com",
+                "Dept",
+                "Acme SOC 2",
+                "IT",
+                "CC6.1",
+                "Logical Access",
+                "Jane Collector"
+        );
     }
 
     @Test
@@ -196,6 +230,126 @@ class WorkflowFsmServiceTest {
         assertThatThrownBy(() -> workflowService.deptReviewReject(10L, 50L, req))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("comment explaining the reason is required");
+    }
+
+    @Test
+    void deptReviewReject_keepsControlRejectedUntilCollectorStartsRework() {
+        control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        control.setAssignedUser(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        stubTransition(deptHead);
+
+        workflowService.deptReviewReject(10L, 50L,
+                StatusTransitionRequest.builder().comment("Please attach the approved policy version").build());
+
+        assertThat(control.getCurrentStatus()).isEqualTo("INTERNAL_REJECTED");
+        verify(helper).recordStatusHistory(
+                control, "SUBMITTED", "INTERNAL_REJECTED", deptHead, "Please attach the approved policy version");
+
+        control.setCurrentStatus(ProjectControlStatus.INTERNAL_REJECTED.name());
+        control.setAssignedUser(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+        stubTransition(collector);
+
+        workflowService.startProgress(10L, 50L, null);
+
+        assertThat(control.getCurrentStatus()).isEqualTo("IN_PROGRESS");
+        verify(helper).recordStatusHistory(
+                control,
+                "INTERNAL_REJECTED",
+                "IN_PROGRESS",
+                collector,
+                "Collector started rework after internal rejection");
+    }
+
+    @Test
+    void deptReviewReject_notifiesAssignedCollectorAfterCommitWithReason() {
+        control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        control.setAssignedUser(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+        stubTransition(deptHead);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            workflowService.deptReviewReject(10L, 50L,
+                    StatusTransitionRequest.builder()
+                            .comment("Please attach the approved policy version")
+                            .build());
+
+            verify(emailService, never()).sendEvidenceRejectedEmail(
+                    anyString(), anyString(), anyString(), anyString(),
+                    anyString(), anyString(), anyString(), anyString());
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCommit());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(emailService).sendEvidenceRejectedEmail(
+                "collector@example.com",
+                "Jane",
+                "Acme SOC 2",
+                "IT",
+                "CC6.1",
+                "Logical Access",
+                "Dept Head",
+                "Please attach the approved policy version"
+        );
+    }
+
+    @Test
+    void orgReviewReject_setsInternalRejected() {
+        control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
+        stubTransition(deptHead);
+
+        workflowService.orgReviewReject(10L, 50L,
+                StatusTransitionRequest.builder().comment("Evidence does not cover the full review period").build());
+
+        assertThat(control.getCurrentStatus()).isEqualTo("INTERNAL_REJECTED");
+        verify(helper).recordStatusHistory(
+                control,
+                "ORG_REVIEW",
+                "INTERNAL_REJECTED",
+                deptHead,
+                "Evidence does not cover the full review period");
+    }
+
+    @Test
+    void submitEvidence_fromInternalRejected_requiresExplicitReworkStart() {
+        control.setCurrentStatus(ProjectControlStatus.INTERNAL_REJECTED.name());
+        control.setAssignedUser(collector);
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+
+        EvidenceSubmitRequest req = EvidenceSubmitRequest.builder()
+                .fileUrl("https://storage.example.com/policy.pdf")
+                .fileName("policy.pdf")
+                .description("Corrected policy")
+                .build();
+
+        assertThatThrownBy(() -> workflowService.submitEvidence(10L, 50L, req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid state transition from INTERNAL_REJECTED");
+        verify(evidenceRepository, never()).save(any(Evidence.class));
+    }
+
+    @Test
+    void startProgress_fromInternalRejected_requiresAssignedEvidenceCollector() {
+        control.setCurrentStatus(ProjectControlStatus.INTERNAL_REJECTED.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
+
+        assertThatThrownBy(() -> workflowService.startProgress(10L, 50L, null))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("Only the assigned evidence collector");
+        verify(projectControlRepository, never()).save(any(ProjectControl.class));
     }
 
     @Test
@@ -402,13 +556,44 @@ class WorkflowFsmServiceTest {
     }
 
     @Test
+    void uploadEvidence_whileInternalRejected_requiresReworkStart() throws Exception {
+        control.setCurrentStatus(ProjectControlStatus.INTERNAL_REJECTED.name());
+        stubUploadAccess();
+        MockMultipartFile pdf = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[10]);
+
+        assertThatThrownBy(() -> workflowService.uploadEvidenceFile(10L, 50L, pdf))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("IN_PROGRESS or SELF_REVIEW");
+        verify(fileStorageService, never()).saveEvidenceFile(any(), anyLong(), anyLong());
+    }
+
+    @Test
     void downloadEvidence_fromAnotherControl_isNotFound() {
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).build());
         ProjectControl other = ProjectControl.builder().id(77L).build();
         when(evidenceRepository.findById(9L)).thenReturn(Optional.of(Evidence.builder().id(9L).projectControl(other).build()));
 
         assertThatThrownBy(() -> workflowService.loadEvidenceForDownload(10L, 50L, 9L))
                 .isInstanceOf(com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getControlEvidence_unassignedCollectorIsDenied() {
+        control.setAssignedUser(collector);
+        User otherCollector = User.builder().userId(99L).build();
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(otherCollector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(99L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+
+        assertThatThrownBy(() -> workflowService.getControlEvidence(10L, 50L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("assigned to you");
+
+        verify(evidenceRepository, never()).findByProjectControlIdOrderByUploadedAtDesc(50L);
     }
 
     private void stubUploadAccess() {

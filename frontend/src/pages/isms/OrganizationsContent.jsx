@@ -25,6 +25,7 @@ import {
   getCountryCities,
   getCountryStates,
 } from "../../service/locationApi.js"
+import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 import "./organizations-content.css"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
@@ -271,7 +272,7 @@ export function OrganizationsContent() {
     if (showLoading) setLoading(true)
     try {
       const result = await getOrganizations({ page: 0, size: 10000 })
-      setOrganizations(result.content || [])
+      setOrganizations(sortByCreatedAtDescending(result.content || []))
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
     } finally {

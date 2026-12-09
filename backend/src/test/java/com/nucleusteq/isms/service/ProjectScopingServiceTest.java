@@ -5,6 +5,8 @@ import com.nucleusteq.isms.dto.scoping.ControlScopingRequest;
 import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
 import com.nucleusteq.isms.dto.scoping.SupplementalControlRequest;
 import com.nucleusteq.isms.enums.ProjectControlStatus;
+import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.repository.*;
@@ -34,6 +36,7 @@ class ProjectScopingServiceTest {
     @Mock private AuthorizationService authorizationService;
     @Mock private ProjectControlHelper helper;
     @Mock private OrganizationCatalogScopeService catalogScope;
+    @Mock private AuditService auditService;
 
     @InjectMocks
     private ProjectScopingService scopingService;
@@ -182,5 +185,16 @@ class ProjectScopingServiceTest {
         verify(controlAssignmentRepository).saveAll(anyList());
         verify(helper).recordStatusHistory(control, "ALLOCATED_DEPT", "ALLOCATED_DEPT", actor,
                 "Assigned to department: IT Security");
+    }
+
+    @Test
+    void getProjectControls_rejectsEvidenceCollectorRole() {
+        doThrow(new AccessDeniedException("Your role does not have access to this resource"))
+                .when(authorizationService).validateAnyRole(any(UserRoleType[].class));
+
+        assertThatThrownBy(() -> scopingService.getProjectControls(10L, true, null, null, 0, 50))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(helper, never()).loadProjectAndValidateAccess(anyLong());
     }
 }

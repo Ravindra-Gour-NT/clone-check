@@ -129,7 +129,6 @@ function Login() {
         <Link to="/forget-password" className="forgot-password">
           Forgot Password?
         </Link>
-
         <div className="divider">
           <span>Or</span>
         </div>

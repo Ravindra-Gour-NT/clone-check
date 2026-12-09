@@ -8,6 +8,7 @@ import com.nucleusteq.isms.dto.EvidenceFileItemDTO;
 import com.nucleusteq.isms.dto.ControlStatusUpdateRequest;
 import com.nucleusteq.isms.dto.ControlUpdateRequest;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import com.nucleusteq.isms.exceptionhandler.AuditLogWriteException;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.model.Control.ControlStatus;
 import com.nucleusteq.isms.model.ControlEvidence.EvidenceType;
@@ -254,6 +255,24 @@ public class ControlService {
                 saveEvidencePoints(control, parsed);
             }
         }
+        auditService.record(
+                AuditConstants.ENTITY_CONTROL,
+                control.getControlId(),
+                catalogScope.currentOrganizationId(),
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values(
+                        "controlCode", control.getControlCode(),
+                        "controlStatement", control.getControlStatement(),
+                        "policyId", policy != null ? policy.getPolicyId() : null,
+                        "controlFamilyId", family.getControlFamilyId(),
+                        "trustServicesCriteriaId", control.getTrustServicesCriteria() != null
+                                ? control.getTrustServicesCriteria().getTrustServicesCriteriaId()
+                                : null,
+                        "isActive", control.getIsActive()
+                )
+        );
         return convertToDTO(control);
 
     }
@@ -270,6 +289,13 @@ public class ControlService {
         String oldName = control.getControlStatement();
         String oldDescription = control.getControlDefinition();
         String oldStatus = String.valueOf(control.getIsActive());
+        Long oldPolicyId = control.getPolicy() != null ? control.getPolicy().getPolicyId() : null;
+        Long oldTscId = control.getTrustServicesCriteria() != null
+                ? control.getTrustServicesCriteria().getTrustServicesCriteriaId()
+                : null;
+        Long oldFamilyId = control.getControlFamilies() != null
+                ? control.getControlFamilies().getControlFamilyId()
+                : null;
 
         String email = SecurityUtils.getCurrentUserEmail();
 
@@ -367,21 +393,32 @@ public class ControlService {
         controlsLibraryService.syncFromControl(control);
         Long userId = user.getUserId();
 
-        auditService.log(
+        auditService.record(
                 AuditConstants.ENTITY_CONTROL,
                 control.getControlId(),
+                catalogScope.currentOrganizationId(),
                 AuditConstants.ACTION_UPDATE,
                 request.getReasonForChange(),
-                userId,
-
-                oldName,
-                control.getControlStatement(),
-
-                oldDescription,
-                control.getControlDefinition(),
-
-                oldStatus,
-                String.valueOf(control.getIsActive())
+                AuditService.values(
+                        "controlStatement", oldName,
+                        "controlDefinition", oldDescription,
+                        "isActive", oldStatus,
+                        "policyId", oldPolicyId,
+                        "trustServicesCriteriaId", oldTscId,
+                        "controlFamilyId", oldFamilyId
+                ),
+                AuditService.values(
+                        "controlStatement", control.getControlStatement(),
+                        "controlDefinition", control.getControlDefinition(),
+                        "isActive", control.getIsActive(),
+                        "policyId", control.getPolicy() != null ? control.getPolicy().getPolicyId() : null,
+                        "trustServicesCriteriaId", control.getTrustServicesCriteria() != null
+                                ? control.getTrustServicesCriteria().getTrustServicesCriteriaId()
+                                : null,
+                        "controlFamilyId", control.getControlFamilies() != null
+                                ? control.getControlFamilies().getControlFamilyId()
+                                : null
+                )
         );
         return convertToDTO(control);
     }
@@ -434,20 +471,17 @@ public class ControlService {
             controlRepository.saveAndFlush(control);
             log.info("Deleting control id={} code={}; reason: {}", id, control.getControlCode(), reason.trim());
         }
-        auditService.log(
+        auditService.record(
                 AuditConstants.ENTITY_CONTROL,
                 control.getControlId(),
+                catalogScope.currentOrganizationId(),
                 AuditConstants.ACTION_DELETE,
                 reason,
-                user.getUserId(),
-
-                oldName,
-                null,
-
-                oldDescription,
-                null,
-
-                oldStatus,
+                AuditService.values(
+                        "controlStatement", oldName,
+                        "controlDefinition", oldDescription,
+                        "isActive", oldStatus
+                ),
                 null
         );
         controlRepository.delete(control);
@@ -478,21 +512,14 @@ public class ControlService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        auditService.log(
+        auditService.record(
                 AuditConstants.ENTITY_CONTROL,
                 control.getControlId(),
+                catalogScope.currentOrganizationId(),
                 AuditConstants.ACTION_STATUS_CHANGE,
                 request.getReason(),
-                user.getUserId(),
-
-                null,
-                null,
-
-                null,
-                null,
-
-                oldStatus,
-                control.getStatus().name()
+                AuditService.values("status", oldStatus),
+                AuditService.values("status", control.getStatus().name())
         );
 
         return convertToDTO(control);
@@ -580,10 +607,28 @@ public class ControlService {
 
                     Control saved = controlRepository.save(control);
                     controlsLibraryService.syncFromControl(saved);
+                    auditService.record(
+                            AuditConstants.ENTITY_CONTROL,
+                            saved.getControlId(),
+                            null,
+                            AuditConstants.ACTION_CREATE,
+                            "Imported from CSV",
+                            null,
+                            AuditService.values(
+                                    "controlCode", saved.getControlCode(),
+                                    "controlStatement", saved.getControlStatement(),
+                                    "policyId", policy.getPolicyId(),
+                                    "controlFamilyId", family.getControlFamilyId(),
+                                    "trustServicesCriteriaId", tsc.getTrustServicesCriteriaId()
+                            )
+                    );
 
                     successList.add(convertToDTO(saved));
 
                 } catch (Exception ex) {
+                    if (ex instanceof AuditLogWriteException auditFailure) {
+                        throw auditFailure;
+                    }
                     errorList.add(
                             "Row " + rowNumber + ": " + ex.getMessage()
                     );
@@ -790,6 +835,26 @@ public class ControlService {
             evidenceFileRepository.save(evidenceFile);
             evidence.setAttachmentFileKey(path);
             controlEvidenceRepository.save(evidence);
+            try {
+                auditService.record(
+                        AuditConstants.ENTITY_EVIDENCE_FILE,
+                        evidenceFile.getId(),
+                        catalogScope.currentOrganizationId(),
+                        AuditConstants.ACTION_UPLOAD,
+                        comment.trim(),
+                        null,
+                        AuditService.values(
+                                "controlId", controlId,
+                                "evidencePointId", evidenceId,
+                                "fileName", evidenceFile.getFileName(),
+                                "contentType", evidenceFile.getContentType(),
+                                "sizeBytes", file.getSize()
+                        )
+                );
+            } catch (AuditLogWriteException auditFailure) {
+                fileStorageService.deleteEvidenceFile(path);
+                throw auditFailure;
+            }
             log.info("attachEvidenceFile: success controlId={} evidenceId={} storageKey={}", controlId, evidenceId, path);
         } catch (Exception ex) {
             log.error("attachEvidenceFile: failed for controlId={} evidenceId={} - {}", controlId, evidenceId, ex.getMessage(), ex);
@@ -813,6 +878,20 @@ public class ControlService {
         if (evidence.getControl() == null || !evidence.getControl().getControlId().equals(controlId))
             throw new ResourceNotFoundException("Evidence does not belong to this control");
         List<EvidenceFile> files = evidenceFileRepository.findByControlEvidenceIdOrderByCreatedAtDesc(evidenceId);
+        for (EvidenceFile file : files) {
+            auditService.record(
+                    AuditConstants.ENTITY_EVIDENCE_FILE,
+                    file.getId(),
+                    catalogScope.currentOrganizationId(),
+                    AuditConstants.ACTION_DELETE,
+                    "Evidence attachment cleared",
+                    AuditService.values(
+                            "fileName", file.getFileName(),
+                            "contentType", file.getContentType()
+                    ),
+                    null
+            );
+        }
         for (EvidenceFile f : files) {
             if (f.getStorageKey() != null && !f.getStorageKey().trim().isEmpty())
                 fileStorageService.deleteEvidenceFile(f.getStorageKey());
@@ -884,6 +963,18 @@ public class ControlService {
             throw new ResourceNotFoundException("Evidence does not belong to this control");
         EvidenceFile file = evidenceFileRepository.findByIdAndControlEvidenceId(fileId, evidenceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence file not found"));
+        auditService.record(
+                AuditConstants.ENTITY_EVIDENCE_FILE,
+                file.getId(),
+                catalogScope.currentOrganizationId(),
+                AuditConstants.ACTION_DELETE,
+                "Evidence file deleted",
+                AuditService.values(
+                        "fileName", file.getFileName(),
+                        "contentType", file.getContentType()
+                ),
+                null
+        );
         if (file.getStorageKey() != null && !file.getStorageKey().trim().isEmpty())
             fileStorageService.deleteEvidenceFile(file.getStorageKey());
         evidenceFileRepository.delete(file);

@@ -15,6 +15,7 @@ import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
+import com.nucleusteq.isms.utils.AuditConstants;
 import com.nucleusteq.isms.utils.SecurityUtils;
 import com.nucleusteq.isms.validation.DepartmentValidation;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class DepartmentService {
     private final UserRepository userRepository;
     private final UserRoleMappingRepository userRoleMappingRepository;
     private final DepartmentValidation departmentValidation;
+    private final AuditService auditService;
 
     @Transactional
     public DepartmentResponseDto createDepartment(DepartmentRequestDto requestDto) {
@@ -50,6 +52,15 @@ public class DepartmentService {
                             .name(name)
                             .organization(null)
                             .build()
+            );
+            auditService.record(
+                    AuditConstants.ENTITY_DEPARTMENT,
+                    department.getId(),
+                    null,
+                    AuditConstants.ACTION_CREATE,
+                    null,
+                    null,
+                    AuditService.values("name", department.getName(), "global", true)
             );
 
             List<OrganizationDepartment> assignments = organizationRepository.findAll()
@@ -78,6 +89,15 @@ public class DepartmentService {
                         .name(name)
                         .organization(organization)
                         .build()
+        );
+        auditService.record(
+                AuditConstants.ENTITY_DEPARTMENT,
+                department.getId(),
+                organization.getId(),
+                AuditConstants.ACTION_CREATE,
+                null,
+                null,
+                AuditService.values("name", department.getName(), "global", false)
         );
         OrganizationDepartment assignment =
                 organizationDepartmentRepository.save(
@@ -195,9 +215,17 @@ public class DepartmentService {
                 previousStatus,
                 requestDto.getIsActive()
         );
-        return mapAssignment(
-                organizationDepartmentRepository.save(assignment)
+        OrganizationDepartment saved = organizationDepartmentRepository.save(assignment);
+        auditService.record(
+                AuditConstants.ENTITY_DEPARTMENT,
+                departmentId,
+                organization.getId(),
+                AuditConstants.ACTION_STATUS_CHANGE,
+                null,
+                AuditService.values("active", previousStatus),
+                AuditService.values("active", requestDto.getIsActive())
         );
+        return mapAssignment(saved);
     }
 
     @Transactional
@@ -215,8 +243,18 @@ public class DepartmentService {
                 throw departmentNotFound(departmentId);
             }
             departmentValidation.validateGlobalRename(departmentId, name);
+            String oldName = department.getName();
             department.setName(name);
             log.info("Global department renamed. departmentId={}", departmentId);
+            auditService.record(
+                    AuditConstants.ENTITY_DEPARTMENT,
+                    departmentId,
+                    null,
+                    AuditConstants.ACTION_UPDATE,
+                    null,
+                    AuditService.values("name", oldName),
+                    AuditService.values("name", name)
+            );
             return mapDepartment(departmentRepository.save(department), null);
         }
 
@@ -231,8 +269,18 @@ public class DepartmentService {
                 name
         );
 
+        String oldName = department.getName();
         department.setName(name);
         departmentRepository.save(department);
+        auditService.record(
+                AuditConstants.ENTITY_DEPARTMENT,
+                departmentId,
+                organization.getId(),
+                AuditConstants.ACTION_UPDATE,
+                null,
+                AuditService.values("name", oldName),
+                AuditService.values("name", name)
+        );
         log.info(
                 "Custom department renamed. departmentId={}, organizationId={}",
                 departmentId,

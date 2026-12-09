@@ -76,6 +76,16 @@
 .cw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cw-actions button { white-space: nowrap; }
 .cw-control-name { color: #64748b; font-size: 12px; max-width: 360px; }
+.cw-select-all-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cw-assign-department-button.btn--primary { background: #7f1d1d; }
+.cw-assign-department-button.btn--primary:hover:not(:disabled) { background: #5b1010; }
+.cw-assign-department-button.btn--primary:active:not(:disabled) { background: #450a0a; }
 
 .cw-empty,
 .cw-muted { color: #64748b; }
@@ -91,16 +101,147 @@
 
 .cw-modal-description { margin: 0 0 12px; color: #475569; }
 
-.cw-history p { margin: 0 0 8px; }
-.cw-history-name { font-weight: 500; }
-.cw-section-title { margin: 20px 0 8px; font-size: 1rem; }
-.cw-list,
-.cw-timeline {
-  margin: 0;
-  padding-left: 18px;
+.cw-history {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 24px;
+  color: #1f2937;
+}
+.cw-history-overview {
+  padding: 22px 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff 0%, #f8fafc 100%);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cw-history-heading,
+.cw-history-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cw-history-heading .cw-pill { margin-top: 4px; }
+.cw-history-eyebrow {
+  display: block;
+  margin-bottom: 6px;
+  color: #7f1d1d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.cw-history-name {
+  margin: 0;
+  color: #172033;
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.cw-history-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cw-history-context span {
+  padding: 6px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #fff;
+  color: #596579;
+  font-size: 0.82rem;
+}
+.cw-history-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-left: 3px solid #b91c1c;
+  border-radius: 0 8px 8px 0;
+  background: #fff7f7;
+  color: #7f1d1d;
+  font-size: 0.88rem;
+}
+.cw-history-section { min-width: 0; }
+.cw-history-section-heading {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.cw-section-title {
+  margin: 0;
+  color: #1f2937;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.cw-history-count {
+  display: inline-flex;
+  min-width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.cw-history-empty {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+.cw-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cw-evidence-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 15px 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 11px;
+  background: #fff;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cw-history-overview:hover,
+.cw-evidence-card:hover,
+.cw-timeline-card:hover {
+  border-color: #b97878;
+  background: #f8fafc;
+  box-shadow: 0 0 0 2px rgba(127, 29, 29, 0.09), 0 6px 18px rgba(15, 23, 42, 0.075);
+}
+.cw-evidence-icon {
+  display: inline-flex;
+  flex: 0 0 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.65rem;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+}
+.cw-evidence-details { min-width: 0; }
+.cw-evidence-details p {
+  margin: 5px 0;
+  color: #475569;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 .cw-link {
   border: none;
@@ -108,8 +249,94 @@
   padding: 0;
   color: #1d4ed8;
   cursor: pointer;
-  text-decoration: underline;
+  text-align: left;
+  text-decoration: none;
   font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cw-link:hover { text-decoration: underline; }
+.cw-link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.cw-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cw-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 13px;
+  padding-bottom: 14px;
+}
+.cw-timeline-item:not(:last-child)::before {
+  position: absolute;
+  top: 17px;
+  bottom: -1px;
+  left: 7px;
+  width: 2px;
+  background: #e2e8f0;
+  content: "";
+}
+.cw-timeline-marker {
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  margin-top: 16px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #8b1a1a;
+  box-shadow: 0 0 0 1px #d6a5a5;
+}
+.cw-timeline-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cw-timeline-transition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.cw-timeline-arrow { color: #94a3b8; }
+.cw-timeline-comment {
+  margin: 11px 0 9px;
+  color: #334155;
+  font-size: 0.93rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.cw-timeline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: #718096;
+  font-size: 0.78rem;
+}
+.cw-timeline-meta time { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+  .cw-history { gap: 20px; }
+  .cw-history-overview { padding: 17px; }
+  .cw-history-heading { flex-direction: column; gap: 10px; }
+  .cw-history-context { gap: 6px; margin-top: 12px; }
+  .cw-history-context span { max-width: 100%; overflow-wrap: anywhere; }
+  .cw-timeline-item { grid-template-columns: 14px minmax(0, 1fr); gap: 10px; }
+  .cw-timeline-item:not(:last-child)::before { left: 6px; }
+  .cw-timeline-marker { width: 14px; height: 14px; }
+  .cw-timeline-card { padding: 12px; }
 }
 
 .cw-form { display: flex; flex-direction: column; gap: 14px; }

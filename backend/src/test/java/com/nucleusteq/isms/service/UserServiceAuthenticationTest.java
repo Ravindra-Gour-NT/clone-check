@@ -75,7 +75,8 @@ class UserServiceAuthenticationTest {
                 passwordEncoder,
                 jwtTokenProvider,
                 new UserOnboardingValidator(),
-                mock(PasswordResetService.class)
+                mock(PasswordResetService.class),
+                mock(AuditService.class)
         );
 
         AuthResponse response = userService.authenticateUser(
@@ -144,7 +145,8 @@ class UserServiceAuthenticationTest {
                 passwordEncoder,
                 jwtTokenProvider,
                 new UserOnboardingValidator(),
-                mock(PasswordResetService.class)
+                mock(PasswordResetService.class),
+                mock(AuditService.class)
         );
 
         AuthResponse response = userService.authenticateUser(
