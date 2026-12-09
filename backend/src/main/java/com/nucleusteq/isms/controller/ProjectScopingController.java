@@ -26,7 +26,7 @@ public class ProjectScopingController {
     private final ProjectScopingService scopingService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR', 'EVIDENCE_COLLECTOR')")
+    @PreAuthorize("hasAnyRole('ORG_ADMIN', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR', 'EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<Page<ProjectControlDto>>> getProjectControls(
             @PathVariable Long projectId,
             @RequestParam(defaultValue = "true") boolean includeDisabled,
@@ -45,7 +45,7 @@ public class ProjectScopingController {
     }
 
     @PatchMapping("/{controlId}/disable")
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> disableControl(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -56,7 +56,7 @@ public class ProjectScopingController {
     }
 
     @PatchMapping("/{controlId}/enable")
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> enableControl(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -67,7 +67,7 @@ public class ProjectScopingController {
     }
 
     @PostMapping("/supplemental")
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> addSupplementalControl(
             @PathVariable Long projectId,
             @Valid @RequestBody SupplementalControlRequest request
@@ -78,7 +78,7 @@ public class ProjectScopingController {
     }
 
     @PostMapping("/assign-departments")
-    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<ApiResponse<List<ProjectControlDto>>> bulkAssignDepartment(
             @PathVariable Long projectId,
             @Valid @RequestBody BulkDepartmentAssignRequest request

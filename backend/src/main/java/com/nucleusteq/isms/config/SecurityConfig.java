@@ -112,11 +112,11 @@ public class SecurityConfig {
                         // MVP2 Project read/update — Org Admin and Portal Admin
                         .requestMatchers("/api/v1/organizations/*/projects/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
 
-                        // MVP2 Scoping & FSM Workflow (BE-2)
+                        // MVP2 Scoping (Org Admin only) & FSM Workflow (BE-2)
                         .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/projects/*/controls/*/disable", "/api/v1/projects/*/controls/*/enable")
-                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                                .hasRole("ORG_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/supplemental", "/api/v1/projects/*/controls/assign-departments")
-                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                                .hasRole("ORG_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/org-review/**")
                                 .hasAnyRole("ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/external-review/**")

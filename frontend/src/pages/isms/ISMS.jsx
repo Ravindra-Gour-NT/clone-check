@@ -61,7 +61,7 @@ const SIDEBAR_ITEMS = [
     label: "Project Scoping",
     path: "/isms/project-scoping",
     icon: "scoping",
-    allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN"],
+    allowedRoles: ["ORG_ADMIN"],
   },
   {
     key: "controls",
