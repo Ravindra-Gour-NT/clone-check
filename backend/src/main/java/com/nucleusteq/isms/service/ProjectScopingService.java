@@ -56,7 +56,6 @@ public class ProjectScopingService {
             int size
     ) {
         authorizationService.validateAnyRole(
-                UserRoleType.PORTAL_ADMIN,
                 UserRoleType.ORG_ADMIN,
                 UserRoleType.DEPT_INTERNAL_AUDITOR,
                 UserRoleType.ORG_INTERNAL_AUDITOR,
@@ -94,7 +93,7 @@ public class ProjectScopingService {
 
     @Transactional
     public ProjectControlDto disableControl(Long projectId, Long controlId, ControlScopingRequest request) {
-        authorizationService.validateAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+        authorizationService.validateRole(UserRoleType.ORG_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
 
         helper.ensureNotFinalized(pc);
@@ -134,7 +133,7 @@ public class ProjectScopingService {
 
     @Transactional
     public ProjectControlDto enableControl(Long projectId, Long controlId, String comment) {
-        authorizationService.validateAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+        authorizationService.validateRole(UserRoleType.ORG_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
 
         // Edge case #16: idempotent -> return current state
@@ -170,7 +169,7 @@ public class ProjectScopingService {
 
     @Transactional
     public ProjectControlDto addSupplementalControl(Long projectId, SupplementalControlRequest request) {
-        authorizationService.validateAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+        authorizationService.validateRole(UserRoleType.ORG_ADMIN);
         Project project = helper.loadProjectAndValidateAccess(projectId);
         Long orgId = project.getOrganization().getId();
 
@@ -244,7 +243,7 @@ public class ProjectScopingService {
 
     @Transactional
     public List<ProjectControlDto> bulkAssignDepartment(Long projectId, BulkDepartmentAssignRequest request) {
-        authorizationService.validateAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+        authorizationService.validateRole(UserRoleType.ORG_ADMIN);
         Project project = helper.loadProjectAndValidateAccess(projectId);
         Long orgId = project.getOrganization().getId();
 
