@@ -1,5 +1,8 @@
 
 import api from "./service.js"
+import { getCached, invalidatePrefix } from "./apiCache.js"
+
+const CACHE_PREFIX_ORGS = "organizations"
 
 const USE_MOCK_DATA =
   import.meta.env.VITE_USE_MOCK_ORGANIZATIONS === "true"
@@ -144,16 +147,19 @@ export async function getOrganizations(params = {}) {
   const status = params.status ?? "ALL"
 
   if (!USE_MOCK_DATA) {
-    const { data } = await api.get("/api/organizations", {
-      params: {
-        page,
-        size,
-        ...(search ? { search } : {}),
-        ...(status !== "ALL" ? { status } : {}),
-      },
-    })
+    const key = `${CACHE_PREFIX_ORGS}_list:p${page}:s${size}:st${status}:q${search}`
+    return getCached(key, async () => {
+      const { data } = await api.get("/api/organizations", {
+        params: {
+          page,
+          size,
+          ...(search ? { search } : {}),
+          ...(status !== "ALL" ? { status } : {}),
+        },
+      })
 
-    return normalizePage(unwrapResponse(data), page, size)
+      return normalizePage(unwrapResponse(data), page, size)
+    })
   }
 
   await delay()
@@ -240,8 +246,10 @@ export async function getOrganizationSummary() {
  */
 export async function getOrganizationById(id) {
   if (!USE_MOCK_DATA) {
-    const { data } = await api.get(`/api/organizations/${id}`)
-    return unwrapResponse(data)
+    return getCached(`${CACHE_PREFIX_ORGS}_id:${id}`, async () => {
+      const { data } = await api.get(`/api/organizations/${id}`)
+      return unwrapResponse(data)
+    })
   }
 
   await delay()
@@ -276,6 +284,7 @@ export async function getOrganizationById(id) {
  */
 export async function createOrganization(payload) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const { data } = await api.post("/api/organizations/onboard", payload)
     return unwrapResponse(data)
   }
@@ -380,6 +389,7 @@ export async function createOrganization(payload) {
  */
 export async function updateOrganization(id, payload) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const backendPayload = {
       name: payload.organization.name,
       planType: payload.organization.planType,
@@ -445,6 +455,7 @@ export async function updateOrganization(id, payload) {
  */
 export async function deactivateOrganization(id) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const { data } = await api.patch(
       `/api/organizations/${id}/status`,
       '"INACTIVE"',
@@ -468,6 +479,7 @@ export async function deactivateOrganization(id) {
 
 export async function activateOrganization(id) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const { data } = await api.patch(
       `/api/organizations/${id}/status`,
       '"ACTIVE"',

@@ -4,13 +4,13 @@ import { getCached, invalidatePrefix } from "./apiCache.js"
 // MVP2 Org-scoped Project Allocation & Custom Projects API (BE-1 / FE-1)
 export const projectApi = {
   allotProject: async (orgId, payload) => {
-    invalidatePrefix(`projects_${orgId}`)
+    invalidatePrefix("projects")
     const res = await api.post(`/api/v1/organizations/${orgId}/projects/allot`, payload)
     return res.data?.data
   },
 
   createCustomProject: async (orgId, payload) => {
-    invalidatePrefix(`projects_${orgId}`)
+    invalidatePrefix("projects")
     const res = await api.post(`/api/v1/organizations/${orgId}/projects/custom`, payload)
     return res.data?.data
   },
@@ -31,13 +31,13 @@ export const projectApi = {
   },
 
   updateProject: async (orgId, projectId, payload) => {
-    invalidatePrefix(`projects_${orgId}`)
+    invalidatePrefix("projects")
     const res = await api.put(`/api/v1/organizations/${orgId}/projects/${projectId}`, payload)
     return res.data?.data
   },
 
   archiveProject: async (orgId, projectId) => {
-    invalidatePrefix(`projects_${orgId}`)
+    invalidatePrefix("projects")
     const res = await api.delete(`/api/v1/organizations/${orgId}/projects/${projectId}`)
     return res.data
   },
@@ -47,12 +47,15 @@ export const projectApi = {
 // Create/update/archive go through projectApi (org-scoped v1) so templates are deep-cloned
 // and nothing is hard-deleted.
 export async function getProjects({ page = 0, size = 20, organizationId } = {}) {
-  const { data } = await api.get("/api/projects", {
-    params: {
-      page,
-      size,
-      ...(organizationId == null ? {} : { organizationId }),
-    },
+  const key = `projects_all_p${page}_s${size}_o${organizationId ?? "all"}`
+  return getCached(key, async () => {
+    const { data } = await api.get("/api/projects", {
+      params: {
+        page,
+        size,
+        ...(organizationId == null ? {} : { organizationId }),
+      },
+    })
+    return data
   })
-  return data
 }
