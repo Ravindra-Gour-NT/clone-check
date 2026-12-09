@@ -75,7 +75,7 @@ const SIDEBAR_ITEMS = [
     label: "My Tasks",
     path: "/isms/my-tasks",
     icon: "tasks",
-    allowedRoles: ["EVIDENCE_COLLECTOR", "DEPT_HEAD", "ORG_ADMIN"],
+    allowedRoles: ["EVIDENCE_COLLECTOR"],
   },
   {
     key: "review-queue",

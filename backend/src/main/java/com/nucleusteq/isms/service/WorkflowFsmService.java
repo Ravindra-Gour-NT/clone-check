@@ -72,8 +72,7 @@ public class WorkflowFsmService {
      */
     @Transactional(readOnly = true)
     public EvidenceUploadResponse uploadEvidenceFile(Long projectId, Long controlId, MultipartFile file) {
-        authorizationService.validateAnyRole(
-                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         helper.ensureNotFinalized(pc);
         helper.ensureNotDisabled(pc);
@@ -189,8 +188,7 @@ public class WorkflowFsmService {
 
     @Transactional
     public ProjectControlDto startProgress(Long projectId, Long controlId, StatusTransitionRequest request) {
-        authorizationService.validateAnyRole(
-                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         User actor = helper.loadCurrentUser();
         validateCollectorOwnershipIfCollectorOnly(pc, actor);
@@ -208,8 +206,7 @@ public class WorkflowFsmService {
 
     @Transactional
     public ProjectControlDto moveToSelfReview(Long projectId, Long controlId, StatusTransitionRequest request) {
-        authorizationService.validateAnyRole(
-                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         User actor = helper.loadCurrentUser();
         validateCollectorOwnershipIfCollectorOnly(pc, actor);
@@ -227,8 +224,7 @@ public class WorkflowFsmService {
 
     @Transactional
     public ProjectControlDto submitEvidence(Long projectId, Long controlId, EvidenceSubmitRequest request) {
-        authorizationService.validateAnyRole(
-                UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         helper.ensureNotFinalized(pc);
         helper.ensureNotDisabled(pc);
@@ -412,6 +408,7 @@ public class WorkflowFsmService {
 
     @Transactional(readOnly = true)
     public List<ProjectControlDto> getMyTasks() {
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
         Long currentUserId = authorizationService.getCurrentUserId();
         return projectControlRepository.findActiveTasksByAssignedUserId(currentUserId)
                 .stream()
