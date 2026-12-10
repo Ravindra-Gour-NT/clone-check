@@ -123,7 +123,7 @@ public class SecurityConfig {
                                 .hasAnyRole("EXTERNAL_AUDITOR", "PORTAL_ADMIN")
                         .requestMatchers("/api/v1/projects/*/controls/**").authenticated()
                         .requestMatchers("/api/v1/workflow/queue").authenticated()
-                        .requestMatchers("/api/v1/tasks/my").authenticated()
+                        .requestMatchers("/api/v1/tasks/my").hasRole("EVIDENCE_COLLECTOR")
 
                         // Organization, Department & User Management (v1)
                         .requestMatchers("/api/v1/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
