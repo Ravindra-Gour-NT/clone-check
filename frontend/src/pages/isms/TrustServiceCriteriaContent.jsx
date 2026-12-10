@@ -49,7 +49,6 @@ export function TrustServiceCriteriaContent() {
   const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [criteriaList, setCriteriaList] = useState([])
   const [policies, setPolicies] = useState([])
-  const [policyId, setPolicyId] = useState("")
 
   useEffect(() => {
     async function init() {
@@ -76,12 +75,6 @@ export function TrustServiceCriteriaContent() {
           createdByUserId: policy.createdByUserId ?? null,
         }))
         setPolicies(accessiblePolicies)
-        const creatablePolicy = accessiblePolicies.find((policy) =>
-          canCreateInPolicy(policy)
-        )
-        if (creatablePolicy) {
-          setPolicyId(String(creatablePolicy.id))
-        }
       } catch (e) {
         console.error(e)
         setToastMessage("Error loading data!")
@@ -154,10 +147,11 @@ export function TrustServiceCriteriaContent() {
   )
 
   const handleCreateCriteria = async ({ name, description }) => {
-    if (!canCreateCatalog || !creatablePolicies.some((policy) => String(policy.id) === String(policyId))) return
+    const policy = creatablePolicies[0]
+    if (!canCreateCatalog || !policy) return
     try {
       await createCriteria({
-        policyId: Number(policyId),
+        policyId: Number(policy.id),
         name,
         description
       })
@@ -313,28 +307,13 @@ export function TrustServiceCriteriaContent() {
             aria-label="Search Trust Service Criteria"
           />
           {canCreateCatalog && (
-            <>
-              <label className="cw-field">
-                <span>Policy for new criteria</span>
-                <select
-                  value={policyId}
-                  onChange={(event) => setPolicyId(event.target.value)}
-                  disabled={creatablePolicies.length === 0}
-                >
-                  {creatablePolicies.length === 0 && <option value="">Create an organization policy first</option>}
-                  {creatablePolicies.map((policy) => (
-                    <option key={policy.id} value={policy.id}>{policy.name}</option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                variant="primary"
-                onClick={openCreateDrawer}
-                disabled={!creatablePolicies.some((policy) => String(policy.id) === String(policyId))}
-              >
-                Add New Criteria
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              onClick={openCreateDrawer}
+              disabled={creatablePolicies.length === 0}
+            >
+              Add New Criteria
+            </Button>
           )}
         </div>
       </div>

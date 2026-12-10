@@ -48,6 +48,44 @@ const EMPTY_FORM = {
   adminEmail: "",
 }
 
+const PERSON_NAME_PATTERN = /^[\p{L}\p{M} .'-]+$/u
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const ZIP_PIN_PATTERN = /^[A-Za-z0-9\s-]{0,20}$/
+const PHONE_PATTERN = /^[0-9+()\-\s]{0,30}$/
+
+const ORGANIZATION_FIELD_PATHS = {
+  "organization.name": "name",
+  name: "name",
+  "address.addressLine": "addressLine",
+  "address.city": "city",
+  "address.state": "state",
+  "address.country": "country",
+  "address.zipPinCode": "zipPinCode",
+  "contact.name": "contactName",
+  "contact.email": "contactEmail",
+  "contact.phone": "contactPhone",
+  "admin.firstName": "adminFirstName",
+  "admin.middleName": "adminMiddleName",
+  "admin.lastName": "adminLastName",
+  "admin.email": "adminEmail",
+}
+
+const ORGANIZATION_FIELD_LABELS = {
+  name: "Organization name",
+  addressLine: "Address line",
+  city: "City",
+  state: "State / Province",
+  country: "Country",
+  zipPinCode: "ZIP/PIN code",
+  contactName: "Point of contact name",
+  contactEmail: "Point of contact email",
+  contactPhone: "Point of contact phone",
+  adminFirstName: "Org Admin first name",
+  adminMiddleName: "Org Admin middle name",
+  adminLastName: "Org Admin last name",
+  adminEmail: "Org Admin email",
+}
+
 // function StatusBadge({ status }) {
 //   const value = String(status || "UNKNOWN").toUpperCase()
 //   return <span className={`org-list-status org-list-status--${value.toLowerCase()}`}>{value}</span>
@@ -89,6 +127,46 @@ function organizationPayloadFromForm(form) {
       phone: form.contactPhone.trim(),
     },
   }
+}
+
+function getOrganizationFieldErrors(error) {
+  const fieldErrors = error?.response?.data?.error?.details?.fieldErrors
+  if (!fieldErrors || typeof fieldErrors !== "object") return {}
+
+  return Object.entries(fieldErrors).reduce((mapped, [path, message]) => {
+    const field = ORGANIZATION_FIELD_PATHS[path]
+    if (!field) return mapped
+
+    const serverMessage = String(message ?? "")
+    if (/zip\/pin code/i.test(path) || path === "address.zipPinCode") {
+      mapped[field] = "Use up to 20 letters or numbers; spaces and hyphens are allowed."
+    } else if (
+      path.startsWith("admin.") &&
+      /contains invalid characters/i.test(serverMessage)
+    ) {
+      mapped[field] = `${ORGANIZATION_FIELD_LABELS[field]} contains invalid characters. Use letters, spaces, periods, apostrophes, or hyphens only.`
+    } else if (path === "admin.email" && /email/i.test(serverMessage)) {
+      mapped[field] = "Enter a valid Org Admin email (name@example.com); spaces are not allowed."
+    } else if (
+      path === "contact.name" &&
+      /contains invalid characters/i.test(serverMessage)
+    ) {
+      mapped[field] = "Use letters, spaces, periods, apostrophes, or hyphens only."
+    } else {
+      mapped[field] = serverMessage
+    }
+
+    return mapped
+  }, {})
+}
+
+function getOrganizationSaveErrorMessage(error) {
+  return (
+    error?.response?.data?.error?.message ||
+    error?.response?.data?.message ||
+    error?.message ||
+    "Could not save organization."
+  )
 }
 
 function findCountryByName(countries, name) {
@@ -146,6 +224,7 @@ export function OrganizationsContent() {
   const [submitting, setSubmitting] = useState(false)
   const [toastVisible, setToastVisible] = useState(false)
   const [toastMessage, setToastMessage] = useState("")
+  const [toastType, setToastType] = useState("success")
   const [allotOrg, setAllotOrg] = useState(null)
   const mockMode = organizationApiUsesMockData()
 
@@ -263,8 +342,9 @@ export function OrganizationsContent() {
     }
   }, [form.countryCode, form.state, locationStates, statesCountryCode, statesError])
 
-  const showToast = (message) => {
+  const showToast = (message, type = "success") => {
     setToastMessage(message)
+    setToastType(type)
     setToastVisible(true)
   }
 
@@ -390,14 +470,66 @@ export function OrganizationsContent() {
 
   const validate = () => {
     const next = {}
-    if (!form.name.trim()) next.name = "Organization name is required."
-    if (form.contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
-      next.contactEmail = "Enter a valid Point of contact email address."
+    const validateName = (field, label, required, maxLength) => {
+      const value = form[field].trim()
+      if (required && !value) {
+        next[field] = `${label} is required.`
+      } else if (value.length > maxLength) {
+        next[field] = `${label} must be ${maxLength} characters or fewer.`
+      } else if (value && !PERSON_NAME_PATTERN.test(value)) {
+        next[field] = `${label} contains invalid characters. Use letters, spaces, periods, apostrophes, or hyphens only.`
+      }
     }
-    if (!editingId && !form.adminFirstName.trim()) next.adminFirstName = "First name is required."
-    if (!editingId && !form.adminLastName.trim()) next.adminLastName = "Last name is required."
-    if (!editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) next.adminEmail = "Enter a valid Org Admin email."
+    const validateRequiredText = (field, label, maxLength) => {
+      const value = form[field].trim()
+      if (!value) {
+        next[field] = `${label} is required.`
+      } else if (value.length > maxLength) {
+        next[field] = `${label} must be ${maxLength} characters or fewer.`
+      }
+    }
+
+    validateRequiredText("name", "Organization name", 255)
+    validateRequiredText("addressLine", "Address line", 255)
+    validateRequiredText("city", "City", 100)
+    validateRequiredText("country", "Country", 100)
+    if (form.state.trim().length > 100) {
+      next.state = "State / Province must be 100 characters or fewer."
+    }
+    if (form.zipPinCode.trim() && !ZIP_PIN_PATTERN.test(form.zipPinCode.trim())) {
+      next.zipPinCode = "Use up to 20 letters or numbers; spaces and hyphens are allowed."
+    }
+
+    validateName("contactName", "Point of contact name", true, 200)
+    if (form.contactEmail.trim()) {
+      if (form.contactEmail.trim().length > 255) {
+        next.contactEmail = "Point of contact email must be 255 characters or fewer."
+      } else if (!EMAIL_PATTERN.test(form.contactEmail.trim())) {
+        next.contactEmail = "Enter a valid point of contact email address."
+      }
+    }
+    if (form.contactPhone.trim() && !PHONE_PATTERN.test(form.contactPhone.trim())) {
+      next.contactPhone = "Use only digits, spaces, +, -, or parentheses (30 characters maximum)."
+    }
+
+    if (!editingId) {
+      validateName("adminFirstName", "Org Admin first name", true, 100)
+      validateName("adminMiddleName", "Org Admin middle name", false, 100)
+      validateName("adminLastName", "Org Admin last name", true, 100)
+
+      const adminEmail = form.adminEmail.trim()
+      if (!adminEmail) {
+        next.adminEmail = "Org Admin email is required."
+      } else if (adminEmail.length > 255) {
+        next.adminEmail = "Org Admin email must be 255 characters or fewer."
+      } else if (!EMAIL_PATTERN.test(adminEmail)) {
+        next.adminEmail = "Enter a valid Org Admin email (name@example.com); spaces are not allowed."
+      }
+    }
     setErrors(next)
+    if (Object.keys(next).length > 0) {
+      showToast(`Please correct the highlighted fields. ${Object.values(next)[0]}`, "error")
+    }
     return Object.keys(next).length === 0
   }
 
@@ -426,7 +558,17 @@ export function OrganizationsContent() {
       setForm({ ...EMPTY_FORM })
       await loadData({ showLoading: false })
     } catch (error) {
-      showToast(error?.response?.data?.message || error?.message || "Could not save organization.")
+      const fieldErrors = getOrganizationFieldErrors(error)
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors(fieldErrors)
+        const [field, message] = Object.entries(fieldErrors)[0]
+        showToast(
+          `Please correct the highlighted fields. ${ORGANIZATION_FIELD_LABELS[field]}: ${message}`,
+          "error"
+        )
+      } else {
+        showToast(getOrganizationSaveErrorMessage(error), "error")
+      }
     } finally {
       setSubmitting(false)
     }
@@ -575,9 +717,9 @@ const handleView = async (row) => {
                 variant="secondary"
                 size="sm"
                 onClick={() => setAllotOrg(row)}
-                title="Allot Project Template"
+                title="Assign Project Template"
               >
-                Allot Project
+                Assign Project
               </Button>
             )}
           </div>
@@ -599,20 +741,21 @@ const handleView = async (row) => {
         <div className="organizations-form-section">
           <h3>Organization Point of Contact Details</h3>
           <div className="organizations-form-grid">
-            <Field label="Name" value={form.contactName} onChange={(value) => updateField("contactName", value)} />
+            <Field label="Name *" value={form.contactName} error={errors.contactName} onChange={(value) => updateField("contactName", value)} />
             <Field label="Email" type="email" value={form.contactEmail} error={errors.contactEmail} onChange={(value) => updateField("contactEmail", value)} />
-            <Field label="Phone" type="tel" value={form.contactPhone} onChange={(value) => updateField("contactPhone", value)} />
+            <Field label="Phone" type="tel" value={form.contactPhone} error={errors.contactPhone} onChange={(value) => updateField("contactPhone", value)} />
           </div>
         </div>
 
         <div className="organizations-form-section">
           <h3>Headquarters Address</h3>
           <div className="organizations-form-grid">
-            <Field label="Address Line" value={form.addressLine} onChange={(value) => updateField("addressLine", value)} />
+            <Field label="Address Line *" value={form.addressLine} error={errors.addressLine} onChange={(value) => updateField("addressLine", value)} />
             <Field
-              label="Country"
+              label="Country *"
               list="organization-country-options"
               value={form.country}
+              error={errors.country}
               hint={countriesLoading ? <LoadingSpinner size="small" label="Loading countries..." /> : countriesError}
               autoComplete="country-name"
               onChange={handleCountryChange}
@@ -624,6 +767,7 @@ const handleView = async (row) => {
               label="State / Province"
               list="organization-state-options"
               value={form.state}
+              error={errors.state}
               hint={statesLoading ? <LoadingSpinner size="small" label="Loading state/province suggestions..." /> : statesError}
               onChange={handleStateChange}
             />
@@ -631,16 +775,23 @@ const handleView = async (row) => {
               {locationStates.map((state) => <option key={state} value={state} />)}
             </datalist>
             <Field
-              label="City"
+              label="City *"
               list="organization-city-options"
               value={form.city}
+              error={errors.city}
               hint={citiesLoading ? <LoadingSpinner size="small" label="Loading city suggestions..." /> : citiesError}
               onChange={(value) => updateField("city", value)}
             />
             <datalist id="organization-city-options">
               {locationCities.map((city) => <option key={city} value={city} />)}
             </datalist>
-            <Field label="ZIP/PIN Code" value={form.zipPinCode} onChange={(value) => updateField("zipPinCode", value)} />
+            <Field
+              label="ZIP/PIN Code"
+              value={form.zipPinCode}
+              error={errors.zipPinCode}
+              hint="Up to 20 letters or numbers; spaces and hyphens are allowed."
+              onChange={(value) => updateField("zipPinCode", value)}
+            />
           </div>
           {countriesError && (
             <button type="button" className="organizations-retry-button" onClick={loadLocationCountries}>
@@ -654,7 +805,7 @@ const handleView = async (row) => {
           <p>The Org Admin will receive an email link to set a password. The organization stays inactive until the Org Admin logs in.</p>
           <div className="organizations-form-grid">
             <Field label="First Name *" value={form.adminFirstName} error={errors.adminFirstName} onChange={(value) => updateField("adminFirstName", value)} />
-            <Field label="Middle Name" value={form.adminMiddleName} onChange={(value) => updateField("adminMiddleName", value)} />
+            <Field label="Middle Name" value={form.adminMiddleName} error={errors.adminMiddleName} onChange={(value) => updateField("adminMiddleName", value)} />
             <Field label="Last Name *" value={form.adminLastName} error={errors.adminLastName} onChange={(value) => updateField("adminLastName", value)} />
             <Field label="Org Admin Email *" type="email" value={form.adminEmail} error={errors.adminEmail} onChange={(value) => updateField("adminEmail", value)} />
           </div>
@@ -701,13 +852,13 @@ const handleView = async (row) => {
         onClose={() => setAllotOrg(null)}
         onSuccess={(created) => {
           setToastMessage(
-            `Project "${created.name}" allotted with ${created.totalControls ?? 0} inherited controls!`
+            `Project "${created.name}" assigned with ${created.totalControls ?? 0} inherited controls!`
           )
           setToastVisible(true)
         }}
       />
 
-      <Toast visible={toastVisible} message={toastMessage} onClose={() => setToastVisible(false)} />
+      <Toast visible={toastVisible} message={toastMessage} type={toastType} onClose={() => setToastVisible(false)} />
     </div>
   )
 }

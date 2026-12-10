@@ -261,9 +261,235 @@
   flex-shrink: 0;
 }
 
+.controls-content .controls-table {
+  font-size: 0.9375rem;
+}
+
+.controls-content .controls-table th,
+.controls-content .controls-table td {
+  padding: 1rem 0.75rem;
+}
+
+.controls-content .controls-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  line-height: 1.35;
+  white-space: normal;
+  vertical-align: middle;
+}
+
+.controls-content .controls-table-th-id {
+  width: 8%;
+}
+
+.controls-content .controls-table-th-title {
+  width: 18%;
+}
+
+.controls-content .controls-table-th-family {
+  width: 10%;
+}
+
+.controls-content .controls-table-th-tsc {
+  width: 12%;
+}
+
+.controls-content .controls-table-th-policy {
+  width: 5%;
+}
+
+.controls-content .controls-table-th-date {
+  width: 9%;
+}
+
+.controls-content .controls-table-th-evidence {
+  width: 10%;
+}
+
+.controls-content .controls-table-th-status {
+  width: 7%;
+}
+
+.controls-content .controls-table-th-actions {
+  width: 12%;
+  text-align: center;
+}
+
+.controls-content .controls-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.controls-content .controls-table tbody tr:hover {
+  background: #eff6ff;
+}
+
+.controls-content .controls-table td {
+  color: #334155;
+  line-height: 1.45;
+}
+
+.controls-content .controls-table-td-id {
+  color: var(--color-primary-110);
+  font-weight: 600;
+}
+
+.controls-content .controls-table-td-title {
+  color: #0f172a;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+.controls-content .controls-table-badge {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.controls-content .controls-table-badge--family {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.controls-content .controls-table-badge--tsc {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.controls-content .controls-table-td-date {
+  color: #475569;
+  font-size: 0.8125rem;
+  white-space: normal;
+}
+
+.controls-content .controls-table-date {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.controls-content .controls-table-date-value {
+  color: #334155;
+  font-weight: 600;
+}
+
+.controls-content .controls-table-time-value {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.controls-content .controls-table-td-policy {
+  text-align: center;
+}
+
+.controls-content .controls-table-evidence-bar {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.controls-content .controls-table-evidence-bar-track {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: 0.4rem;
+}
+
+.controls-content .controls-table-evidence-bar-label {
+  align-self: flex-start;
+  min-width: 2.25rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.controls-content .controls-table-status-label {
+  padding: 0.375rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.controls-content .controls-table-status-label--active {
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.controls-content .controls-table-status-label--inactive {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.controls-content .controls-table-evidence-bar-label--complete {
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.controls-content .controls-table-td-actions {
+  text-align: center;
+}
+
+.controls-content .controls-table-actions-row {
+  justify-content: center;
+}
+
+.controls-content .controls-table-actions-row .btn--icon {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.controls-content .controls-table-actions-row .btn--icon:hover {
+  border-color: var(--color-primary-110);
+  background: #eff6ff;
+}
+
+.controls-empty-state {
+  padding: 2.5rem 1.5rem;
+  border: 1px dashed var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+  color: #475569;
+  text-align: center;
+}
+
+.controls-empty-state strong {
+  display: block;
+  margin-bottom: 0.375rem;
+  color: #0f172a;
+  font-size: 1rem;
+}
+
+.controls-empty-state p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 @media (max-width: 768px) {
   .controls-table-wrap {
     border-radius: var(--radius-sm);
+  }
+
+  .controls-content .controls-table {
+    font-size: 0.875rem;
+  }
+
+  .controls-content .controls-table th,
+  .controls-content .controls-table td {
+    padding: 0.625rem 0.5rem;
   }
 
   .controls-table {

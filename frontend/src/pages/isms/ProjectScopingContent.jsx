@@ -1,485 +1,472 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useEffect, useMemo, useState } from "react"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
+import "./project-scoping-content.css"
 import { Button } from "../../components/button/Button.jsx"
-import { Modal } from "../../components/modal/Modal.jsx"
+import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
+import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
-import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
-import { CommentModal } from "../../components/control-workflow/CommentModal.jsx"
-import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
-import { useWorkflowOrganization } from "../../components/control-workflow/useWorkflowOrganization.js"
-import { projectApi } from "../../service/projectApi.js"
+import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { Toggle } from "../../components/toggle/Toggle.jsx"
+import { getDepartments } from "../../service/departmentApi.js"
+import { getProjects } from "../../service/projectApi.js"
 import { scopingApi } from "../../service/workflowApi.js"
 import { templateApi } from "../../service/templateApi.js"
-import { getDepartments } from "../../service/departmentApi.js"
-import { getApiErrorMessage } from "../../utils/apiError.js"
-import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
-import { hasAnyRole } from "../../utils/authClaims.js"
 
-/** Statuses in which a control can still be scoped out (backend rule, edge case #17). */
-const DISABLEABLE = new Set(["ALLOCATED_DEPT", "ALLOCATED_COLLECTOR"])
+const PAGE_SIZE = 10
 
-/**
- * Project Scoping (Org Admin, Portal Admin): choose a project, then
- * - assign controls to departments (bulk),
- * - disable non-applicable controls with an audit reason / re-enable them,
- * - add supplemental controls from the controls library,
- * - view each control's history.
- */
+function normalizeProjectControl(control) {
+  return {
+    ...control,
+    title: control.controlName ?? control.controlDescription ?? control.controlCode,
+    isActive: control.isDisabled !== true,
+  }
+}
+
+function getErrorMessage(error, fallback) {
+  return error.response?.data?.message ?? error.message ?? fallback
+}
+
 export function ProjectScopingContent() {
-  const { claims, orgId, setOrgId, organizations, needsPicker } = useWorkflowOrganization()
-  const canEdit = hasAnyRole(claims, "ORG_ADMIN", "PORTAL_ADMIN")
-  const isDepartmentHead =
-    hasAnyRole(claims, "DEPT_HEAD") &&
-    !hasAnyRole(claims, "ORG_ADMIN", "PORTAL_ADMIN")
-
   const [projects, setProjects] = useState([])
-  const [projectId, setProjectId] = useState("")
-  const [controls, setControls] = useState([])
+  const [selectedProjectId, setSelectedProjectId] = useState("")
   const [departments, setDepartments] = useState([])
-  const [projectsLoading, setProjectsLoading] = useState(Boolean(orgId))
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [assigning, setAssigning] = useState(false)
+  const [controls, setControls] = useState([])
+  const [libraryControls, setLibraryControls] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [projectControlsLoading, setProjectControlsLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState("all")
+  const [page, setPage] = useState(1)
 
-  const [statusFilter, setStatusFilter] = useState("")
-  const [deptFilter, setDeptFilter] = useState("")
-  const [selected, setSelected] = useState(new Set())
-  const [bulkDeptId, setBulkDeptId] = useState("")
+  const [toastVisible, setToastVisible] = useState(false)
+  const [toastMessage, setToastMessage] = useState("")
+  const [disableDrawerOpen, setDisableDrawerOpen] = useState(false)
+  const [controlToDisable, setControlToDisable] = useState(null)
+  const [disableReason, setDisableReason] = useState("")
+  const [disableError, setDisableError] = useState("")
+  const [addDrawerOpen, setAddDrawerOpen] = useState(false)
+  const [addControlId, setAddControlId] = useState("")
+  const [addError, setAddError] = useState("")
 
-  const [disableTarget, setDisableTarget] = useState(null)
-  const [historyTarget, setHistoryTarget] = useState(null)
-  const [supplementalOpen, setSupplementalOpen] = useState(false)
+  const selectedProject = projects.find((project) => String(project.id) === String(selectedProjectId))
 
-  const showToast = (message) => setToast(message)
-
-  // Projects of the organization (archived projects are not scoped)
   useEffect(() => {
-    if (!orgId) {
-      setProjects([])
-      setProjectId("")
-      setProjectsLoading(false)
-      return
-    }
     let cancelled = false
-    setProjectsLoading(true)
-    setError("")
-    setProjects([])
-    setProjectId("")
-    projectApi
-      .getOrgProjects(orgId, { page: 0, size: 100 })
-      .then((page) => {
+    async function loadWorkspace() {
+      setLoading(true)
+      setErrorMessage("")
+      try {
+        const [firstPage, departmentList] = await Promise.all([
+          getProjects({ page: 0, size: 50 }),
+          getDepartments(),
+        ])
         if (cancelled) return
-        const list = (page?.content ?? []).filter((p) => p.status !== "ARCHIVED")
-        setProjects(list)
-        if (list.length > 0) setProjectId(String(list[0].id))
-      })
-      .catch((err) => !cancelled && setError(getApiErrorMessage(err, "Could not load projects")))
-      .finally(() => !cancelled && setProjectsLoading(false))
+        const additionalPages = await Promise.all(
+          Array.from({ length: Math.max(0, (firstPage?.totalPages ?? 1) - 1) }, (_, index) =>
+            getProjects({ page: index + 1, size: 50 }),
+          ),
+        )
+        if (cancelled) return
+        const projectList = [
+          ...(Array.isArray(firstPage?.content) ? firstPage.content : []),
+          ...additionalPages.flatMap((result) => (Array.isArray(result?.content) ? result.content : [])),
+        ]
+        setProjects(projectList)
+        setDepartments(departmentList.filter((department) => department.active !== false))
+        setSelectedProjectId((current) => {
+          if (projectList.some((project) => String(project.id) === String(current))) return current
+          return projectList.length ? String(projectList[0].id) : ""
+        })
+      } catch (error) {
+        if (!cancelled) setErrorMessage(getErrorMessage(error, "Unable to load projects and departments."))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    loadWorkspace()
     return () => {
       cancelled = true
     }
-  }, [orgId])
-
-  // Active departments of the organization (assignment targets)
-  useEffect(() => {
-    getDepartments()
-      .then((list) => setDepartments(list.filter((d) => d.active !== false)))
-      .catch(() => setDepartments([]))
   }, [])
 
-  const loadControls = useCallback(async () => {
-    if (!projectId) {
+  useEffect(() => {
+    let cancelled = false
+    if (!selectedProjectId) {
       setControls([])
-      setLoading(false)
+      setProjectControlsLoading(false)
+      return () => {
+        cancelled = true
+      }
+    }
+
+    async function loadProjectControls() {
+      setProjectControlsLoading(true)
+      setErrorMessage("")
+      try {
+        const result = await scopingApi.getProjectControls(selectedProjectId)
+        const projectControls = Array.isArray(result) ? result : result?.content ?? []
+        if (!cancelled) setControls(projectControls.map(normalizeProjectControl))
+      } catch (error) {
+        if (!cancelled) setErrorMessage(getErrorMessage(error, "Unable to load this project's controls."))
+      } finally {
+        if (!cancelled) setProjectControlsLoading(false)
+      }
+    }
+    loadProjectControls()
+    return () => {
+      cancelled = true
+    }
+  }, [selectedProjectId])
+
+  const filteredControls = useMemo(() => {
+    let result = controls
+    const query = searchQuery.trim().toLowerCase()
+    if (query) {
+      result = result.filter(
+        (control) =>
+          (control.title || "").toLowerCase().includes(query) ||
+          (control.controlCode || "").toLowerCase().includes(query),
+      )
+    }
+    if (statusFilter === "active") result = result.filter((control) => control.isActive)
+    if (statusFilter === "inactive") result = result.filter((control) => !control.isActive)
+    return result
+  }, [controls, searchQuery, statusFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredControls.length / PAGE_SIZE))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  const pageControls = filteredControls.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+  const includedControlIds = useMemo(
+    () => new Set(controls.map((control) => String(control.controlLibraryId))),
+    [controls],
+  )
+  const availableLibraryControls = libraryControls.filter(
+    (control) => !includedControlIds.has(String(control.id)),
+  )
+
+  const showToast = (message) => {
+    setToastMessage(message)
+    setToastVisible(true)
+  }
+
+  const saveScope = async (control, isDisabled, reason = "") => {
+    const updated = isDisabled
+      ? await scopingApi.disableControl(selectedProjectId, control.id, reason)
+      : await scopingApi.enableControl(selectedProjectId, control.id)
+    setControls((current) =>
+      current.map((item) =>
+        item.id === control.id ? normalizeProjectControl(updated) : item,
+      ),
+    )
+  }
+
+  const handleToggle = async (control, isActive) => {
+    if (!isActive) {
+      setControlToDisable(control)
+      setDisableReason("")
+      setDisableError("")
+      setDisableDrawerOpen(true)
       return
     }
-    setLoading(true)
-    setError("")
     try {
-      const page = await scopingApi.getProjectControls(projectId, {
-        status: statusFilter,
-        deptId: isDepartmentHead ? undefined : deptFilter,
-      })
-      setControls(page?.content ?? [])
-      setSelected(new Set())
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not load project controls"))
-      setControls([])
-    } finally {
-      setLoading(false)
-    }
-  }, [projectId, statusFilter, deptFilter, isDepartmentHead])
-
-  useEffect(() => {
-    loadControls()
-  }, [loadControls])
-
-  const replaceControl = (updated) =>
-    setControls((list) => list.map((c) => (c.id === updated.id ? updated : c)))
-
-  const toggleSelected = (id) =>
-    setSelected((current) => {
-      const next = new Set(current)
-      next.has(id) ? next.delete(id) : next.add(id)
-      return next
-    })
-
-  const assignableIds = useMemo(
-    () => controls.filter((c) => !c.isDisabled && c.currentStatus !== "FINALIZED").map((c) => c.id),
-    [controls]
-  )
-  const allSelected = assignableIds.length > 0 && assignableIds.every((id) => selected.has(id))
-
-  const counts = useMemo(() => {
-    const disabled = controls.filter((c) => c.isDisabled).length
-    const unassigned = controls.filter((c) => !c.isDisabled && !c.assignedDeptId).length
-    return { total: controls.length, disabled, unassigned }
-  }, [controls])
-
-  const handleBulkAssign = async () => {
-    if (!bulkDeptId || selected.size === 0 || assigning) return
-    setAssigning(true)
-    try {
-      const updated = await scopingApi.assignDepartment(projectId, {
-        projectControlIds: Array.from(selected),
-        departmentId: Number(bulkDeptId),
-      })
-      updated.forEach(replaceControl)
-      setSelected(new Set())
-      showToast(`${updated.length} control(s) assigned to department`)
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not assign department"))
-    } finally {
-      setAssigning(false)
+      await saveScope(control, false)
+      showToast(`"${control.controlCode ?? control.title}" enabled for this project.`)
+    } catch (error) {
+      showToast(getErrorMessage(error, "Failed to enable the project control."))
     }
   }
 
-  const handleDisable = async (reason) => {
+  const handleDisable = async () => {
+    const reason = disableReason.trim()
+    if (reason.length < 10) {
+      setDisableError("Enter at least 10 characters for the audit trail.")
+      return
+    }
     try {
-      replaceControl(await scopingApi.disableControl(projectId, disableTarget.id, reason))
-      showToast(`${disableTarget.controlCode} disabled`)
-      setDisableTarget(null)
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not disable control"))
-      throw err
+      await saveScope(controlToDisable, true, reason)
+      showToast(`"${controlToDisable.controlCode ?? controlToDisable.title}" disabled.`)
+      setDisableDrawerOpen(false)
+      setControlToDisable(null)
+    } catch (error) {
+      showToast(getErrorMessage(error, "Failed to disable the project control."))
     }
   }
 
-  const handleEnable = async (control) => {
+  const openAddDrawer = async () => {
+    setAddError("")
+    setAddControlId("")
+    setAddDrawerOpen(true)
+    if (libraryControls.length) return
     try {
-      replaceControl(await scopingApi.enableControl(projectId, control.id))
-      showToast(`${control.controlCode} re-enabled`)
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not enable control"))
+      const result = await templateApi.getLibraryControls()
+      setLibraryControls(
+        Array.isArray(result) ? result.filter((control) => control.isActive !== false) : [],
+      )
+    } catch (error) {
+      setAddError(getErrorMessage(error, "Unable to load the control library."))
+    }
+  }
+
+  const handleAddControl = async () => {
+    if (!addControlId) {
+      setAddError("Select a control to add.")
+      return
+    }
+    try {
+      const added = await scopingApi.addSupplementalControl(selectedProjectId, {
+        controlLibraryId: Number(addControlId),
+      })
+      setControls((current) => [...current, normalizeProjectControl(added)])
+      setAddDrawerOpen(false)
+      showToast("Supplemental control added to this project.")
+    } catch (error) {
+      setAddError(getErrorMessage(error, "Failed to add the project control."))
+    }
+  }
+
+  const handleDepartmentChange = async (control, departmentId) => {
+    if (!departmentId) return
+    try {
+      const updated = await scopingApi.assignDepartment(selectedProjectId, {
+        projectControlIds: [control.id],
+        departmentId: Number(departmentId),
+      })
+      setControls((current) =>
+        current.map((item) => {
+          const changed = updated.find((projectControl) => projectControl.id === item.id)
+          return changed ? normalizeProjectControl(changed) : item
+        }),
+      )
+      showToast("Control assigned to the selected department.")
+    } catch (error) {
+      showToast(getErrorMessage(error, "Failed to assign the department."))
     }
   }
 
   return (
-    <div className="tsc-content">
+    <div className="tsc-content controls-content project-scoping-content">
       <div className="tsc-header-row">
         <div>
-          <h2 className="tsc-title">Project Scoping</h2>
+          <h2 className="tsc-title">Project Scope</h2>
           <p className="tsc-subtitle">
-            Assign controls to departments, disable controls that do not apply (with a reason), and add supplemental controls.
+            Scope controls within an assigned project. Changes and reasons are recorded on that
+            project; they do not change the reusable template or global control library.
           </p>
         </div>
-        {canEdit && projectId && (
-          <div className="tsc-header-actions">
-            <Button
-              variant="primary"
-              className="btn--hover-lift"
-              onClick={() => setSupplementalOpen(true)}
-            >
-              Add Supplemental Control
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <div className="cw-toolbar">
-        {needsPicker && (
-          <label className="cw-field">
-            <span>Organization</span>
-            <select value={orgId ?? ""} onChange={(e) => setOrgId(Number(e.target.value))}>
-              {organizations.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className="cw-field">
-          <span>Project</span>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            {projectsLoading && <option value="">Loading projects...</option>}
-            {!projectsLoading && projects.length === 0 && <option value="">No active projects</option>}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.totalControls} controls)
+        <div className="tsc-header-actions">
+          <select
+            className="controls-status-filter"
+            value={selectedProjectId}
+            onChange={(event) => {
+              setSelectedProjectId(event.target.value)
+              setPage(1)
+            }}
+            aria-label="Select project"
+            disabled={loading || projects.length === 0}
+          >
+            {projects.length === 0 && <option value="">No assigned projects</option>}
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
               </option>
             ))}
           </select>
-        </label>
-        <label className="cw-field">
-          <span>Status</span>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All</option>
-            <option value="ALLOCATED_DEPT">Allocated to dept</option>
-            <option value="ALLOCATED_COLLECTOR">Collector assigned</option>
-            <option value="IN_PROGRESS">In progress</option>
-            <option value="SUBMITTED">Submitted</option>
-            <option value="ORG_REVIEW">Org review</option>
-            <option value="EXTERNAL_REVIEW">External review</option>
-            <option value="FINALIZED">Finalized</option>
-            <option value="DISABLED">Disabled</option>
+          <Searchbar
+            placeholder="Search by title or control code"
+            value={searchQuery}
+            onChange={(value) => {
+              setSearchQuery(value)
+              setPage(1)
+            }}
+            ariaLabel="Search project controls"
+          />
+          <select
+            className="controls-status-filter"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter by scope status"
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Disabled</option>
           </select>
-        </label>
-        {!isDepartmentHead && (
-          <label className="cw-field">
-            <span>Department</span>
-            <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-              <option value="">All</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-
-      {canEdit && projectId && !projectsLoading && !loading && (
-        <div className="cw-toolbar">
-          <label className="cw-field">
-            <span>Assign {selected.size} selected control(s) to</span>
-            <select value={bulkDeptId} onChange={(e) => setBulkDeptId(e.target.value)}>
-              <option value="">Select department…</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </label>
           <Button
             variant="primary"
-            className="cw-assign-department-button btn--hover-lift"
-            onClick={handleBulkAssign}
-            disabled={!bulkDeptId || selected.size === 0}
-            loading={assigning}
+            onClick={openAddDrawer}
+            disabled={!selectedProjectId || loading}
           >
-            {assigning ? "Assigning..." : "Assign Department"}
+            Add Supplemental Control
           </Button>
-          <span className="cw-muted">
-            {counts.total} controls · {counts.unassigned} without department · {counts.disabled} disabled
-          </span>
         </div>
+      </div>
+
+      {selectedProject && (
+        <p className="tsc-subtitle">
+          {selectedProject.name} &middot; {selectedProject.organizationName}
+        </p>
       )}
-
-      {error && <div className="cw-error" role="alert">{error}</div>}
-
-      {projectsLoading || loading ? (
+      {errorMessage ? (
+        <div className="isms-content-placeholder" role="alert">{errorMessage}</div>
+      ) : loading || projectControlsLoading ? (
         <div className="isms-content-placeholder">
-          <LoadingSpinner
-            label={projectsLoading ? "Loading projects..." : "Loading project controls..."}
-            size="large"
-          />
+          <LoadingSpinner label="Loading project controls..." size="large" />
         </div>
-      ) : error ? null : controls.length === 0 ? (
-        <div className="cw-empty">
-          {projectId ? "No controls match these filters." : "Allot a project template to this organization first."}
+      ) : projects.length === 0 ? (
+        <div className="isms-content-placeholder">No projects are assigned to your organization.</div>
+      ) : pageControls.length === 0 ? (
+        <div className="isms-content-placeholder">
+          {searchQuery ? "No controls match your search." : "No controls in this project yet."}
         </div>
       ) : (
-        <div className="cw-table-wrapper">
-          <table className="controls-table">
-            <thead>
-              <tr>
-                {canEdit && (
-                  <th className="cw-select-all-header">
-                    <label>
-                      <input
-                        type="checkbox"
-                        aria-label="Select all assignable controls"
-                        checked={allSelected}
-                        onChange={() => setSelected(allSelected ? new Set() : new Set(assignableIds))}
-                      />
-                      <span>Select all</span>
-                    </label>
-                  </th>
-                )}
-                <th>Control</th>
-                <th>Status</th>
-                <th>Department</th>
-                <th>Collector</th>
-                <th>Evidence</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {controls.map((control) => (
-                <tr key={control.id}>
-                  {canEdit && (
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${control.controlCode}`}
-                        disabled={!assignableIds.includes(control.id)}
-                        checked={selected.has(control.id)}
-                        onChange={() => toggleSelected(control.id)}
-                      />
-                    </td>
-                  )}
-                  <td>
-                    <strong>{control.controlCode}</strong>
-                    <div className="cw-control-name">{control.controlName}</div>
-                  </td>
-                  <td>
-                    <StatusPill status={control.currentStatus} />
-                  </td>
-                  <td>{control.assignedDeptName || <span className="cw-muted">Not assigned</span>}</td>
-                  <td>{control.assignedUserName || <span className="cw-muted">—</span>}</td>
-                  <td>{control.evidenceCount}</td>
-                  <td>
-                    <div className="cw-actions">
-                      <Button variant="ghost" onClick={() => setHistoryTarget(control)}>History</Button>
-                      {canEdit && control.isDisabled && (
-                        <Button variant="secondary" onClick={() => handleEnable(control)}>Enable</Button>
-                      )}
-                      {canEdit && !control.isDisabled && DISABLEABLE.has(control.currentStatus) && (
-                        <Button variant="danger" onClick={() => setDisableTarget(control)}>Disable</Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <CommentModal
-        open={Boolean(disableTarget)}
-        title={`Disable ${disableTarget?.controlCode ?? ""}`}
-        description="Explain why this control does not apply to the organization. The reason is stored in the audit timeline."
-        confirmLabel="Disable Control"
-        confirmVariant="danger"
-        minLength={10}
-        maxLength={1000}
-        onConfirm={handleDisable}
-        onClose={() => setDisableTarget(null)}
-      />
-
-      {supplementalOpen && (
-        <SupplementalControlModal
-          projectId={projectId}
-          departments={departments}
-          existingLibraryIds={new Set(controls.map((c) => c.controlLibraryId))}
-          onClose={() => setSupplementalOpen(false)}
-          onAdded={(created) => {
-            setControls((list) => [...list, created])
-            setSupplementalOpen(false)
-            showToast(`${created.controlCode} added to the project`)
-          }}
-        />
-      )}
-
-      <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
-
-      <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
-    </div>
-  )
-}
-
-/** Adds a control from the controls library that the project does not contain yet. */
-function SupplementalControlModal({ projectId, departments, existingLibraryIds, onClose, onAdded }) {
-  const [library, setLibrary] = useState([])
-  const [libraryLoading, setLibraryLoading] = useState(true)
-  const [query, setQuery] = useState("")
-  const [controlLibraryId, setControlLibraryId] = useState("")
-  const [departmentId, setDepartmentId] = useState("")
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    templateApi
-      .getLibraryControls()
-      .then((list) => setLibrary(list.filter((c) => !existingLibraryIds.has(c.id))))
-      .catch((err) => setError(getApiErrorMessage(err, "Could not load the controls library")))
-      .finally(() => setLibraryLoading(false))
-    // existingLibraryIds is recreated on each parent render; load once when the modal opens
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const options = library.filter((c) =>
-    `${c.code} ${c.name}`.toLowerCase().includes(query.trim().toLowerCase())
-  )
-
-  const submit = async () => {
-    if (!controlLibraryId) return
-    setBusy(true)
-    setError("")
-    try {
-      onAdded(await scopingApi.addSupplementalControl(projectId, {
-        controlLibraryId: Number(controlLibraryId),
-        departmentId: departmentId ? Number(departmentId) : null,
-      }))
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not add the control"))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Add Supplemental Control"
-      footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={!controlLibraryId} loading={busy}>
-            Add Control
-          </Button>
+          <div className="controls-table-wrap">
+            <table className="controls-table">
+              <thead>
+                <tr>
+                  <th className="controls-table-th-id">Control Code</th>
+                  <th className="controls-table-th-title">Control</th>
+                  <th>Department</th>
+                  <th className="controls-table-th-status">Status</th>
+                  <th className="controls-table-th-actions">Scope</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageControls.map((control) => (
+                  <tr key={control.id}>
+                    <td className="controls-table-td-id">{control.controlCode ?? control.controlId}</td>
+                    <td className="controls-table-td-title">{control.title}</td>
+                    <td>
+                      <select
+                        className="controls-status-filter"
+                        value={control.assignedDeptId ?? ""}
+                        onChange={(event) => handleDepartmentChange(control, event.target.value)}
+                        aria-label={`Assign ${control.controlCode ?? "control"} to department`}
+                      >
+                        <option value="" disabled>Select department</option>
+                        {departments.map((department) => (
+                          <option key={department.id} value={department.id}>
+                            {department.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="controls-table-td-status">
+                      <span
+                        className={`controls-table-status-label controls-table-status-label--${
+                          control.isActive ? "active" : "inactive"
+                        }`}
+                      >
+                        {control.isActive ? "Active" : "Disabled"}
+                      </span>
+                    </td>
+                    <td className="controls-table-td-actions">
+                      <div className="scoping-table-td-toggle">
+                        <Toggle
+                          checked={control.isActive}
+                          onChange={(next) => handleToggle(control, next)}
+                        />
+                        <span className="scoping-toggle-label">
+                          {control.isActive ? "Enabled" : "Disabled"}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            totalLabel="Project Controls"
+            totalCount={filteredControls.length}
+            page={safePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
         </>
-      }
-    >
-      <div className="cw-form">
-        {error && <div className="cw-error" role="alert">{error}</div>}
-        <label className="cw-field">
-          <span>Search library</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Code or name" />
-        </label>
-        <label className="cw-field">
-          <span>Control *</span>
+      )}
+
+      <Drawer
+        open={disableDrawerOpen}
+        onClose={() => setDisableDrawerOpen(false)}
+        title="Disable Control"
+        variant="danger"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDisableDrawerOpen(false)}>Cancel</Button>
+            <Button variant="danger" onClick={handleDisable}>Disable</Button>
+          </>
+        }
+      >
+        {controlToDisable && (
+          <>
+            <div className="drawer-danger-alert" role="alert">
+              Disabling "{controlToDisable.controlCode ?? controlToDisable.title}" removes it from
+              this project's active scope.
+            </div>
+            <div className="drawer-field">
+              <label className="drawer-field-label" htmlFor="scoping-disable-reason">
+                Reason for disabling <span className="modal-required">*</span>
+              </label>
+              <textarea
+                id="scoping-disable-reason"
+                className="drawer-input drawer-textarea"
+                value={disableReason}
+                onChange={(event) => {
+                  setDisableReason(event.target.value)
+                  setDisableError("")
+                }}
+                maxLength={1000}
+                rows={4}
+                aria-invalid={Boolean(disableError)}
+              />
+              {disableError && <span className="drawer-field-error">{disableError}</span>}
+            </div>
+          </>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={addDrawerOpen}
+        onClose={() => setAddDrawerOpen(false)}
+        title="Add Supplemental Control"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAddDrawerOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={handleAddControl}>Add to Project</Button>
+          </>
+        }
+      >
+        <p className="scoping-add-hint">
+          Select an existing global control to add it only to this project.
+        </p>
+        <div className="drawer-field">
+          <label className="drawer-field-label" htmlFor="scoping-add-control">
+            Control <span className="modal-required">*</span>
+          </label>
           <select
-            value={controlLibraryId}
-            onChange={(e) => setControlLibraryId(e.target.value)}
-            size={8}
-            disabled={libraryLoading || Boolean(error)}
+            id="scoping-add-control"
+            className="drawer-input"
+            value={addControlId}
+            onChange={(event) => {
+              setAddControlId(event.target.value)
+              setAddError("")
+            }}
           >
-            {libraryLoading && <option value="">Loading controls library...</option>}
-            {!libraryLoading && options.length === 0 && (
-              <option value="">No additional controls available</option>
-            )}
-            {options.map((c) => (
-              <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
+            <option value="">Select a control</option>
+            {availableLibraryControls.map((control) => (
+              <option key={control.id} value={control.id}>
+                {control.code} — {control.name}
+              </option>
             ))}
           </select>
-          <small className="cw-hint">
-            {libraryLoading
-              ? "Loading controls available to your organization."
-              : "Only controls not already in this project are listed."}
-          </small>
-        </label>
-        <label className="cw-field">
-          <span>Department (optional)</span>
-          <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-            <option value="">Assign later</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-    </Modal>
+        </div>
+        {addError && <span className="drawer-field-error">{addError}</span>}
+      </Drawer>
+
+      <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
+    </div>
   )
 }

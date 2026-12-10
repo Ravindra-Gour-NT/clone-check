@@ -253,11 +253,11 @@ export function ProjectsContent() {
       <div className="tsc-header-row">
         <div>
           <h2 className="tsc-title">Projects</h2>
-          <p className="tsc-subtitle">
+          {/* <p className="tsc-subtitle">
             {isPortalAdmin
               ? "Assign audit projects to organizations using active project templates."
               : "Projects assigned to your organization."}
-          </p>
+          </p> */}
         </div>
         <div className="projects-header-actions">
           <div className="projects-search-form">

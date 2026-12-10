@@ -137,7 +137,7 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
               }}
             >
               {selectedControlCount > 0
-                ? `${selectedControlCount} control${selectedControlCount !== 1 ? "s" : ""} will be copied into this project and become visible in Project Scoping, where the Org Admin assigns them to departments.`
+                ? `${selectedControlCount} control${selectedControlCount !== 1 ? "s" : ""} will be copied into this project and become visible in Project Scope, where the Org Admin assigns them to departments.`
                 : "This template has no controls, so the project will have no controls to scope or assign. Add controls to the template first (Project Templates → Edit)."}
             </span>
           )}

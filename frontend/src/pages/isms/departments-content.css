@@ -12,6 +12,14 @@
   margin-bottom: 18px;
 }
 
+.departments-title {
+  margin: 0 0 4px;
+  color: var(--color-primary-110, #1d4ed8);
+  font-size: var(--font-size-8half-xl, 24px);
+  font-weight: var(--font-weight-bold, 700);
+  line-height: 1.2;
+}
+
 .departments-subtitle {
   margin: 0;
   color: var(--text-secondary, #64748b);
