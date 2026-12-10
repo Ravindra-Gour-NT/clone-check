@@ -59,7 +59,7 @@
 /* Table Container */
 .templates-table-wrapper {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto;
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 6px;
@@ -68,6 +68,8 @@
 /* Table Styles - overrides for templates context */
 .templates-table-wrapper .controls-table {
   width: 100%;
+  min-width: 980px;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -103,6 +105,7 @@
 .templates-table-wrapper .controls-table td {
   padding: 14px 16px;
   color: #334155;
+  vertical-align: middle;
 }
 
 /* Template Name Column */
@@ -231,10 +234,17 @@
 }
 
 /* Actions Column */
+.templates-table-wrapper .controls-table th:last-child,
 .template-actions {
+  width: 96px;
+  text-align: center;
+}
+
+.template-actions__inner {
   display: flex;
-  gap: 8px;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
 }
 
 .action-btn {
@@ -410,7 +420,7 @@
     font-size: 11px;
   }
 
-  .template-actions {
+  .template-actions__inner {
     gap: 4px;
   }
 

@@ -69,7 +69,13 @@ function Header() {
   }, [canSeeUsers])
 
   const activeItem = useMemo(() => {
-    const current = visibleNavTabs.find((item) => location.pathname.startsWith(item.path))
+    const current = visibleNavTabs
+      .filter(
+        (item) =>
+          location.pathname === item.path ||
+          location.pathname.startsWith(`${item.path}/`)
+      )
+      .sort((a, b) => b.path.length - a.path.length)[0]
     if (current) return current.label
     return location.pathname.startsWith("/profile") ? "" : "Dashboard"
   }, [location.pathname, visibleNavTabs])
@@ -123,7 +129,12 @@ function Header() {
           <ul className={`nav-list ${mobileMenuOpen ? "mobile-open" : ""}`}>
             {visibleNavTabs.map((item) => (
               <li key={item.key} className={`nav-item ${activeItem === item.label ? "active" : ""}`}>
-                <Link to={item.path} className="nav-link" onClick={handleNavClick}>
+                <Link
+                  to={item.path}
+                  className="nav-link"
+                  onClick={handleNavClick}
+                  aria-current={activeItem === item.label ? "page" : undefined}
+                >
                   {item.label}
                 </Link>
               </li>

@@ -54,7 +54,6 @@ export function ControlFamiliesContent() {
   const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [familiesList, setFamiliesList] = useState([])
   const [policies, setPolicies] = useState([])
-  const [policyId, setPolicyId] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingFamily, setEditingFamily] = useState(null)
@@ -105,10 +104,6 @@ export function ControlFamiliesContent() {
           createdByUserId: policy.createdByUserId ?? null,
         }))
         setPolicies(accessiblePolicies)
-        const creatablePolicy = accessiblePolicies.find((policy) =>
-          canCreateInPolicy(policy)
-        )
-        if (creatablePolicy) setPolicyId(String(creatablePolicy.id))
       } catch (e) {
         console.error(e);
         setToastMessage("Error loading families!");
@@ -137,22 +132,6 @@ export function ControlFamiliesContent() {
     setFamiliesList(mapped)
   }
 
-  const handleCreateFamily = async ({ name, description }) => {
-    if (!canCreateCatalog || !creatablePolicies.some((policy) => String(policy.id) === String(policyId))) return
-    try {
-      await createControlFamily({
-        policyId: Number(policyId),
-        name,
-        description,
-      })
-      await loadFamilies()
-      setToastMessage("Control family created successfully.")
-    } catch (error) {
-      setToastMessage(error?.response?.data?.message || "Could not create control family.")
-    }
-    setToastVisible(true)
-  }
-
   const canManageFamily = (row) => {
     if (isPortalAdmin) return true
     const policy = policies.find((item) => Number(item.id) === Number(row.policyId))
@@ -173,6 +152,23 @@ export function ControlFamiliesContent() {
   const creatablePolicies = policies.filter((policy) =>
     canCreateInPolicy(policy)
   )
+
+  const handleCreateFamily = async ({ name, description }) => {
+    const policy = creatablePolicies[0]
+    if (!canCreateCatalog || !policy) return
+    try {
+      await createControlFamily({
+        policyId: Number(policy.id),
+        name,
+        description,
+      })
+      await loadFamilies()
+      setToastMessage("Control family created successfully.")
+    } catch (error) {
+      setToastMessage(error?.response?.data?.message || "Could not create control family.")
+    }
+    setToastVisible(true)
+  }
 
   const openEditDrawer = (row) => {
     if (!canManageFamily(row)) return
@@ -306,28 +302,13 @@ export function ControlFamiliesContent() {
             aria-label="Search Control Families"
           />
           {canCreateCatalog && (
-            <>
-              <label className="cw-field">
-                <span>Policy for new family</span>
-                <select
-                  value={policyId}
-                  onChange={(event) => setPolicyId(event.target.value)}
-                  disabled={creatablePolicies.length === 0}
-                >
-                  {creatablePolicies.length === 0 && <option value="">Create an organization policy first</option>}
-                  {creatablePolicies.map((policy) => (
-                    <option key={policy.id} value={policy.id}>{policy.name}</option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                variant="primary"
-                onClick={openCreateDrawer}
-                disabled={!creatablePolicies.some((policy) => String(policy.id) === String(policyId))}
-              >
-                Add New Control Family
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              onClick={openCreateDrawer}
+              disabled={creatablePolicies.length === 0}
+            >
+              Add New Control Family
+            </Button>
           )}
         </div>
       </div>

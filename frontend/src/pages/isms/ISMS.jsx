@@ -243,12 +243,9 @@ function ISMS() {
     return <Navigate to={landingPath} replace />
   }
 
-  const visibleSidebarItems =
-    claims.roles.length > 0
-      ? SIDEBAR_ITEMS.filter(
-          (item) => !item.allowedRoles || hasAnyRole(claims, ...item.allowedRoles)
-        )
-      : SIDEBAR_ITEMS
+  const visibleSidebarItems = SIDEBAR_ITEMS.filter(
+    (item) => !item.allowedRoles || hasAnyRole(claims, ...item.allowedRoles)
+  )
 
   return (
     <div className="dashboard-page isms-page">
@@ -261,7 +258,7 @@ function ISMS() {
         <aside className="isms-sidebar">
           <ul className="isms-sidebar-nav">
 
-            {SIDEBAR_ITEMS
+            {visibleSidebarItems
               .filter(
                 (item) =>
                   (!item.adminOnly || isPortalAdmin) &&

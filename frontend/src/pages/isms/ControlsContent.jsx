@@ -328,6 +328,9 @@ export function ControlsContent() {
       <div className="tsc-header-row">
         <div>
           <h2 className="tsc-title">Controls</h2>
+          <p className="tsc-subtitle">
+            Manage control details, mappings, and supporting evidence.
+          </p>
         </div>
         <div className="tsc-header-actions">
           <Searchbar
@@ -362,6 +365,19 @@ export function ControlsContent() {
       {loading ? (
         <div className="isms-content-placeholder">
           <LoadingSpinner label="Loading controls..." size="large" />
+        </div>
+      ) : filteredControls.length === 0 ? (
+        <div className="controls-empty-state" role="status" aria-live="polite">
+          <strong>
+            {searchQuery.trim() || statusFilter !== "all"
+              ? "No matching controls found"
+              : "No controls available yet"}
+          </strong>
+          <p>
+            {searchQuery.trim() || statusFilter !== "all"
+              ? "Try changing the search text or status filter."
+              : "Controls will appear here when they are available."}
+          </p>
         </div>
       ) : (
         <>

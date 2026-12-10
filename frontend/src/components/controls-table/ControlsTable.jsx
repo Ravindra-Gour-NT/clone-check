@@ -2,13 +2,31 @@ import React from "react"
 import { Link } from "react-router-dom"
 import { Button } from "../button/Button.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
+import { formatDateTime } from "../../utility/formatDate.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconAttachment from "../../assets/icons/attachment.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import "./controls-table.css"
 
-/** Evidence % = (evidence points with file attached / total evidence points) * 100. 100% shown in green when all have files. */
+function ControlDateDisplay({ value }) {
+  const formatted = value ? formatDateTime(value) : ""
+  if (!formatted) return <DateDisplay value={value} />
+
+  const [date, time] = formatted.split(" ")
+  return (
+    <time
+      className="controls-table-date"
+      dateTime={new Date(value).toISOString()}
+      title={formatted}
+    >
+      <span className="controls-table-date-value">{date}</span>
+      <span className="controls-table-time-value">{time}</span>
+    </time>
+  )
+}
+
+/** Evidence % = (evidence points with file attached / total evidence points) * 100. */
 function EvidencePercentBar({ total, withFile }) {
   const totalNum = Number(total) || 0
   const withFileNum = Number(withFile) || 0
@@ -16,13 +34,13 @@ function EvidencePercentBar({ total, withFile }) {
   const isComplete = totalNum > 0 && percent === 100
   return (
     <div className="controls-table-evidence-bar" role="img" aria-label={`Evidence ${percent}%${isComplete ? ", all files attached" : ""}`}>
+      <span className={`controls-table-evidence-bar-label ${isComplete ? "controls-table-evidence-bar-label--complete" : ""}`}>{percent}%</span>
       <div className="controls-table-evidence-bar-track">
         <div
           className={`controls-table-evidence-bar-fill ${isComplete ? "controls-table-evidence-bar-fill--complete" : ""}`}
           style={{ width: `${percent}%` }}
         />
       </div>
-      <span className={`controls-table-evidence-bar-label ${isComplete ? "controls-table-evidence-bar-label--complete" : ""}`}>{percent}%</span>
     </div>
   )
 }
@@ -53,16 +71,16 @@ export function ControlsTable({
       <table className="controls-table">
         <thead>
           <tr>
-            <th className="controls-table-th-id">Control Code</th>
-            <th className="controls-table-th-title">Title</th>
-            <th className="controls-table-th-family">Control Family</th>
-            <th className="controls-table-th-tsc">Trust Service Criteria</th>
-            <th className="controls-table-th-policy">Policy</th>
-            <th className="controls-table-th-date">Created Date</th>
-            <th className="controls-table-th-date">Last Updated Date</th>
-            <th className="controls-table-th-evidence">Evidence %</th>
-            <th className="controls-table-th-status">Status</th>
-            <th className="controls-table-th-actions">Actions</th>
+            <th scope="col" className="controls-table-th-id">Control Code</th>
+            <th scope="col" className="controls-table-th-title">Title</th>
+            <th scope="col" className="controls-table-th-family">Control Family</th>
+            <th scope="col" className="controls-table-th-tsc">Trust Service Criteria</th>
+            <th scope="col" className="controls-table-th-policy">Policy</th>
+            <th scope="col" className="controls-table-th-date">Created Date</th>
+            <th scope="col" className="controls-table-th-date">Last Updated Date</th>
+            <th scope="col" className="controls-table-th-evidence">Evidence %</th>
+            <th scope="col" className="controls-table-th-status">Status</th>
+            <th scope="col" className="controls-table-th-actions">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -93,7 +111,7 @@ export function ControlsTable({
                     {tscLabel}
                   </span>
                 </td>
-                <td>
+                <td className="controls-table-td-policy">
                   {policyId ? (
                     <Link
                       to={`/isms/policy-repository`}
@@ -107,10 +125,10 @@ export function ControlsTable({
                   )}
                 </td>
                 <td className="controls-table-td-date">
-                  <DateDisplay value={row.createdDate} />
+                  <ControlDateDisplay value={row.createdDate} />
                 </td>
                 <td className="controls-table-td-date">
-                  <DateDisplay value={row.updatedDate} />
+                  <ControlDateDisplay value={row.updatedDate} />
                 </td>
                 <td className="controls-table-td-evidence" title={`${row.evidencePointsWithFileCount ?? 0} of ${row.evidencePointCount ?? 0} evidence point(s) with file attached`}>
                   <EvidencePercentBar total={row.evidencePointCount ?? 0} withFile={row.evidencePointsWithFileCount ?? 0} />

@@ -405,11 +405,12 @@ export function DepartmentsContent() {
 
       <div className="departments-heading-row">
         <div>
-          <p className="departments-subtitle">
-            {isPortalAdmin
-              ? "Manage the global department catalog available to organizations."
-              : "Manage departments configured for your organization."}
-          </p>
+          <h2 className="departments-title">Departments</h2>
+          {isOrgAdmin && (
+            <p className="departments-subtitle">
+              Manage departments configured for your organization.
+            </p>
+          )}
         </div>
 
         <Button
@@ -421,17 +422,7 @@ export function DepartmentsContent() {
       </div>
 
       {/* Context information */}
-      {isPortalAdmin ? (
-        <div
-          className="departments-info"
-          role="note"
-        >
-          Global departments are shared catalog entries.
-          Creating one assigns it to every existing
-          organization, and new organizations receive
-          assignments during onboarding.
-        </div>
-      ) : (
+      {isOrgAdmin && (
         <div
           className="departments-info"
           role="note"

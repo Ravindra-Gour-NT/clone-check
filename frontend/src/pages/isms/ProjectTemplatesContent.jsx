@@ -195,13 +195,15 @@ export function ProjectTemplatesContent() {
                       {template.createdAt ? new Date(template.createdAt).toLocaleDateString() : "—"}
                     </td>
                     <td className="template-actions">
-                      <Button
-                        variant="icon"
-                        icon={iconPencil}
-                        aria-label={`View or edit ${template.name}`}
-                        title="View / Edit"
-                        onClick={() => openEdit(template.id)}
-                      />
+                      <div className="template-actions__inner">
+                        <Button
+                          variant="icon"
+                          icon={iconPencil}
+                          aria-label={`View or edit ${template.name}`}
+                          title="View / Edit"
+                          onClick={() => openEdit(template.id)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
