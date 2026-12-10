@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
@@ -6,6 +6,7 @@ import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
+import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
 import iconEye from "../../assets/icons/eye.svg"
@@ -13,7 +14,7 @@ import iconPencil from "../../assets/icons/pencil.svg"
 import { AllotProjectModal } from "../../components/allot-project-modal/AllotProjectModal.jsx"
 import {
   createOrganization,
-  getOrganizations,
+  getOrganizationsPage,
   getOrganizationById,
   updateOrganization,
   activateOrganization,
@@ -25,7 +26,6 @@ import {
   getCountryCities,
   getCountryStates,
 } from "../../service/locationApi.js"
-import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 import "./organizations-content.css"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
@@ -202,8 +202,12 @@ function getOrganizationErrorDetails(error, row) {
 export function OrganizationsContent() {
   const dialog = useDialog()
   const [organizations, setOrganizations] = useState([])
+  const [summary, setSummary] = useState({ total: 0, active: 0, inactive: 0 })
+  const [pagination, setPagination] = useState({ totalElements: 0, totalPages: 1 })
   const [searchQuery, setSearchQuery] = useState("")
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
+  const [page, setPage] = useState(1)
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -227,6 +231,15 @@ export function OrganizationsContent() {
   const [toastType, setToastType] = useState("success")
   const [allotOrg, setAllotOrg] = useState(null)
   const mockMode = organizationApiUsesMockData()
+  const requestSequence = useRef(0)
+
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setDebouncedSearchQuery(searchQuery),
+      250
+    )
+    return () => window.clearTimeout(timeout)
+  }, [searchQuery])
 
   const loadLocationCountries = useCallback(async () => {
     setCountriesLoading(true)
@@ -348,63 +361,50 @@ export function OrganizationsContent() {
     setToastVisible(true)
   }
 
-  const loadData = useCallback(async ({ showLoading = true } = {}) => {
+  const loadData = useCallback(async ({ showLoading = true, requestedPage = page } = {}) => {
+    const requestId = ++requestSequence.current
     if (showLoading) setLoading(true)
     try {
-      const result = await getOrganizations({ page: 0, size: 10000 })
-      setOrganizations(sortByCreatedAtDescending(result.content || []))
+      const result = await getOrganizationsPage({
+        page: requestedPage - 1,
+        size: 10,
+        search: debouncedSearchQuery,
+        status: statusFilter,
+      })
+      if (requestId !== requestSequence.current) return
+      setOrganizations(result.content || [])
+      setSummary({
+        total: result.organizationCount,
+        active: result.activeCount,
+        inactive: result.inactiveCount,
+      })
+      setPagination({
+        totalElements: result.totalElements,
+        totalPages: Math.max(1, result.totalPages),
+      })
+      const lastPage = Math.max(1, result.totalPages)
+      if (requestedPage > lastPage) setPage(lastPage)
     } catch (error) {
-      showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
+      if (requestId === requestSequence.current) {
+        showToast(error?.response?.data?.message || error?.message || "Unable to load organizations.")
+      }
     } finally {
-      if (showLoading) setLoading(false)
+      if (requestId === requestSequence.current) setLoading(false)
     }
-  }, [])
+  }, [debouncedSearchQuery, page, statusFilter])
 
   useEffect(() => { loadData() }, [loadData])
 
-  const summary = useMemo(() => organizations.reduce((totals, org) => {
-    totals.total += 1
-    if (String(org.status || "").toUpperCase() === "INACTIVE") {
-      totals.inactive += 1
-    } else {
-      totals.active += 1
-    }
-    return totals
-  }, { total: 0, active: 0, inactive: 0 }), [organizations])
+  const tableRows = organizations
 
-  const tableRows = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
+  const changeSearch = (value) => {
+    setSearchQuery(value)
+    setPage(1)
+  }
 
-    return organizations.filter((org) => {
-      const status = String(org.status || "").toUpperCase()
-      const matchesStatus = statusFilter === "ALL" || status === statusFilter
-      const adminName = [
-        org.orgAdmin?.firstName ?? org.admin?.firstName,
-        org.orgAdmin?.middleName ?? org.admin?.middleName,
-        org.orgAdmin?.lastName ?? org.admin?.lastName,
-      ].filter(Boolean).join(" ")
-      const searchableValues = [
-        org.id,
-        org.name ?? org.organization?.name,
-        org.planType ?? org.organization?.planType,
-        org.status,
-        org.contact?.name ?? org.contactName,
-        org.contact?.email ?? org.contactEmail,
-        org.orgAdmin?.email ?? org.admin?.email ?? org.orgAdminEmail,
-        adminName,
-      ]
-      const matchesSearch = !query || searchableValues.some((value) =>
-        String(value ?? "").toLowerCase().includes(query)
-      )
-
-      return matchesStatus && matchesSearch
-    })
-  }, [organizations, searchQuery, statusFilter])
-
-  const setOrganizationStatus = (id, status) => {
-    setOrganizations((current) => current.map((org) =>
-      String(org.id) === String(id) ? { ...org, status } : org
-    ))
+  const changeStatusFilter = (value) => {
+    setStatusFilter(value)
+    setPage(1)
   }
 
   const updateField = (key, value) => {
@@ -556,7 +556,11 @@ export function OrganizationsContent() {
       }
       setFormOpen(false)
       setForm({ ...EMPTY_FORM })
-      await loadData({ showLoading: false })
+      await loadData({
+        showLoading: false,
+        requestedPage: editingId ? page : 1,
+      })
+      if (!editingId && page !== 1) setPage(1)
     } catch (error) {
       const fieldErrors = getOrganizationFieldErrors(error)
       if (Object.keys(fieldErrors).length > 0) {
@@ -607,7 +611,6 @@ const handleView = async (row) => {
 
   const handleStatusChange = async (row, isActive) => {
     const name = row.name ?? row.organization?.name ?? "this organization"
-    const nextStatus = isActive ? "ACTIVE" : "INACTIVE"
     const confirmed = await dialog.confirm({
       title: "Confirm organization status change",
       message: isActive
@@ -624,7 +627,7 @@ const handleView = async (row) => {
         await deactivateOrganization(row.id)
         showToast(`${name} marked inactive.`)
       }
-      setOrganizationStatus(row.id, nextStatus)
+      await loadData({ showLoading: false })
     } catch (error) {
       showToast(error?.response?.data?.message || error?.message || `Could not ${isActive ? "activate" : "deactivate"} organization.`)
     }
@@ -687,16 +690,16 @@ const handleView = async (row) => {
 
       <div className="organizations-summary-grid organizations-summary-grid--three" aria-label="Organization summary">
         {summaryCards.map((card) => (
-          <button key={card.key} type="button" className={`organizations-summary-card ${statusFilter === card.key ? "is-selected" : ""}`} onClick={() => setStatusFilter(card.key)} aria-pressed={statusFilter === card.key}>
+          <button key={card.key} type="button" className={`organizations-summary-card ${statusFilter === card.key ? "is-selected" : ""}`} onClick={() => changeStatusFilter(card.key)} aria-pressed={statusFilter === card.key}>
             <span>{card.label}</span><strong>{card.value}</strong>
           </button>
         ))}
       </div>
 
       <div className="organizations-toolbar">
-        <Searchbar placeholder="Search organizations" value={searchQuery} onChange={setSearchQuery} ariaLabel="Search organizations" />
+        <Searchbar placeholder="Search organizations" value={searchQuery} onChange={changeSearch} ariaLabel="Search organizations" />
         <label className="organizations-filter">Status
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <select value={statusFilter} onChange={(event) => changeStatusFilter(event.target.value)}>
             <option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
           </select>
         </label>
@@ -708,7 +711,7 @@ const handleView = async (row) => {
         </div>
       ) : tableRows.length ? (
         <div className="organizations-table-wrap">
-        <Table key={`${statusFilter}:${searchQuery}`} columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} renderActions={(row) => (
+        <Table columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} showPagination={false} renderActions={(row) => (
           <div className="organizations-row-actions">
             <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
             <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
@@ -724,6 +727,13 @@ const handleView = async (row) => {
             )}
           </div>
         )} />
+        <Pagination
+          totalLabel="Organizations"
+          totalCount={pagination.totalElements}
+          page={page}
+          totalPages={pagination.totalPages}
+          onPageChange={setPage}
+        />
         </div>
       ) : <div className="organizations-state"><strong>No organizations found.</strong><p>Try another search/status or add an organization.</p></div>}
 

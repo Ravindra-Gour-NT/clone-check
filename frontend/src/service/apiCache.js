@@ -38,15 +38,20 @@ export async function getCached(key, fetchFn, ttlMs = CACHE_TTL_MS) {
     return inFlight.get(cacheKey)
   }
 
-  const promise = (async () => {
-    try {
-      const data = await fetchFn()
-      store.set(cacheKey, { data, expiresAt: Date.now() + ttlMs })
+  let promise
+  promise = Promise.resolve()
+    .then(fetchFn)
+    .then((data) => {
+      if (inFlight.get(cacheKey) === promise) {
+        store.set(cacheKey, { data, expiresAt: Date.now() + ttlMs })
+      }
       return data
-    } finally {
-      inFlight.delete(cacheKey)
-    }
-  })()
+    })
+    .finally(() => {
+      if (inFlight.get(cacheKey) === promise) {
+        inFlight.delete(cacheKey)
+      }
+    })
 
   inFlight.set(cacheKey, promise)
   return promise

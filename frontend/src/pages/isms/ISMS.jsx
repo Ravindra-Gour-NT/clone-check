@@ -1,22 +1,37 @@
-import React from "react"
+import React, { lazy, Suspense } from "react"
 import { Navigate } from "react-router-dom"
 import { useSelector } from "react-redux"
 import { useLocation, Link } from "react-router-dom"
 import Header from "../../components/Header.jsx"
 
-import { TrustServiceCriteriaContent } from "./TrustServiceCriteriaContent.jsx"
-import { ControlFamiliesContent } from "./ControlFamiliesContent.jsx"
-import { ControlDetailView } from "./ControlDetailView.jsx"
-import { ControlsContent } from "./ControlsContent.jsx"
-import { ISMSDashboardContent } from "./ISMSDashboardContent.jsx"
-import { PolicyRepositoryContent } from "./PolicyRepositoryContent.jsx"
-import { ProjectTemplatesContent } from "./ProjectTemplatesContent.jsx"
-import { ProjectsContent } from "./ProjectsContent.jsx"
-import { ProjectScopingContent } from "./ProjectScopingContent.jsx"
-import { MyTasksContent } from "./MyTasksContent.jsx"
-import { ReviewQueueContent } from "./ReviewQueueContent.jsx"
-import { OrganizationProfileContent, OrganizationsContent } from "./OrganizationsContent.jsx"
-import { DepartmentsContent } from "./DepartmentsContent.jsx"
+const TrustServiceCriteriaContent = lazy(() => import("./TrustServiceCriteriaContent.jsx")
+  .then((module) => ({ default: module.TrustServiceCriteriaContent })))
+const ControlFamiliesContent = lazy(() => import("./ControlFamiliesContent.jsx")
+  .then((module) => ({ default: module.ControlFamiliesContent })))
+const ControlDetailView = lazy(() => import("./ControlDetailView.jsx")
+  .then((module) => ({ default: module.ControlDetailView })))
+const ControlsContent = lazy(() => import("./ControlsContent.jsx")
+  .then((module) => ({ default: module.ControlsContent })))
+const ISMSDashboardContent = lazy(() => import("./ISMSDashboardContent.jsx")
+  .then((module) => ({ default: module.ISMSDashboardContent })))
+const PolicyRepositoryContent = lazy(() => import("./PolicyRepositoryContent.jsx")
+  .then((module) => ({ default: module.PolicyRepositoryContent })))
+const ProjectTemplatesContent = lazy(() => import("./ProjectTemplatesContent.jsx")
+  .then((module) => ({ default: module.ProjectTemplatesContent })))
+const ProjectsContent = lazy(() => import("./ProjectsContent.jsx")
+  .then((module) => ({ default: module.ProjectsContent })))
+const ProjectScopingContent = lazy(() => import("./ProjectScopingContent.jsx")
+  .then((module) => ({ default: module.ProjectScopingContent })))
+const MyTasksContent = lazy(() => import("./MyTasksContent.jsx")
+  .then((module) => ({ default: module.MyTasksContent })))
+const ReviewQueueContent = lazy(() => import("./ReviewQueueContent.jsx")
+  .then((module) => ({ default: module.ReviewQueueContent })))
+const OrganizationProfileContent = lazy(() => import("./OrganizationsContent.jsx")
+  .then((module) => ({ default: module.OrganizationProfileContent })))
+const OrganizationsContent = lazy(() => import("./OrganizationsContent.jsx")
+  .then((module) => ({ default: module.OrganizationsContent })))
+const DepartmentsContent = lazy(() => import("./DepartmentsContent.jsx")
+  .then((module) => ({ default: module.DepartmentsContent })))
 import { getAuthClaims, getDefaultLandingPath, hasAnyRole } from "../../utils/authClaims.js"
 
 import "../../assets/css/custom-css/Dashboard.css"
@@ -304,6 +319,7 @@ function ISMS() {
         {/* Main content */}
         <section className="isms-main">
 
+          <Suspense fallback={<div className="isms-content-loading" role="status">Loading page...</div>}>
           {controlIdFromUrl ? (
             <ControlDetailView
               controlId={controlIdFromUrl}
@@ -356,6 +372,7 @@ function ISMS() {
             </>
           )
           }
+          </Suspense>
 
         </section>
       </div>

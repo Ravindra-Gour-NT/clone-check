@@ -1,4 +1,5 @@
 import api from "./service.js"
+import { getCached, invalidatePrefix } from "./apiCache.js"
 
 /**
  * MVP2 project-control APIs: scoping (Org Admin) and the FSM workflow
@@ -6,38 +7,61 @@ import api from "./service.js"
  * `controlId` is always the project-control id (ProjectControlDto.id).
  */
 const data = (res) => res.data?.data
+const invalidateProjectControls = (projectId) =>
+  invalidatePrefix(`project-controls_${projectId}_`)
 
 const controlPath = (projectId, controlId) => `/api/v1/projects/${projectId}/controls/${controlId}`
 
 // ── Scoping ────────────────────────────────────────────────────────────────
 export const scopingApi = {
   /** Paged list of a project's controls. */
-  getProjectControls: async (projectId, { includeDisabled = true, status, deptId, page = 0, size = 100 } = {}) =>
-    data(await api.get(`/api/v1/projects/${projectId}/controls`, {
+  getProjectControls: async (projectId, {
+    includeDisabled = true,
+    status,
+    deptId,
+    page = 0,
+    size = 100,
+  } = {}) => getCached(
+    `project-controls_${projectId}_disabled:${includeDisabled}_status:${status ?? ""}_dept:${deptId ?? ""}_page:${page}_size:${size}`,
+    async () => data(await api.get(`/api/v1/projects/${projectId}/controls`, {
       params: { includeDisabled, status: status || undefined, deptId: deptId || undefined, page, size },
     })),
+    15_000,
+  ),
 
   /** reason: 10–1000 characters (audit justification). */
-  disableControl: async (projectId, controlId, reason) =>
-    data(await api.patch(`${controlPath(projectId, controlId)}/disable`, { reason })),
+  disableControl: async (projectId, controlId, reason) => {
+    const result = data(await api.patch(`${controlPath(projectId, controlId)}/disable`, { reason }))
+    invalidateProjectControls(projectId)
+    return result
+  },
 
-  enableControl: async (projectId, controlId, comment) =>
-    data(await api.patch(`${controlPath(projectId, controlId)}/enable`, null, {
+  enableControl: async (projectId, controlId, comment) => {
+    const result = data(await api.patch(`${controlPath(projectId, controlId)}/enable`, null, {
       params: comment ? { comment } : undefined,
-    })),
+    }))
+    invalidateProjectControls(projectId)
+    return result
+  },
 
-  addSupplementalControl: async (projectId, { controlLibraryId, departmentId }) =>
-    data(await api.post(`/api/v1/projects/${projectId}/controls/supplemental`, {
+  addSupplementalControl: async (projectId, { controlLibraryId, departmentId }) => {
+    const result = data(await api.post(`/api/v1/projects/${projectId}/controls/supplemental`, {
       controlLibraryId,
       departmentId: departmentId || null,
-    })),
+    }))
+    invalidateProjectControls(projectId)
+    return result
+  },
 
-  assignDepartment: async (projectId, { projectControlIds, departmentId, dueDate }) =>
-    data(await api.post(`/api/v1/projects/${projectId}/controls/assign-departments`, {
+  assignDepartment: async (projectId, { projectControlIds, departmentId, dueDate }) => {
+    const result = data(await api.post(`/api/v1/projects/${projectId}/controls/assign-departments`, {
       projectControlIds,
       departmentId,
       dueDate: dueDate || null,
-    })),
+    }))
+    invalidateProjectControls(projectId)
+    return result
+  },
 }
 
 // ── Workflow (FSM) ─────────────────────────────────────────────────────────
@@ -67,9 +91,11 @@ export const workflowApi = {
   uploadEvidence: async (projectId, controlId, file) => {
     const form = new FormData()
     form.append("file", file)
-    return data(await api.post(`${controlPath(projectId, controlId)}/evidence/upload`, form, {
+    const result = data(await api.post(`${controlPath(projectId, controlId)}/evidence/upload`, form, {
       headers: { "Content-Type": "multipart/form-data" },
     }))
+    invalidateProjectControls(projectId)
+    return result
   },
 
   /** Step 2: submit the uploaded file for review. description: 5–2000 characters. */
