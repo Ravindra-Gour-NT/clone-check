@@ -58,7 +58,7 @@ const SIDEBAR_ITEMS = [
   },
   {
     key: "project-scoping",
-    label: "Project Scoping",
+    label: "Project Scope",
     path: "/isms/project-scoping",
     icon: "scoping",
     hideFromPortalAdmin: true,

@@ -25,7 +25,7 @@ test.describe("Organization Admin workflows", () => {
     const projectOptions = await projectSelect.locator("option").allTextContents()
     if (projectOptions.length > 2) {
       await projectSelect.selectOption({ index: 2 })
-      await expect(page.getByRole("heading", { name: "Project Scoping" })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Project Scope" })).toBeVisible()
       await projectSelect.selectOption({ index: 1 })
     }
 

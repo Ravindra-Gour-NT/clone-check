@@ -717,9 +717,9 @@ const handleView = async (row) => {
                 variant="secondary"
                 size="sm"
                 onClick={() => setAllotOrg(row)}
-                title="Allot Project Template"
+                title="Assign Project Template"
               >
-                Allot Project
+                Assign Project
               </Button>
             )}
           </div>
@@ -852,7 +852,7 @@ const handleView = async (row) => {
         onClose={() => setAllotOrg(null)}
         onSuccess={(created) => {
           setToastMessage(
-            `Project "${created.name}" allotted with ${created.totalControls ?? 0} inherited controls!`
+            `Project "${created.name}" assigned with ${created.totalControls ?? 0} inherited controls!`
           )
           setToastVisible(true)
         }}
