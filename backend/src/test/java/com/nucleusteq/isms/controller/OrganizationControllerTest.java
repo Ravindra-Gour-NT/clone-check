@@ -125,6 +125,32 @@ class OrganizationControllerUnitTest {
         verify(organizationOnboardingService).getAllOrganizations();
     }
 
+    @Test
+    void getOrganizationsPage_returnsPageAndSummary() {
+        OrganizationPageResponse page = OrganizationPageResponse.builder()
+                .content(List.of(OrganizationSummaryResponse.builder()
+                        .id(1L)
+                        .name("Test Organization")
+                        .build()))
+                .page(0)
+                .size(10)
+                .totalElements(1)
+                .totalPages(1)
+                .organizationCount(1)
+                .activeCount(1)
+                .inactiveCount(0)
+                .build();
+        when(organizationOnboardingService.getOrganizationsPage("", "ALL", 0, 10))
+                .thenReturn(page);
+
+        ResponseEntity<OrganizationPageResponse> result =
+                controller.getOrganizationsPage("", "ALL", 0, 10);
+
+        assertEquals(HttpStatus.OK, result.getStatusCode());
+        assertEquals(1, result.getBody().getContent().size());
+        assertEquals(1, result.getBody().getOrganizationCount());
+    }
+
 
     @Test
     void getAllOrganizations_emptyList_returnsEmptyList() {

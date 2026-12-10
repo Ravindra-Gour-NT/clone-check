@@ -11,6 +11,10 @@ import com.nucleusteq.isms.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * Shared helper for BE-2 services (ProjectScopingService & WorkflowFsmService).
  * Centralizes ProjectControl loading, org-scope validation, FSM lock guards,
@@ -79,7 +83,26 @@ public class ProjectControlHelper {
     }
 
     public ProjectControlDto mapToDto(ProjectControl pc) {
-        long evidenceCount = evidenceRepository.countByProjectControlId(pc.getId());
+        return mapToDto(pc, evidenceRepository.countByProjectControlId(pc.getId()));
+    }
+
+    public List<ProjectControlDto> mapToDtos(List<ProjectControl> controls) {
+        if (controls.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> controlIds = controls.stream().map(ProjectControl::getId).toList();
+        Map<Long, Long> evidenceCounts = new HashMap<>();
+        for (Object[] count : evidenceRepository.countByProjectControlIds(controlIds)) {
+            evidenceCounts.put(((Number) count[0]).longValue(), ((Number) count[1]).longValue());
+        }
+
+        return controls.stream()
+                .map(control -> mapToDto(control, evidenceCounts.getOrDefault(control.getId(), 0L)))
+                .toList();
+    }
+
+    private ProjectControlDto mapToDto(ProjectControl pc, long evidenceCount) {
         return ProjectControlDto.builder()
                 .id(pc.getId())
                 .projectId(pc.getProject().getId())

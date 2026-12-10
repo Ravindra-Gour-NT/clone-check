@@ -220,15 +220,19 @@ class DepartmentServiceTest {
         when(userRepository.findByEmail(ACTOR_EMAIL)).thenReturn(Optional.of(orgAdmin));
         when(organizationDepartmentRepository.findAllForOrganization(8L))
                 .thenReturn(List.of(assignment));
-        when(userRoleMappingRepository
-                .findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
-                        8L, 25L, List.of("DEPARTMENT_HEAD", "DEPT_HEAD")))
-                .thenReturn(Optional.of(headRoleAssignment));
+        when(userRoleMappingRepository.findLatestDepartmentHeads(
+                8L, List.of(25L), List.of("DEPARTMENT_HEAD", "DEPT_HEAD")))
+                .thenReturn(List.of(headRoleAssignment));
 
         List<DepartmentResponseDto> response = departmentService.getAllDepartments();
 
         assertEquals(34L, response.get(0).getHeadUserId());
         assertEquals("New User", response.get(0).getHeadUserName());
+        verify(userRoleMappingRepository).findLatestDepartmentHeads(
+                8L, List.of(25L), List.of("DEPARTMENT_HEAD", "DEPT_HEAD"));
+        verify(userRoleMappingRepository, never())
+                .findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
+                        anyLong(), anyLong(), anyList());
     }
 
     @Test

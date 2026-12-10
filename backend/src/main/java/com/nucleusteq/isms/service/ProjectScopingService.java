@@ -88,7 +88,11 @@ public class ProjectScopingService {
             controls = projectControlRepository.findFilteredByProjectId(
                     projectId, includeDisabled, normalizedStatus, deptId, pageable);
         }
-        return controls.map(helper::mapToDto);
+        return new PageImpl<>(
+                helper.mapToDtos(controls.getContent()),
+                controls.getPageable(),
+                controls.getTotalElements()
+        );
     }
 
     @Transactional

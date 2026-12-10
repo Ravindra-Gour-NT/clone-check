@@ -6,6 +6,7 @@ import com.nucleusteq.isms.model.ProjectTemplate;
 import com.nucleusteq.isms.model.TemplateControl;
 import com.nucleusteq.isms.dto.template.ProjectTemplateDetailResponse;
 import com.nucleusteq.isms.repository.ProjectTemplateRepository;
+import com.nucleusteq.isms.repository.TemplateControlRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,6 +30,8 @@ class ProjectTemplateServiceTest {
 
     @Mock
     private ProjectTemplateRepository templateRepository;
+    @Mock
+    private TemplateControlRepository templateControlRepository;
     @Mock
     private ControlsLibraryService controlsLibraryService;
     @Mock
@@ -112,6 +115,25 @@ class ProjectTemplateServiceTest {
 
         assertEquals(1, templateService.listAll(" SOC2 ", true).size());
         verify(templateRepository, never()).findByFrameworkIgnoreCase(any());
+    }
+
+    @Test
+    void listAllUsesGroupedControlCountsInsteadOfLoadingEachTemplateCollection() {
+        ProjectTemplate first = ProjectTemplate.builder().id(1L).name("A").build();
+        ProjectTemplate second = ProjectTemplate.builder().id(2L).name("B").build();
+        when(templateRepository.findAll()).thenReturn(List.of(first, second));
+        when(templateControlRepository.countControlsByTemplateIds(List.of(1L, 2L)))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{1L, 4L},
+                        new Object[]{2L, 2L}));
+
+        List<com.nucleusteq.isms.dto.template.ProjectTemplateResponse> responses =
+                templateService.listAll(null, false);
+
+        assertEquals(List.of(4, 2), responses.stream()
+                .map(response -> response.getControlCount())
+                .toList());
+        verify(templateControlRepository).countControlsByTemplateIds(List.of(1L, 2L));
     }
 
     private ControlsLibrary control(Long id) {

@@ -28,6 +28,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Collections;
 import java.util.List;
@@ -99,6 +103,36 @@ class OrganizationOnboardingServiceTest {
 
         verify(roleRepository, never())
                 .findByName("ORG_ADMIN");
+    }
+
+    @Test
+    void getOrganizationsPageReturnsCurrentPageAndUnfilteredStatusCounts() {
+        Organization active = Organization.builder()
+                .id(1L)
+                .name("Acme")
+                .planType(com.nucleusteq.isms.enums.PlanType.STARTER)
+                .status(Status.ACTIVE)
+                .build();
+        Pageable pageable = PageRequest.of(0, 10);
+        when(organizationRepository.findAll(
+                org.mockito.ArgumentMatchers.<Specification<Organization>>any(),
+                any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(active), pageable, 1));
+        when(organizationRepository.countOrganizationsByStatus())
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{Status.ACTIVE, 3L},
+                        new Object[]{Status.INACTIVE, 2L}));
+
+        OrganizationPageResponse response =
+                service.getOrganizationsPage("", "ALL", 0, 10);
+
+        assertEquals(List.of(1L), response.getContent().stream()
+                .map(OrganizationSummaryResponse::getId)
+                .toList());
+        assertEquals(5, response.getOrganizationCount());
+        assertEquals(3, response.getActiveCount());
+        assertEquals(2, response.getInactiveCount());
+        assertEquals(1, response.getTotalElements());
     }
 
 

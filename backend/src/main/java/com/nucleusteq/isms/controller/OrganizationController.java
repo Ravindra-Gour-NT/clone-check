@@ -47,6 +47,18 @@ public class OrganizationController {
         return ResponseEntity.ok(organizations);
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<OrganizationPageResponse> getOrganizationsPage(
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        OrganizationPageResponse response =
+                organizationOnboardingService.getOrganizationsPage(
+                        search, status, page, size);
+        return ResponseEntity.ok(response);
+    }
+
     // Get organization by ID
     @GetMapping("/{id}")
     public ResponseEntity<OrganizationOnboardingResponse> getOrganizationById(
