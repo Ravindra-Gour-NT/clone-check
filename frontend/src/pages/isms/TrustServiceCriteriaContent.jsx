@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react"
 import "../../assets/css/custom-css/trust-services.css"
+import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
 import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
@@ -114,13 +115,18 @@ export function TrustServiceCriteriaContent() {
   const [deleteFormErrors, setDeleteFormErrors] = useState({})
 
   const [searchQuery, setSearchQuery] = useState("")
-  const filteredCriteria = searchQuery.trim()
-    ? criteriaList.filter(
-        (row) =>
-          (row.title || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-          (row.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : criteriaList
+  const [statusFilter, setStatusFilter] = useState("all")
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const filteredCriteria = criteriaList.filter((row) => {
+    const matchesSearch =
+      !normalizedSearch ||
+      (row.title || "").toLowerCase().includes(normalizedSearch) ||
+      (row.description || "").toLowerCase().includes(normalizedSearch)
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" ? row.status : !row.status)
+    return matchesSearch && matchesStatus
+  })
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
@@ -299,13 +305,23 @@ export function TrustServiceCriteriaContent() {
         <div>
           <h2 className="tsc-title">Trust Services Criteria</h2>
         </div>
-        <div className="tsc-header-actions">
+        <div className="tsc-header-actions catalog-status-toolbar">
           <Searchbar
             placeholder="Search Trust Service Criteria"
             value={searchQuery}
             onChange={setSearchQuery}
             aria-label="Search Trust Service Criteria"
           />
+          <select
+            className="controls-status-filter"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter by Status"
+          >
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
           {canCreateCatalog && (
             <Button
               variant="primary"
@@ -319,6 +335,7 @@ export function TrustServiceCriteriaContent() {
       </div>
 
       <Table
+        key={`${searchQuery}:${statusFilter}`}
         columns={COLUMNS}
         data={filteredCriteria}
         getRowId={(r) => r.id}

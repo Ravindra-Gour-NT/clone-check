@@ -73,16 +73,15 @@ export function ControlsContent() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    async function load() {
+    async function loadCatalogOptions() {
       try {
-        const controlsRes = await getControls()
-        setControlsList(controlsRes.map(normalizeControlFromApi))
         const catalogResults = await Promise.allSettled([
           getAllControlFamilies(),
           getAllCriteria(),
           getAllPolicies(),
         ])
         if (cancelled) return
+
         const failures = []
         const readList = (result, label) => {
           if (result.status === "rejected") {
@@ -98,11 +97,6 @@ export function ControlsContent() {
         const familiesRes = readList(catalogResults[0], "Control Families")
         const criteriaRes = readList(catalogResults[1], "Trust Service Criteria")
         const policiesRes = readList(catalogResults[2], "Policies")
-        if (Array.isArray(controlsRes)) {
-          const list = controlsRes.map(normalizeControlFromApi)
-          setControlsList(list)
-          setStatusByRow(Object.fromEntries(list.map((c) => [c.id, c.isActive])))
-        }
         setApiFamilies(familiesRes.map((f) => ({
           id: f.controlFamilyId ?? f.id,
           title: f.name,
@@ -124,13 +118,43 @@ export function ControlsContent() {
           setToastVisible(true)
         }
       } catch (err) {
-        console.error("Failed to load controls", err)
+        if (!cancelled) {
+          console.error("Failed to load control catalog options", err)
+          setToastMessage("Control catalog options could not be loaded.")
+          setToastVisible(true)
+        }
       } finally {
         if (!cancelled) setCatalogOptionsLoading(false)
-        if (!cancelled) setLoading(false)
       }
     }
-    load()
+
+    async function loadControls() {
+      try {
+        const controlsRes = await getControls()
+        if (cancelled) return
+        if (!Array.isArray(controlsRes)) {
+          throw new Error("The controls response was not a list.")
+        }
+        const list = controlsRes.map(normalizeControlFromApi)
+        setControlsList(list)
+        setStatusByRow(Object.fromEntries(list.map((control) => [
+          control.id,
+          control.isActive,
+        ])))
+        setLoading(false)
+        void loadCatalogOptions()
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load controls", error)
+          setToastMessage(error?.message || "Failed to load controls.")
+          setToastVisible(true)
+          setLoading(false)
+          setCatalogOptionsLoading(false)
+        }
+      }
+    }
+
+    loadControls()
     return () => { cancelled = true }
   }, [])
 

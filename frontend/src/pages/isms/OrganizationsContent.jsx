@@ -236,7 +236,7 @@ export function OrganizationsContent() {
   useEffect(() => {
     const timeout = window.setTimeout(
       () => setDebouncedSearchQuery(searchQuery),
-      250
+      400
     )
     return () => window.clearTimeout(timeout)
   }, [searchQuery])
@@ -690,9 +690,9 @@ const handleView = async (row) => {
 
       <div className="organizations-summary-grid organizations-summary-grid--three" aria-label="Organization summary">
         {summaryCards.map((card) => (
-          <button key={card.key} type="button" className={`organizations-summary-card ${statusFilter === card.key ? "is-selected" : ""}`} onClick={() => changeStatusFilter(card.key)} aria-pressed={statusFilter === card.key}>
+          <div key={card.key} className="organizations-summary-card">
             <span>{card.label}</span><strong>{card.value}</strong>
-          </button>
+          </div>
         ))}
       </div>
 
@@ -700,12 +700,12 @@ const handleView = async (row) => {
         <Searchbar placeholder="Search organizations" value={searchQuery} onChange={changeSearch} ariaLabel="Search organizations" />
         <label className="organizations-filter">Status
           <select value={statusFilter} onChange={(event) => changeStatusFilter(event.target.value)}>
-            <option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+            <option value="ALL">All</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
           </select>
         </label>
       </div>
 
-      {loading ? (
+      {loading && organizations.length === 0 ? (
         <div className="organizations-state">
           <LoadingSpinner label="Loading organizations..." size="large" />
         </div>

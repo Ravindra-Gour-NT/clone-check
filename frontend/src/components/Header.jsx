@@ -8,8 +8,6 @@ import { normalizeRoleName } from "../pages/users/utils/usersHelpers.js"
 import "../assets/css/custom-css/header.css"
 
 const ALL_NAV_TABS = [
-  { key: "dashboard", label: "Dashboard", path: "/isms/dashboard" },
-  { key: "account", label: "Account", path: "/isms/account" },
   { key: "isms", label: "ISMS", path: "/isms" },
   { key: "users", label: "Users", path: "/isms/users" },
 ]
@@ -88,6 +86,19 @@ function Header() {
     setMobileMenuOpen((prev) => !prev)
   }
 
+  const handleProfileBack = () => {
+    const previousPath = location.state?.from
+    const previousPathname =
+      typeof previousPath === "string" ? previousPath.split(/[?#]/, 1)[0] : ""
+    const hasSafePreviousPath =
+      typeof previousPath === "string" &&
+      previousPath.startsWith("/") &&
+      !previousPath.startsWith("//") &&
+      previousPathname.replace(/\/+$/, "") !== "/profile"
+
+    navigate(hasSafePreviousPath ? previousPath : "/isms/dashboard", { replace: true })
+  }
+
   useEffect(() => {
     if (!mobileMenuOpen) return undefined
 
@@ -141,48 +152,79 @@ function Header() {
             ))}
 
             <li className="nav-item cta-item" ref={accountMenuRef}>
-              <button
-                className="hamburger-menu"
-                onClick={toggleMobileMenu}
-                aria-label="Toggle menu"
-                aria-expanded={mobileMenuOpen}
-              >
-                <div className={`hamburger-icon ${mobileMenuOpen ? "open" : ""}`}>
-                  <span />
-                  <span />
-                  <span />
-                </div>
-              </button>
+              {location.pathname === "/profile" ? (
+                <button
+                  type="button"
+                  className="hamburger-menu"
+                  onClick={handleProfileBack}
+                  aria-label="Go back to the previous page"
+                  title="Go back"
+                >
+                  <svg
+                    className="header-back-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M19 12H5" />
+                    <path d="m12 19-7-7 7-7" />
+                  </svg>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="hamburger-menu"
+                    onClick={toggleMobileMenu}
+                    aria-label={mobileMenuOpen ? "Close profile menu" : "Open profile menu"}
+                    aria-expanded={mobileMenuOpen}
+                    aria-controls="profile-menu"
+                  >
+                    <div className={`hamburger-icon ${mobileMenuOpen ? "open" : ""}`}>
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  </button>
 
-              {mobileMenuOpen && (
-                <ul className="ham-menus ham-menus--account">
-                  <li>
-                    <Link
-                      to="/profile"
-                      className="dropdowns-link profile-menu-link"
-                      aria-label={`Open profile for ${profileName}`}
-                      onClick={handleNavClick}
-                    >
-                      <span className="profile-menu-avatar" aria-hidden="true">
-                        {profileInitials}
-                      </span>
-                      <span className="profile-menu-identity">
-                        <span className="profile-menu-name">{profileName}</span>
-                        <span className="profile-menu-email">
-                          {profileEmail || "Email not available"}
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                  <li>
-                    <button
-                      className="logout-hdr-btn"
-                      onClick={handleLogout}
-                    >
-                      Logout
-                    </button>
-                  </li>
-                </ul>
+                  {mobileMenuOpen && (
+                    <ul className="ham-menus ham-menus--account" id="profile-menu">
+                      <li>
+                        <Link
+                          to="/profile"
+                          state={{
+                            from: `${location.pathname}${location.search}${location.hash}`,
+                          }}
+                          className="dropdowns-link profile-menu-link"
+                          aria-label={`Open profile for ${profileName}`}
+                          onClick={handleNavClick}
+                        >
+                          <span className="profile-menu-avatar" aria-hidden="true">
+                            {profileInitials}
+                          </span>
+                          <span className="profile-menu-identity">
+                            <span className="profile-menu-name">{profileName}</span>
+                            <span className="profile-menu-email">
+                              {profileEmail || "Email not available"}
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                      <li>
+                        <button
+                          className="logout-hdr-btn"
+                          onClick={handleLogout}
+                        >
+                          Logout
+                        </button>
+                      </li>
+                    </ul>
+                  )}
+                </>
               )}
             </li>
           </ul>

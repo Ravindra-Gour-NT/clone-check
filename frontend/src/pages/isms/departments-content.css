@@ -86,8 +86,10 @@
 }
 
 .departments-toolbar .searchbar {
-  flex: 1;
-  max-width: 420px;
+  flex: 0 1 18rem;
+  width: 18rem;
+  min-width: 0;
+  max-width: 18rem;
 }
 
 .departments-filter {
@@ -278,5 +280,10 @@
   .departments-row-actions {
     flex-wrap: wrap;
     white-space: normal;
+  }
+
+  .departments-toolbar .searchbar {
+    width: 100%;
+    max-width: 100%;
   }
 }
