@@ -1,8 +1,10 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
+import com.nucleusteq.isms.enums.EvidenceStatus;
 import com.nucleusteq.isms.enums.ProjectControlStatus;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import com.nucleusteq.isms.model.Evidence;
 import com.nucleusteq.isms.model.Project;
 import com.nucleusteq.isms.model.ProjectControl;
 import com.nucleusteq.isms.model.StatusHistory;
@@ -83,7 +85,12 @@ public class ProjectControlHelper {
     }
 
     public ProjectControlDto mapToDto(ProjectControl pc) {
-        return mapToDto(pc, evidenceRepository.countByProjectControlId(pc.getId()));
+        long evidenceCount = evidenceRepository.countByProjectControlIdAndEvidenceStatus(
+                pc.getId(), EvidenceStatus.SUBMITTED);
+        List<Evidence> drafts = evidenceRepository.findByProjectControlIdAndEvidenceStatusOrderByUploadedAtDesc(
+                pc.getId(), EvidenceStatus.DRAFT);
+        Evidence draft = drafts.isEmpty() ? null : drafts.get(0);
+        return mapToDto(pc, evidenceCount, draft, drafts.size());
     }
 
     public List<ProjectControlDto> mapToDtos(List<ProjectControl> controls) {
@@ -93,16 +100,28 @@ public class ProjectControlHelper {
 
         List<Long> controlIds = controls.stream().map(ProjectControl::getId).toList();
         Map<Long, Long> evidenceCounts = new HashMap<>();
-        for (Object[] count : evidenceRepository.countByProjectControlIds(controlIds)) {
+        for (Object[] count : evidenceRepository.countByProjectControlIdsAndEvidenceStatus(
+                controlIds, EvidenceStatus.SUBMITTED)) {
             evidenceCounts.put(((Number) count[0]).longValue(), ((Number) count[1]).longValue());
+        }
+        Map<Long, Evidence> drafts = new HashMap<>();
+        Map<Long, Long> draftCounts = new HashMap<>();
+        for (Evidence draft : evidenceRepository.findByProjectControlIdInAndEvidenceStatusOrderByUploadedAtDesc(
+                controlIds, EvidenceStatus.DRAFT)) {
+            drafts.putIfAbsent(draft.getProjectControl().getId(), draft);
+            draftCounts.merge(draft.getProjectControl().getId(), 1L, Long::sum);
         }
 
         return controls.stream()
-                .map(control -> mapToDto(control, evidenceCounts.getOrDefault(control.getId(), 0L)))
+                .map(control -> mapToDto(
+                        control,
+                        evidenceCounts.getOrDefault(control.getId(), 0L),
+                        drafts.get(control.getId()),
+                        draftCounts.getOrDefault(control.getId(), 0L)))
                 .toList();
     }
 
-    private ProjectControlDto mapToDto(ProjectControl pc, long evidenceCount) {
+    private ProjectControlDto mapToDto(ProjectControl pc, long evidenceCount, Evidence draft, long draftCount) {
         return ProjectControlDto.builder()
                 .id(pc.getId())
                 .projectId(pc.getProject().getId())
@@ -126,6 +145,9 @@ public class ProjectControlHelper {
                 .assignedUserId(pc.getAssignedUser() != null ? pc.getAssignedUser().getUserId() : null)
                 .assignedUserName(pc.getAssignedUser() != null ? pc.getAssignedUser().getFullName() : null)
                 .evidenceCount(evidenceCount)
+                .draftEvidenceId(draft != null ? draft.getId() : null)
+                .draftEvidenceFileName(draft != null ? draft.getFileName() : null)
+                .draftEvidenceCount(draftCount)
                 .createdAt(pc.getCreatedAt())
                 .updatedAt(pc.getUpdatedAt())
                 .build();
