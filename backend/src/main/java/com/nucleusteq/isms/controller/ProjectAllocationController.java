@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.*;
  *   <li>GET  /               → PORTAL_ADMIN or ORG_ADMIN (list org's projects)</li>
  *   <li>GET  /{projectId}    → PORTAL_ADMIN or ORG_ADMIN (get one project)</li>
  *   <li>PUT  /{projectId}    → PORTAL_ADMIN or ORG_ADMIN (update name/description/status)</li>
- *   <li>DELETE /{projectId}  → PORTAL_ADMIN only (soft archive)</li>
+ *   <li>DELETE /{projectId}  → PORTAL_ADMIN only (soft deactivate)</li>
  * </ul>
  */
 @RestController
@@ -141,8 +141,8 @@ public class ProjectAllocationController {
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Soft-archive a project (Portal Admin only).
-     * Sets status = ARCHIVED. Does NOT delete project_controls.
+     * Soft-deactivate a project (Portal Admin only).
+     * Sets status = INACTIVE. Does NOT delete project_controls.
      *
      * <pre>DELETE /api/v1/organizations/{orgId}/projects/{projectId}</pre>
      */
@@ -153,6 +153,6 @@ public class ProjectAllocationController {
             @PathVariable Long projectId) {
         log.info("DELETE /api/v1/organizations/{}/projects/{}", orgId, projectId);
         allocationService.archiveProject(orgId, projectId);
-        return ResponseEntity.ok(ApiResponse.success("Project archived successfully", null));
+        return ResponseEntity.ok(ApiResponse.success("Project deactivated successfully", null));
     }
 }

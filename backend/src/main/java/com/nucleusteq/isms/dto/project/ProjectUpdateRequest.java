@@ -9,7 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Request DTO for updating a project's name, description, or status.
+ * Request DTO for updating a project's name, description, or ACTIVE/INACTIVE status.
  */
 @Data
 @Builder
@@ -24,6 +24,6 @@ public class ProjectUpdateRequest {
     @Size(max = 2000, message = "Description must not exceed 2000 characters")
     private String description;
 
-    @Pattern(regexp = "ACTIVE|ARCHIVED|SUSPENDED", message = "Status must be one of: ACTIVE, ARCHIVED, SUSPENDED")
+    @Pattern(regexp = "ACTIVE|INACTIVE", message = "Status must be one of: ACTIVE, INACTIVE")
     private String status;
 }

@@ -8,6 +8,7 @@ import com.nucleusteq.isms.model.ProjectTemplate;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.security.AuthorizationContext;
 import com.nucleusteq.isms.enums.UserRoleType;
+import com.nucleusteq.isms.enums.ProjectStatus;
 import com.nucleusteq.isms.repository.ProjectRepository;
 import lombok.RequiredArgsConstructor;
 import jakarta.persistence.criteria.Join;
@@ -194,7 +195,7 @@ public class ProjectService {
                 )
 
                 .name(project.getName())
-                .status(project.getStatus())
+                .status(ProjectStatus.fromStoredValue(project.getStatus()).name())
 
                 .createdByUserId(
                         project.getCreatedBy().getUserId()

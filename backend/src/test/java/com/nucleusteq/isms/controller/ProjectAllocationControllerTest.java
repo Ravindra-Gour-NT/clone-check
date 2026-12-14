@@ -155,6 +155,19 @@ class ProjectAllocationControllerTest {
     }
 
     @Test
+    void updateProject_rejectsDeprecatedStatus() throws Exception {
+        mockMvc.perform(put("/api/v1/organizations/1/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Updated",
+                                  "status": "ARCHIVED"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void archiveProject_returns200() throws Exception {
         mockMvc.perform(delete("/api/v1/organizations/1/projects/1"))
                 .andExpect(status().isOk())
