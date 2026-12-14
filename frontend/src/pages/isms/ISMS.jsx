@@ -267,7 +267,7 @@ function ISMS() {
 
       <Header />
 
-      <div className="isms-layout">
+      <div className={`isms-layout ${["my-tasks", "review-queue"].includes(activeSidebarKey) ? "isms-layout--full-height" : ""}`}>
 
         {/* Sidebar */}
         <aside className="isms-sidebar">
