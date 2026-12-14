@@ -25,13 +25,13 @@ public class ProjectTemplate {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "name", nullable = false, unique = true, length = 255)
+    @Column(name = "name", nullable = false, length = 255)
     private String name;
 
     @Column(name = "framework", nullable = false, length = 255)
     private String framework;
 
-    @Column(name = "version", length = 50)
+    @Column(name = "version", nullable = false, length = 50)
     private String version;
 
     @Column(name = "description", columnDefinition = "TEXT")

@@ -14,6 +14,10 @@ public interface ProjectTemplateRepository extends JpaRepository<ProjectTemplate
 
     boolean existsByName(String name);
 
+    boolean existsByNameIgnoreCaseAndVersion(String name, String version);
+
+    boolean existsByNameIgnoreCaseAndVersionAndIdNot(String name, String version, Long id);
+
     List<ProjectTemplate> findByFrameworkIgnoreCase(String framework);
 
     List<ProjectTemplate> findByIsActiveTrue();

@@ -73,15 +73,17 @@ public class ProjectTemplateService {
     @Transactional
     public ProjectTemplateDetailResponse create(ProjectTemplateRequest request) {
         log.info("Creating project template: {}", request.getName());
+        String name = request.getName().trim();
+        String version = normalizeVersion(request.getVersion());
 
-        if (templateRepository.existsByName(request.getName().trim())) {
-            throw new DuplicateResourceException("Project template with name '" + request.getName() + "' already exists");
+        if (templateRepository.existsByNameIgnoreCaseAndVersion(name, version)) {
+            throw duplicateTemplateException(name, version);
         }
 
         ProjectTemplate template = ProjectTemplate.builder()
-                .name(request.getName().trim())
+                .name(name)
                 .framework(request.getFramework().trim().toUpperCase())
-                .version(request.getVersion() != null ? request.getVersion().trim() : null)
+                .version(version)
                 .description(trimToNull(request.getDescription()))
                 .isActive(true)
                 .templateControls(new ArrayList<>())
@@ -121,16 +123,17 @@ public class ProjectTemplateService {
         String oldName = template.getName();
         String oldFramework = template.getFramework();
         String oldVersion = template.getVersion();
+        String name = request.getName().trim();
+        String version = normalizeVersion(request.getVersion());
         int oldControlCount = template.getTemplateControls().size();
 
-        if (!template.getName().equalsIgnoreCase(request.getName().trim())
-                && templateRepository.existsByName(request.getName().trim())) {
-            throw new DuplicateResourceException("Project template with name '" + request.getName() + "' already exists");
+        if (templateRepository.existsByNameIgnoreCaseAndVersionAndIdNot(name, version, id)) {
+            throw duplicateTemplateException(name, version);
         }
 
-        template.setName(request.getName().trim());
+        template.setName(name);
         template.setFramework(request.getFramework().trim().toUpperCase());
-        template.setVersion(request.getVersion() != null ? request.getVersion().trim() : null);
+        template.setVersion(version);
         template.setDescription(trimToNull(request.getDescription()));
 
         if (request.getControlLibraryIds() != null) {
@@ -221,6 +224,15 @@ public class ProjectTemplateService {
 
     private static String trimToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static String normalizeVersion(String version) {
+        return version == null || version.isBlank() ? "1.0" : version.trim();
+    }
+
+    private static DuplicateResourceException duplicateTemplateException(String name, String version) {
+        return new DuplicateResourceException(
+                "Project template '" + name + "' with version '" + version + "' already exists");
     }
 
     private void addControlLinks(ProjectTemplate template, List<ControlsLibrary> controls) {
