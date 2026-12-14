@@ -1,0 +1,93 @@
+.allot-project-modal {
+  max-width: min(36rem, calc(100vw - 2rem));
+}
+
+.allot-project-modal .modal-header {
+  padding: 16px 20px;
+}
+
+.allot-project-modal .modal-body {
+  padding: 18px 20px;
+}
+
+.allot-project-modal .modal-footer {
+  padding: 12px 20px;
+}
+
+.allot-project-form {
+  display: grid;
+  gap: 14px;
+}
+
+.allot-project-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.allot-project-field input,
+.allot-project-field textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
+.allot-project-field textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.allot-project-field input:focus,
+.allot-project-field textarea:focus {
+  border-color: var(--color-primary-110, #991b1b);
+  outline: 2px solid var(--color-primary-muted, #fee2e2);
+}
+
+.allot-project-required {
+  color: #b91c1c;
+}
+
+.allot-project-empty {
+  color: #b91c1c;
+  font-weight: 400;
+}
+
+.allot-project-template-note {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.allot-project-template-note.is-ready {
+  color: #166534;
+}
+
+.allot-project-template-note.is-empty {
+  color: #b45309;
+}
+
+.allot-project-error {
+  padding: 9px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .allot-project-modal .modal-header,
+  .allot-project-modal .modal-body,
+  .allot-project-modal .modal-footer {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+}

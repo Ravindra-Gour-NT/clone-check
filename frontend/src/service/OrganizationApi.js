@@ -78,9 +78,9 @@ function unwrapResponse(data) {
 }
 
 function normalizeStatus(status) {
-  return String(status || "ACTIVE").toUpperCase() === "INACTIVE"
-    ? "INACTIVE"
-    : "ACTIVE"
+  return String(status || "").toUpperCase() === "ACTIVE"
+    ? "ACTIVE"
+    : "INACTIVE"
 }
 
 function readMockOrganizations() {

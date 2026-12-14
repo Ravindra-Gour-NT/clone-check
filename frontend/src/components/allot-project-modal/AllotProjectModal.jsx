@@ -2,8 +2,10 @@ import React, { useEffect, useState } from "react"
 import { Modal } from "../modal/Modal.jsx"
 import { Button } from "../button/Button.jsx"
 import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
+import { SearchableSelect } from "../searchable-select/SearchableSelect.jsx"
 import { templateApi } from "../../service/templateApi.js"
 import { projectApi } from "../../service/projectApi.js"
+import "./allot-project-modal.css"
 
 /**
  * Portal Admin modal to allot (deep-clone) an active Project Template to an Organization.
@@ -50,6 +52,10 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
 
   const selectedTemplate = templates.find((t) => String(t.id) === String(templateId))
   const selectedControlCount = selectedTemplate?.controlCount ?? 0
+  const templateOptions = templates.map((template) => ({
+    value: template.id,
+    label: `${template.name} (${template.framework}${template.version ? ` v${template.version}` : ""}) — ${template.controlCount ?? 0} controls`,
+  }))
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -88,6 +94,7 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
       open={open}
       onClose={onClose}
       title={`Allot Project — ${organization?.name ?? "Organization"}`}
+      className="allot-project-modal"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={submitting}>
@@ -104,69 +111,61 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
         </>
       }
     >
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.875rem", fontWeight: 500 }}>
-          <span>Project Template *</span>
+      <form onSubmit={handleSubmit} className="allot-project-form">
+        <div className="allot-project-field">
           {loadingTemplates ? (
             <LoadingSpinner size="small" label="Loading active templates..." />
           ) : templates.length === 0 ? (
-            <span style={{ color: "#dc2626", fontWeight: 400 }}>
+            <span className="allot-project-empty">
               No active templates found. Create an active template first.
             </span>
           ) : (
-            <select
+            <SearchableSelect
+              id="organization-project-template"
+              label="Project Template"
+              options={templateOptions}
+              required
               value={templateId}
-              onChange={(e) => setTemplateId(e.target.value)}
-              style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
-            >
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.framework}
-                  {t.version ? ` v${t.version}` : ""}) — {t.controlCount ?? 0} controls
-                </option>
-              ))}
-            </select>
+              onChange={setTemplateId}
+              placeholder="Search active templates..."
+              emptyMessage="No active project templates found."
+            />
           )}
           {selectedTemplate && (
-            <span
-              role="note"
-              style={{
-                fontWeight: 400,
-                fontSize: "0.8125rem",
-                color: selectedControlCount > 0 ? "#166534" : "#b45309",
-              }}
-            >
+            <span role="note" className={`allot-project-template-note ${
+              selectedControlCount > 0 ? "is-ready" : "is-empty"
+            }`}>
               {selectedControlCount > 0
                 ? `${selectedControlCount} control${selectedControlCount !== 1 ? "s" : ""} will be copied into this project and become visible in Project Scope, where the Org Admin assigns them to departments.`
                 : "This template has no controls, so the project will have no controls to scope or assign. Add controls to the template first (Project Templates → Edit)."}
             </span>
           )}
-        </label>
+        </div>
 
-        <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.875rem", fontWeight: 500 }}>
-          <span>Project Name *</span>
+        <label className="allot-project-field">
+          <span>Project Name <span className="allot-project-required">*</span></span>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Acme Corp SOC2 2026"
-            style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+            maxLength={255}
+            required
           />
         </label>
 
-        <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.875rem", fontWeight: 500 }}>
+        <label className="allot-project-field">
           <span>Description (optional)</span>
           <textarea
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Annual compliance scope and objectives..."
-            style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
           />
         </label>
 
         {error && (
-          <div role="alert" style={{ color: "#dc2626", fontSize: "0.85rem" }}>
+          <div className="allot-project-error" role="alert">
             {error}
           </div>
         )}
