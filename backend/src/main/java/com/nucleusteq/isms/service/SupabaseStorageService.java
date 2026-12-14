@@ -53,6 +53,10 @@ public class SupabaseStorageService {
      * @return Object path (e.g. "1/2/uuid_file.pdf") to store in control_evidence.attachment_file_key.
      */
     public String upload(MultipartFile file, Long controlId, Long evidenceId) throws IOException {
+        return upload(file, controlId + "/" + evidenceId);
+    }
+
+    public String upload(MultipartFile file, String storageScope) throws IOException {
         if (!isConfigured())
             throw new IllegalStateException("Supabase Storage is not configured");
         String originalName = file.getOriginalFilename();
@@ -73,7 +77,7 @@ public class SupabaseStorageService {
         }
         if (ext.isEmpty() || (originalName != null && !originalName.toLowerCase().endsWith(ext)))
             originalName = (originalName != null ? originalName : "attachment") + ext;
-        String objectPath = controlId + "/" + evidenceId + "/" + UUID.randomUUID() + "_" + originalName;
+        String objectPath = storageScope + "/" + UUID.randomUUID() + "_" + originalName;
 
         String baseUrl = supabaseUrl.replaceAll("/$", "");
         String url = baseUrl + "/storage/v1/object/" + bucket + "/" + objectPath;
@@ -85,8 +89,8 @@ public class SupabaseStorageService {
                 ? file.getContentType() : "application/pdf";
         headers.setContentType(MediaType.parseMediaType(contentType));
 
-        log.info("SupabaseStorageService.upload: controlId={} evidenceId={} objectPath={} contentType={} url={}",
-                controlId, evidenceId, objectPath, contentType, url);
+        log.info("SupabaseStorageService.upload: scope={} objectPath={} contentType={} url={}",
+                storageScope, objectPath, contentType, url);
 
         HttpEntity<byte[]> entity = new HttpEntity<>(file.getBytes(), headers);
         try {

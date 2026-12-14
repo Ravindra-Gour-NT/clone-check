@@ -32,6 +32,10 @@
   background: var(--color-primary-05);
 }
 
+.table tbody tr {
+  transition: background-color var(--transition-base) ease;
+}
+
 .table-cell-status,
 .table-cell-actions {
   display: inline-flex;

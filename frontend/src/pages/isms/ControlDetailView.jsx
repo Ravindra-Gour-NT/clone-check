@@ -5,7 +5,9 @@ import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
+import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import iconEye from "../../assets/icons/eye.svg"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js";
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
@@ -111,6 +113,12 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const controlId = controlIdProp ?? controlIdParam
   const navigate = useNavigate()
   const dialog = useDialog()
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isOrgAdmin = hasAnyRole(claims, "ORG_ADMIN") && !isPortalAdmin
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") && !isPortalAdmin && !isOrgAdmin
+  const canManageEvidence = isOrgAdmin || isDepartmentHead
   const ui = {
     controlNotFound: "Control not found",
     backToControls: "Back to Controls",
@@ -484,14 +492,26 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
               {isActive ? "Active" : "Inactive"}
             </span>
             </div>
+            <div className="control-detail-view__audit-meta" aria-label="Control dates">
+              <div className="control-detail-view__audit-meta-item">
+                <span className="control-detail-view__audit-meta-label">Created</span>
+                <DateDisplay value={control.createdAt} />
+              </div>
+              <div className="control-detail-view__audit-meta-item">
+                <span className="control-detail-view__audit-meta-label">Last updated</span>
+                <DateDisplay value={control.updatedAt} />
+              </div>
+            </div>
           </div>
-          <Button
-              variant="primary"
-              className="control-detail-view__header-evidences-btn"
-              onClick={() => setEvidencesDrawerOpen(true)}
-          >
-            Evidences
-          </Button>
+          {canManageEvidence && (
+            <Button
+                variant="primary"
+                className="control-detail-view__header-evidences-btn"
+                onClick={() => setEvidencesDrawerOpen(true)}
+            >
+              Evidences
+            </Button>
+          )}
         </div>
 
         <div className="control-detail-view__layout">
@@ -677,6 +697,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           </main>
         </div>
 
+        {isDepartmentHead && (
         <Drawer
             open={evidencesDrawerOpen}
             onClose={() => setEvidencesDrawerOpen(false)}
@@ -810,6 +831,17 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
               <p className="control-detail-view__attached-empty">No evidence points defined for this control.</p>
           )}
         </Drawer>
+        )}
+
+        {isOrgAdmin && (
+          <ManageEvidenceDrawer
+            open={evidencesDrawerOpen}
+            onClose={() => setEvidencesDrawerOpen(false)}
+            controlId={control.id}
+            controlCode={control.controlCode ?? control.id}
+            projectScoped
+          />
+        )}
 
         <Drawer
             open={viewerOpen}
