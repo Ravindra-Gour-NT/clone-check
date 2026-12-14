@@ -120,6 +120,36 @@ public class EmailService {
         log.info("Evidence rejection notification dispatched to {}", toEmail);
     }
 
+    @Async
+    public void sendEvidenceAcceptedEmail(
+            String toEmail,
+            String collectorFirstName,
+            String projectName,
+            String departmentName,
+            String controlCode,
+            String controlName,
+            String reviewerName
+    ) {
+        String baseUrl = frontendUrl.endsWith("/")
+                ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                : frontendUrl;
+        String tasksUrl = baseUrl + "/isms/my-tasks";
+        sendEmail(
+                toEmail,
+                EmailTemplates.EVIDENCE_ACCEPTED_SUBJECT,
+                EmailTemplates.evidenceAcceptedHtml(
+                        collectorFirstName,
+                        projectName,
+                        departmentName,
+                        controlCode,
+                        controlName,
+                        reviewerName,
+                        tasksUrl
+                )
+        );
+        log.info("Evidence acceptance notification dispatched to {}", toEmail);
+    }
+
     private void sendEmail(String toEmail, String subject, String htmlBody) {
         MimeMessage message = mailSender.createMimeMessage();
         try {

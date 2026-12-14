@@ -276,6 +276,70 @@ public final class EmailTemplates {
         );
     }
 
+    public static final String EVIDENCE_ACCEPTED_SUBJECT =
+            APP_NAME + " - Evidence Accepted by Department Review";
+
+    public static String evidenceAcceptedHtml(
+            String collectorFirstName,
+            String projectName,
+            String departmentName,
+            String controlCode,
+            String controlName,
+            String reviewerName,
+            String tasksUrl
+    ) {
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:0;font-family:Arial,sans-serif;background:#f4f4f4;">
+                  <table width="600" cellpadding="0" cellspacing="0"
+                         style="background:#ffffff;border-radius:8px;overflow:hidden;">
+                    <tr>
+                      <td style="background:%s;padding:24px 32px;">
+                        <h1 style="margin:0;color:#ffffff;font-size:20px;">%s Evidence Accepted</h1>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:32px;color:#444;font-size:14px;line-height:1.6;">
+                        <p>Hi <strong>%s</strong>,</p>
+                        <p>Your evidence was accepted by Department Review, completed by <strong>%s</strong>,
+                           and forwarded to Org Review for the next stage.</p>
+                        <p><strong>Project:</strong> %s<br>
+                           <strong>Department:</strong> %s<br>
+                           <strong>Control:</strong> %s &mdash; %s</p>
+                        <p style="text-align:center;margin:28px 0;">
+                          <a href="%s"
+                             style="background:%s;color:#ffffff;padding:12px 28px;text-decoration:none;
+                                    border-radius:6px;font-size:15px;font-weight:bold;display:inline-block;">
+                            Open My Tasks
+                          </a>
+                        </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="background:#f9f9f9;padding:16px 32px;border-top:1px solid #eee;">
+                        <p style="margin:0;color:#aaa;font-size:12px;">
+                          %s &mdash; %s. This is an automated email, please do not reply.
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(
+                PRIMARY_COLOR, APP_NAME,
+                escapeHtml(collectorFirstName),
+                escapeHtml(reviewerName),
+                escapeHtml(projectName),
+                escapeHtml(departmentName),
+                escapeHtml(controlCode),
+                escapeHtml(controlName),
+                escapeHtml(tasksUrl),
+                PRIMARY_COLOR,
+                APP_NAME, COMPANY_NAME
+        );
+    }
+
     private static String escapeHtml(String value) {
         if (value == null) {
             return "";
