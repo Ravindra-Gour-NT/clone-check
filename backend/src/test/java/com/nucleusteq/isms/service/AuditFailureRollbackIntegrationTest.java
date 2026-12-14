@@ -66,6 +66,8 @@ class AuditFailureRollbackIntegrationTest {
         ProjectTemplateRequest request = ProjectTemplateRequest.builder()
                 .name(templateName)
                 .framework("SOC2")
+                .version("1.0")
+                .description("Audit rollback test template")
                 .controlLibraryIds(null)
                 .build();
         doThrow(new DataIntegrityViolationException("forced audit insert failure"))

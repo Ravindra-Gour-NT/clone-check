@@ -262,20 +262,42 @@ class ProjectAllocationServiceTest {
         ProjectUpdateRequest req = ProjectUpdateRequest.builder()
                 .name("New Name")
                 .description("Updated desc")
-                .status("SUSPENDED")
+                .status("INACTIVE")
                 .build();
 
         ProjectResponse response = allocationService.updateProject(1L, 80L, req);
 
         assertThat(response.getName()).isEqualTo("New Name");
-        assertThat(response.getStatus()).isEqualTo("SUSPENDED");
+        assertThat(response.getStatus()).isEqualTo("INACTIVE");
         assertThat(response.getTotalControls()).isEqualTo(5);
         assertThat(response.getActiveControls()).isEqualTo(4);
         assertThat(response.getDisabledControls()).isEqualTo(1);
     }
 
     @Test
-    void archiveProject_setsStatusArchived() {
+    void updateProject_normalizesLegacyStatusToInactive() {
+        Project existing = Project.builder()
+                .id(81L)
+                .organization(activeOrg)
+                .name("Legacy Project")
+                .status("ARCHIVED")
+                .createdBy(portalAdmin)
+                .build();
+        when(projectRepository.findById(81L)).thenReturn(Optional.of(existing));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProjectUpdateRequest request = ProjectUpdateRequest.builder()
+                .name("Legacy Project")
+                .build();
+
+        ProjectResponse response = allocationService.updateProject(1L, 81L, request);
+
+        assertThat(existing.getStatus()).isEqualTo("INACTIVE");
+        assertThat(response.getStatus()).isEqualTo("INACTIVE");
+    }
+
+    @Test
+    void archiveProject_setsStatusInactive() {
         Project existing = Project.builder()
                 .id(90L)
                 .organization(activeOrg)
@@ -288,7 +310,7 @@ class ProjectAllocationServiceTest {
         allocationService.archiveProject(1L, 90L);
 
         verify(authorizationService).validateRole(UserRoleType.PORTAL_ADMIN);
-        assertThat(existing.getStatus()).isEqualTo("ARCHIVED");
+        assertThat(existing.getStatus()).isEqualTo("INACTIVE");
         verify(projectRepository).save(existing);
     }
 }

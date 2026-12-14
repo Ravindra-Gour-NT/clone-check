@@ -5,7 +5,6 @@ import { Button } from "../../components/button/Button.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { AddControlModal } from "../../components/add-control-modal/AddControlModal.jsx"
 import { ControlsTable } from "../../components/controls-table/ControlsTable.jsx"
-import { DeleteConfirmationModal } from "../../components/delete-confirmation-modal/DeleteConfirmationModal.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
@@ -16,9 +15,8 @@ import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js"
 import { getAllPolicies } from "../../service/policyApi.js"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
-import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 
-const DELETE_FORM_EMPTY = { reasonForDeletion: "" }
+const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
 const PAGE_SIZE = 10
 
 function normalizeControlFromApi(d) {
@@ -26,7 +24,6 @@ function normalizeControlFromApi(d) {
     id: d.id,
     controlCode: d.controlCode ?? null,
     title: d.controlStatement,
-    description: d.controlDefinition ?? d.description ?? "",
     familyId: d.controlFamilyId,
     tscId: d.trustServicesCriteriaId,
     policyId: d.policyId ?? null,
@@ -49,7 +46,6 @@ const EMPTY_CONTROLS = []
 export function ControlsContent() {
   const claims = getAuthClaims()
   const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
-  const isOrgAdmin = hasAnyRole(claims, "ORG_ADMIN") && !isPortalAdmin
   const isDepartmentHead =
     hasAnyRole(claims, "DEPT_HEAD") &&
     !hasAnyRole(claims, "ORG_ADMIN", "ADMIN", "PORTAL_ADMIN")
@@ -77,16 +73,15 @@ export function ControlsContent() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    async function load() {
+    async function loadCatalogOptions() {
       try {
-        const controlsRes = await getControls()
-        setControlsList(sortByCreatedAtDescending(controlsRes).map(normalizeControlFromApi))
         const catalogResults = await Promise.allSettled([
           getAllControlFamilies(),
           getAllCriteria(),
           getAllPolicies(),
         ])
         if (cancelled) return
+
         const failures = []
         const readList = (result, label) => {
           if (result.status === "rejected") {
@@ -102,11 +97,6 @@ export function ControlsContent() {
         const familiesRes = readList(catalogResults[0], "Control Families")
         const criteriaRes = readList(catalogResults[1], "Trust Service Criteria")
         const policiesRes = readList(catalogResults[2], "Policies")
-        if (Array.isArray(controlsRes)) {
-          const list = sortByCreatedAtDescending(controlsRes).map(normalizeControlFromApi)
-          setControlsList(list)
-          setStatusByRow(Object.fromEntries(list.map((c) => [c.id, c.isActive])))
-        }
         setApiFamilies(familiesRes.map((f) => ({
           id: f.controlFamilyId ?? f.id,
           title: f.name,
@@ -128,13 +118,43 @@ export function ControlsContent() {
           setToastVisible(true)
         }
       } catch (err) {
-        console.error("Failed to load controls", err)
+        if (!cancelled) {
+          console.error("Failed to load control catalog options", err)
+          setToastMessage("Control catalog options could not be loaded.")
+          setToastVisible(true)
+        }
       } finally {
         if (!cancelled) setCatalogOptionsLoading(false)
-        if (!cancelled) setLoading(false)
       }
     }
-    load()
+
+    async function loadControls() {
+      try {
+        const controlsRes = await getControls()
+        if (cancelled) return
+        if (!Array.isArray(controlsRes)) {
+          throw new Error("The controls response was not a list.")
+        }
+        const list = controlsRes.map(normalizeControlFromApi)
+        setControlsList(list)
+        setStatusByRow(Object.fromEntries(list.map((control) => [
+          control.id,
+          control.isActive,
+        ])))
+        setLoading(false)
+        void loadCatalogOptions()
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load controls", error)
+          setToastMessage(error?.message || "Failed to load controls.")
+          setToastVisible(true)
+          setLoading(false)
+          setCatalogOptionsLoading(false)
+        }
+      }
+    }
+
+    loadControls()
     return () => { cancelled = true }
   }, [])
 
@@ -175,9 +195,6 @@ export function ControlsContent() {
       Boolean(claims.organizationId) &&
         Number(control.createdByOrganizationId) === Number(claims.organizationId))
   }
-  const canManageControlEvidence = (control) =>
-    !isPortalAdmin &&
-    (isOrgAdmin || (isDepartmentHead && canManageControl(control)))
 
   const familyLookup = useMemo(() => {
     const fromApi = Object.fromEntries(apiFamilies.map((f) => [f.id, f.title]))
@@ -221,7 +238,7 @@ export function ControlsContent() {
     try {
       const created = await createControl(payload)
       const normalized = normalizeControlFromApi(created)
-      setControlsList((prev) => sortByCreatedAtDescending([...prev, normalized]))
+      setControlsList((prev) => [...prev, normalized])
       setStatusByRow((prev) => ({ ...prev, [normalized.id]: normalized.isActive}))
       setToastMessage("Control added successfully.")
       setToastVisible(true)
@@ -246,7 +263,7 @@ export function ControlsContent() {
     try {
       const list = await getControls()
       if (Array.isArray(list)) {
-        setControlsList(sortByCreatedAtDescending(list).map(normalizeControlFromApi))
+        setControlsList(list.map(normalizeControlFromApi))
         setStatusByRow((prev) => {
           const next = { ...prev }
           list.forEach((c) => {
@@ -298,13 +315,18 @@ export function ControlsContent() {
     if (deleteFormErrors[field]) setDeleteFormErrors((prev) => ({ ...prev, [field]: null }))
   }
 
+  const confirmValue = itemToDelete ? (itemToDelete.controlCode ?? String(itemToDelete.id ?? "")) : ""
+  const deleteVerificationMatch =
+    itemToDelete && (deleteForm.confirmName.trim() === confirmValue.trim())
   const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
-  const canConfirmDelete = deleteReasonFilled
+  const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
 
   const handleConfirmDelete = async () => {
     if (!itemToDelete || !canManageControl(itemToDelete)) return
     const err = {}
     if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
+    if (deleteForm.confirmName.trim() !== confirmValue.trim())
+      err.confirmName = "Control ID must match exactly"
     setDeleteFormErrors(err)
     if (Object.keys(err).length > 0) return
     try {
@@ -392,8 +414,6 @@ export function ControlsContent() {
             onDelete={openDeleteDrawer}
             isDeleteDisabled={isDeleteDisabled}
             canManageRow={canManageControl}
-            canManageEvidenceRow={canManageControlEvidence}
-            showEvidencePercent={hasAnyRole(claims, "ORG_ADMIN")}
           />
 
           <Pagination
@@ -441,23 +461,73 @@ export function ControlsContent() {
         controlId={controlForEvidence?.id}
         controlCode={controlForEvidence?.controlCode}
         onEvidenceUpdated={refreshControlsAfterEvidence}
-        projectScoped={isOrgAdmin}
       />
 
-      <DeleteConfirmationModal
+      <Drawer
         open={deleteDrawerOpen}
         onClose={closeDeleteDrawer}
-        title={itemToDelete ? `Delete "${itemToDelete.title}"?` : "Delete Control"}
-        description={itemToDelete
-          ? `Deleting "${itemToDelete.title}" (${itemToDelete.controlCode ?? itemToDelete.id}) will permanently remove this control. This action cannot be undone.`
-          : ""}
-        reason={deleteForm.reasonForDeletion}
-        onReasonChange={(value) => handleDeleteFormChange("reasonForDeletion", value)}
-        reasonError={deleteFormErrors.reasonForDeletion}
-        reasonInputId="control-delete-reason"
-        onConfirm={handleConfirmDelete}
-        confirmDisabled={!canConfirmDelete}
-      />
+        title="Delete Control"
+        variant="danger"
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeDeleteDrawer}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleConfirmDelete} disabled={!canConfirmDelete}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        {itemToDelete && (
+          <>
+            <div className="drawer-danger-alert" role="alert">
+              Deleting this Control will remove it permanently. This action cannot be undone.
+            </div>
+
+            <div className="drawer-field-group-label">Type the Control ID to confirm</div>
+            <div className="drawer-field">
+              <input
+                type="text"
+                id="control-delete-confirm"
+                className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
+                value={deleteForm.confirmName}
+                onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
+                placeholder={itemToDelete.controlCode ? `e.g. ${itemToDelete.controlCode}` : "Type the Control ID exactly"}
+                aria-invalid={!!deleteFormErrors.confirmName}
+                aria-describedby={deleteFormErrors.confirmName ? "control-delete-confirm-error" : undefined}
+              />
+              {deleteFormErrors.confirmName && (
+                <span id="control-delete-confirm-error" className="drawer-field-error">
+                  {deleteFormErrors.confirmName}
+                </span>
+              )}
+            </div>
+
+            <div className={`drawer-field ${deleteForm.reasonForDeletion ? "drawer-field--float" : ""}`}>
+              <label className="drawer-field-label" htmlFor="control-delete-reason">
+                Reason for Deletion <span className="modal-required">*</span>
+              </label>
+              <textarea
+                id="control-delete-reason"
+                className={`drawer-input drawer-textarea ${deleteFormErrors.reasonForDeletion ? "drawer-field--error" : ""}`}
+                value={deleteForm.reasonForDeletion}
+                onChange={(e) => handleDeleteFormChange("reasonForDeletion", e.target.value)}
+                placeholder=" "
+                rows={3}
+                aria-required="true"
+                aria-invalid={!!deleteFormErrors.reasonForDeletion}
+                aria-describedby={deleteFormErrors.reasonForDeletion ? "control-delete-reason-error" : undefined}
+              />
+              {deleteFormErrors.reasonForDeletion && (
+                <span id="control-delete-reason-error" className="drawer-field-error">
+                  {deleteFormErrors.reasonForDeletion}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </Drawer>
 
       <Toast
         message={toastMessage}

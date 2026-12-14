@@ -25,8 +25,10 @@ public class ProjectTemplateRequest {
     private String framework;
 
     @Size(max = 50, message = "Version must not exceed 50 characters")
+    @NotBlank(message = "Version is required")
     private String version;
 
+    @NotBlank(message = "Description is required")
     private String description;
 
     @Builder.Default

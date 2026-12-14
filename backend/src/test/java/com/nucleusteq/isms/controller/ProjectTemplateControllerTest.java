@@ -19,6 +19,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -113,6 +114,7 @@ class ProjectTemplateControllerTest {
                                   "name": "ISO 27001 Standard",
                                   "framework": "ISO27001",
                                   "version": "2022",
+                                  "description": "ISO 27001 template",
                                   "controlLibraryIds": []
                                 }
                                 """))
@@ -122,6 +124,22 @@ class ProjectTemplateControllerTest {
                 .andExpect(jsonPath("$.data.name").value("ISO 27001 Standard"));
 
         verify(templateService).create(any(ProjectTemplateRequest.class));
+    }
+
+    @Test
+    void createTemplateRequiresVersionAndDescription() throws Exception {
+        mockMvc.perform(post("/api/v1/templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Incomplete Template",
+                                  "framework": "SOC2",
+                                  "controlLibraryIds": []
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(templateService, never()).create(any(ProjectTemplateRequest.class));
     }
 
     @Test

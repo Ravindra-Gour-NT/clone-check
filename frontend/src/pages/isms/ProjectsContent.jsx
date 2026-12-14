@@ -1,29 +1,32 @@
-import React, { useCallback, useEffect, useState } from "react"
+import React, { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
+import { Toggle } from "../../components/toggle/Toggle.jsx"
+import { SearchableSelect } from "../../components/searchable-select/SearchableSelect.jsx"
 import { CustomProjectModal } from "../../components/custom-project-modal/CustomProjectModal.jsx"
 import iconPencil from "../../assets/icons/pencil.svg"
-import iconTrash from "../../assets/icons/trash.svg"
-import { getOrganizations } from "../../service/OrganizationApi.js"
+import { getOrganizationsPage } from "../../service/OrganizationApi.js"
 import {
   getProjects,
   projectApi,
 } from "../../service/projectApi.js"
 import { templateApi } from "../../service/templateApi.js"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
+import "../../components/controls-table/controls-table.css"
 import "./projects-content.css"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 10
 const PROJECT_STATUS_FILTERS = [
+  { value: "ALL", label: "All" },
   { value: "ACTIVE", label: "Active" },
   { value: "INACTIVE", label: "Inactive" },
-  { value: "ALL", label: "All" },
 ]
+
 const EMPTY_FORM = {
   organizationId: "",
   templateId: "",
@@ -33,6 +36,21 @@ const EMPTY_FORM = {
 
 function getErrorMessage(error, fallback) {
   return error?.response?.data?.message ?? error?.message ?? fallback
+}
+
+function normalizeProjectStatus(status) {
+  return String(status ?? "").toUpperCase() === "ACTIVE" ? "ACTIVE" : "INACTIVE"
+}
+
+function formatProjectDate(value) {
+  if (!value) return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
 }
 
 export function ProjectsContent() {
@@ -47,12 +65,14 @@ export function ProjectsContent() {
   const [organizations, setOrganizations] = useState([])
   const [organizationSearchQuery, setOrganizationSearchQuery] = useState("")
   const [templates, setTemplates] = useState([])
+  const [assignmentOptionsLoaded, setAssignmentOptionsLoaded] = useState(false)
+  const [organizationSearchLoading, setOrganizationSearchLoading] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)
   const [editingProject, setEditingProject] = useState(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState("ACTIVE")
+  const [statusFilter, setStatusFilter] = useState("ALL")
   const [loading, setLoading] = useState(true)
   const [projectsLoadFailed, setProjectsLoadFailed] = useState(false)
   const [optionsLoading, setOptionsLoading] = useState(false)
@@ -64,13 +84,13 @@ export function ProjectsContent() {
   const [toastMessage, setToastMessage] = useState("")
   const [toastVisible, setToastVisible] = useState(false)
   const [customProjectModalOpen, setCustomProjectModalOpen] = useState(false)
-  const filteredOrganizations = organizations.filter((organization) =>
-    String(organization.name ?? organization.organization?.name ?? "")
-      .toLowerCase()
-      .includes(organizationSearchQuery.trim().toLowerCase())
-  )
+  const projectRequestSequence = useRef(0)
+  const organizationSearchSequence = useRef(0)
+  const lastOrganizationSearch = useRef("")
+  const [updatingProjectIds, setUpdatingProjectIds] = useState(() => new Set())
 
   const loadProjects = useCallback(async (pageNumber, query, status) => {
+    const requestId = ++projectRequestSequence.current
     setLoading(true)
     setProjectsLoadFailed(false)
     setErrorMessage("")
@@ -82,19 +102,28 @@ export function ProjectsContent() {
         search: query,
         status,
       })
+      if (requestId !== projectRequestSequence.current) return
       const content = Array.isArray(response) ? response : response.content ?? []
+      const lastPage = Array.isArray(response)
+        ? 1
+        : Math.max(1, response.totalPages ?? 1)
+      setTotalPages(lastPage)
+      if (pageNumber > lastPage) {
+        setPage(lastPage)
+        return
+      }
       setProjects(content)
-      setTotalPages(Array.isArray(response) ? 1 : Math.max(1, response.totalPages ?? 1))
       setTotalProjects(
         Array.isArray(response)
           ? response.length
           : response.totalElements ?? content.length
       )
     } catch (error) {
+      if (requestId !== projectRequestSequence.current) return
       setProjectsLoadFailed(true)
       setErrorMessage(getErrorMessage(error, "Could not load projects."))
     } finally {
-      setLoading(false)
+      if (requestId === projectRequestSequence.current) setLoading(false)
     }
   }, [])
 
@@ -120,11 +149,13 @@ export function ProjectsContent() {
     setErrorMessage("")
     try {
       const [organizationPage, templateList] = await Promise.all([
-        getOrganizations({ page: 0, size: 10000, status: "ALL" }),
+        getOrganizationsPage({ page: 0, size: 10, status: "ACTIVE" }),
         templateApi.getAllTemplates({ activeOnly: true }),
       ])
-      setOrganizations(organizationPage.content)
+      setOrganizations(organizationPage.content ?? [])
       setTemplates(templateList)
+      lastOrganizationSearch.current = ""
+      setAssignmentOptionsLoaded(true)
     } catch (error) {
       setErrorMessage(getErrorMessage(error, "Could not load organization and template options."))
     } finally {
@@ -132,17 +163,57 @@ export function ProjectsContent() {
     }
   }
 
+  useEffect(() => {
+    if (!formOpen || editingProject || !assignmentOptionsLoaded) return undefined
+
+    const query = organizationSearchQuery.trim()
+    if (query.toLocaleLowerCase() === lastOrganizationSearch.current.toLocaleLowerCase()) {
+      setOrganizationSearchLoading(false)
+      return undefined
+    }
+
+    const timeoutId = window.setTimeout(async () => {
+      const requestId = ++organizationSearchSequence.current
+      try {
+        const result = await getOrganizationsPage({
+          page: 0,
+          size: 10,
+          search: query,
+          status: "ACTIVE",
+        })
+        if (requestId !== organizationSearchSequence.current) return
+        setOrganizations(result.content ?? [])
+        lastOrganizationSearch.current = query
+      } catch (error) {
+        if (requestId === organizationSearchSequence.current) {
+          setErrorMessage(getErrorMessage(error, "Could not search organizations."))
+        }
+      } finally {
+        if (requestId === organizationSearchSequence.current) {
+          setOrganizationSearchLoading(false)
+        }
+      }
+    }, 450)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+      organizationSearchSequence.current += 1
+    }
+  }, [assignmentOptionsLoaded, editingProject, formOpen, organizationSearchQuery])
+
   const openCreateForm = async () => {
     setEditingProject(null)
     setForm(EMPTY_FORM)
     setOrganizationSearchQuery("")
     setFormOpen(true)
-    if (organizations.length === 0 || templates.length === 0) {
+    if (!assignmentOptionsLoaded) {
       await loadAssignmentOptions()
     }
   }
 
   const closeForm = () => {
+    organizationSearchSequence.current += 1
+    setOrganizationSearchLoading(false)
     setFormOpen(false)
     setEditingProject(null)
     setForm(EMPTY_FORM)
@@ -153,6 +224,14 @@ export function ProjectsContent() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setErrorMessage("")
+
+    if (
+      !editingProject &&
+      (!form.organizationId || !form.templateId)
+    ) {
+      setErrorMessage("Select an organization and an active project template.")
+      return
+    }
 
     setSaving(true)
 
@@ -197,54 +276,65 @@ export function ProjectsContent() {
       organizationId: String(project.organizationId ?? ""),
       templateId: project.templateId != null ? String(project.templateId) : "",
       name: project.name ?? "",
-      status: project.status ?? "ACTIVE",
+      status: normalizeProjectStatus(project.status),
     })
     setFormOpen(true)
     setErrorMessage("")
   }
 
-  const handleDelete = async (project) => {
+  const handleProjectStatusChange = async (project, isActive) => {
+    if (updatingProjectIds.has(project.id)) return
+
     const confirmed = await dialog.confirm({
-      title: "Archive project?",
-      message: `Archive "${project.name}"? Its controls and evidence will be kept.`,
-      actionLabel: "Archive",
+      title: "Confirm project status change",
+      message: isActive
+        ? `Activate "${project.name}"?`
+        : `Deactivate "${project.name}"? The project, controls, and evidence will be retained.`,
+      actionLabel: "Confirm",
       cancelLabel: "Cancel",
     })
     if (!confirmed) return
 
+    setUpdatingProjectIds((current) => new Set(current).add(project.id))
     setErrorMessage("")
+    const nextStatus = isActive ? "ACTIVE" : "INACTIVE"
     try {
-      // Soft delete: status becomes ARCHIVED, nothing is removed
-      await projectApi.archiveProject(project.organizationId, project.id)
-      setToastMessage("Project archived.")
+      await projectApi.updateProject(project.organizationId, project.id, {
+        name: project.name,
+        status: nextStatus,
+      })
+      if (statusFilter === "ALL" || statusFilter === nextStatus) {
+        setProjects((current) =>
+          current.map((item) =>
+            item.id === project.id ? { ...item, status: nextStatus } : item
+          )
+        )
+      } else {
+        setProjects((current) => current.filter((item) => item.id !== project.id))
+        setTotalProjects((current) => Math.max(0, current - 1))
+      }
+      setToastMessage(`Project ${nextStatus === "ACTIVE" ? "activated" : "deactivated"}.`)
       setToastVisible(true)
       await loadProjects(page, searchTerm, statusFilter)
     } catch (error) {
-      setErrorMessage(getErrorMessage(error, "Could not delete the project."))
+      setErrorMessage(getErrorMessage(error, "Could not update the project status."))
+    } finally {
+      setUpdatingProjectIds((current) => {
+        const next = new Set(current)
+        next.delete(project.id)
+        return next
+      })
     }
   }
 
-  const statusTabs = (
-    <div className="projects-status-tabs" role="tablist" aria-label="Filter projects by status">
-      {PROJECT_STATUS_FILTERS.map((filter) => (
-        <button
-          key={filter.value}
-          type="button"
-          role="tab"
-          aria-selected={statusFilter === filter.value}
-          className={`projects-status-tab ${
-            statusFilter === filter.value ? "projects-status-tab--active" : ""
-          }`}
-          onClick={() => {
-            setPage(1)
-            setStatusFilter(filter.value)
-          }}
-        >
-          {filter.label}
-        </button>
-      ))}
-    </div>
-  )
+  const organizationOptions = organizations.map((organization) => ({
+    value: organization.id,
+    label: organization.name,
+  }))
+  const templateOptions = templates.map((template) => ({
+    value: template.id,
+    label: `${template.name}${template.version ? ` (v${template.version})` : ""}`,
+  }))
 
   if (!canViewProjects) {
     return (
@@ -277,6 +367,22 @@ export function ProjectsContent() {
               maxLength={255}
             />
           </div>
+          <label className="projects-status-filter">
+            Status
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setPage(1)
+                setStatusFilter(event.target.value)
+              }}
+            >
+              {PROJECT_STATUS_FILTERS.map((filter) => (
+                <option key={filter.value} value={filter.value}>
+                  {filter.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {isOrgAdmin && organizationId && (
             <Button variant="primary" onClick={() => setCustomProjectModalOpen(true)}>
               Add Project
@@ -308,15 +414,12 @@ export function ProjectsContent() {
         </div>
       )}
 
-      {loading ? (
+      {loading && projects.length === 0 ? (
         <div className="projects-loading">
           <LoadingSpinner label="Loading projects..." size="large" />
         </div>
-      ) : projectsLoadFailed ? (
-        null
       ) : projects.length === 0 ? (
         <>
-          {statusTabs}
           <div className="isms-content-placeholder">
             {searchTerm
               ? "No projects match your search. Try another term."
@@ -329,7 +432,11 @@ export function ProjectsContent() {
         </>
       ) : (
         <>
-          {statusTabs}
+          {loading && (
+            <div className="projects-refreshing" role="status">
+              Updating projects...
+            </div>
+          )}
           <div className="projects-table-wrapper">
             <table
               className={`controls-table projects-table ${
@@ -342,71 +449,95 @@ export function ProjectsContent() {
                   <th className="projects-table__organization">Organization</th>
                   <th className="projects-table__template">Template</th>
                   <th className="projects-table__status">Status</th>
-                  <th className="projects-table__created-by">Created By</th>
+                  <th className="projects-table__created-at">Created At</th>
                   {isPortalAdmin && (
                     <th className="projects-table__actions">Actions</th>
                   )}
                 </tr>
               </thead>
               <tbody>
-                {projects.map((project) => (
-                  <tr key={project.id}>
-                    <td className="projects-table__project" data-label="Project">
-                      <span className="projects-table__cell-text" title={project.name}>
-                        {project.name}
-                      </span>
-                    </td>
-                    <td className="projects-table__organization" data-label="Organization">
-                      <span
-                        className="projects-table__cell-text"
-                        title={project.organizationName || project.organizationId}
-                      >
-                        {project.organizationName || project.organizationId}
-                      </span>
-                    </td>
-                    <td className="projects-table__template" data-label="Template">
-                      <span
-                        className="projects-table__cell-text"
-                        title={project.templateName || project.templateId}
-                      >
-                        {project.templateName || project.templateId}
-                      </span>
-                    </td>
-                    <td className="projects-table__status" data-label="Status">
-                      <span className="projects-table__cell-text" title={project.status}>
-                        {project.status}
-                      </span>
-                    </td>
-                    <td className="projects-table__created-by" data-label="Created By">
-                      <span
-                        className="projects-table__cell-text"
-                        title={project.createdByUserName || project.createdByUserId}
-                      >
-                        {project.createdByUserName || project.createdByUserId}
-                      </span>
-                    </td>
-                    {isPortalAdmin && (
-                      <td className="projects-table__actions" data-label="Actions">
-                        <div className="projects-row-actions">
-                          <Button
-                            variant="icon"
-                            icon={iconPencil}
-                            aria-label={`Edit ${project.name}`}
-                            title="Edit project"
-                            onClick={() => handleEdit(project)}
-                          />
-                          <Button
-                            variant="icon"
-                            icon={iconTrash}
-                            aria-label={`Archive ${project.name}`}
-                            title="Archive project"
-                            onClick={() => handleDelete(project)}
-                          />
+                {projects.map((project) => {
+                  const status = normalizeProjectStatus(project.status)
+                  const isActive = status === "ACTIVE"
+                  const isUpdatingStatus = updatingProjectIds.has(project.id)
+
+                  return (
+                    <tr key={project.id}>
+                      <td className="projects-table__project" data-label="Project">
+                        <span className="projects-table__cell-text" title={project.name}>
+                          {project.name}
+                        </span>
+                      </td>
+                      <td className="projects-table__organization" data-label="Organization">
+                        <span
+                          className="projects-table__cell-text"
+                          title={project.organizationName || project.organizationId}
+                        >
+                          {project.organizationName || project.organizationId}
+                        </span>
+                      </td>
+                      <td className="projects-table__template" data-label="Template">
+                        <span
+                          className="projects-table__cell-text"
+                          title={project.templateName || project.templateId}
+                        >
+                          {project.templateName || project.templateId}
+                        </span>
+                      </td>
+                      <td className="projects-table__status" data-label="Status">
+                        <div className="projects-status-control" aria-busy={isUpdatingStatus}>
+                          {isPortalAdmin && (
+                            <Toggle
+                              checked={isActive}
+                              disabled={isUpdatingStatus}
+                              onChange={(active) =>
+                                handleProjectStatusChange(project, active)
+                              }
+                              ariaLabel={`${isActive ? "Deactivate" : "Activate"} ${project.name}`}
+                            />
+                          )}
+                          <span
+                            className={`projects-status-label ${
+                              isUpdatingStatus
+                                ? "projects-status-label--updating"
+                                : isActive
+                                  ? "projects-status-label--active"
+                                  : "projects-status-label--inactive"
+                            }`}
+                          >
+                            {isUpdatingStatus
+                              ? "Updating..."
+                              : isActive
+                                ? "Active"
+                                : "Inactive"}
+                          </span>
                         </div>
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      <td className="projects-table__created-at" data-label="Created At">
+                        <time
+                          className="projects-table__cell-text"
+                          dateTime={project.createdAt ?? undefined}
+                          title={project.createdAt ?? ""}
+                        >
+                          {formatProjectDate(project.createdAt)}
+                        </time>
+                      </td>
+                      {isPortalAdmin && (
+                        <td className="projects-table__actions" data-label="Actions">
+                          <div className="projects-row-actions">
+                            <Button
+                              variant="icon"
+                              icon={iconPencil}
+                              aria-label={`Edit ${project.name}`}
+                              title="Edit project"
+                              onClick={() => handleEdit(project)}
+                            />
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -427,7 +558,7 @@ export function ProjectsContent() {
         open={formOpen && isPortalAdmin}
         onClose={closeForm}
         title={editingProject ? "Edit Project" : "Assign Project"}
-        panelClassName="drawer-panel--wide"
+        panelClassName="projects-drawer--compact"
         footer={
           <>
             <Button variant="ghost" onClick={closeForm} disabled={saving}>
@@ -437,7 +568,7 @@ export function ProjectsContent() {
               variant="primary"
               type="submit"
               form="project-assignment-form"
-              disabled={optionsLoading}
+              disabled={optionsLoading || (!editingProject && !assignmentOptionsLoaded)}
               loading={saving}
             >
               {editingProject ? "Save changes" : "Assign project"}
@@ -453,69 +584,49 @@ export function ProjectsContent() {
           <div className="projects-form-grid">
             {!editingProject && (
               <>
-                <label>
-                  Search organizations
-                  <input
-                    type="search"
-                    value={organizationSearchQuery}
-                    onChange={(event) => setOrganizationSearchQuery(event.target.value)}
-                    placeholder="Type an organization name..."
-                    disabled={optionsLoading}
-                    aria-label="Search organizations for project assignment"
-                  />
-                </label>
+                <SearchableSelect
+                  id="assign-project-organization"
+                  label="Organization"
+                  options={organizationOptions}
+                  value={form.organizationId}
+                  onChange={(value) =>
+                    setForm((current) => ({ ...current, organizationId: value }))
+                  }
+                  onSearchChange={(query) => {
+                    organizationSearchSequence.current += 1
+                    const isCurrentSearch =
+                      query.trim().toLocaleLowerCase() ===
+                      lastOrganizationSearch.current.toLocaleLowerCase()
+                    setOrganizationSearchLoading(!isCurrentSearch)
+                    if (!isCurrentSearch) setOrganizations([])
+                    setOrganizationSearchQuery(query)
+                  }}
+                  remoteSearch
+                  loading={organizationSearchLoading}
+                  disabled={optionsLoading}
+                  required
+                  placeholder="Search active organizations..."
+                  emptyMessage="No active organizations found."
+                />
 
-                <label>
-                  Organization
-                  <select
-                    required
-                    value={form.organizationId}
-                    disabled={optionsLoading}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        organizationId: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">Select an organization</option>
-                    {filteredOrganizations.map((organization) => (
-                      <option key={organization.id} value={organization.id}>
-                        {organization.name ?? organization.organization?.name}
-                      </option>
-                    ))}
-                  </select>
-                  {filteredOrganizations.length === 0 && organizationSearchQuery.trim() && (
-                    <small role="status">No organizations match your search.</small>
-                  )}
-                </label>
-
-                <label>
-                  Project template
-                  <select
-                    required
-                    value={form.templateId}
-                    disabled={optionsLoading}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        templateId: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">Select a template</option>
-                    {templates.map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.name} (v{template.version})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SearchableSelect
+                  id="assign-project-template"
+                  label="Project template"
+                  options={templateOptions}
+                  value={form.templateId}
+                  onChange={(value) =>
+                    setForm((current) => ({ ...current, templateId: value }))
+                  }
+                  disabled={optionsLoading}
+                  required
+                  placeholder="Search active templates..."
+                  emptyMessage="No active project templates found."
+                />
               </>
             )}
 
             <label>
-              Project name
+              Project Name
               <input
                 required
                 maxLength={255}
@@ -537,9 +648,20 @@ export function ProjectsContent() {
                   }
                 >
                   <option value="ACTIVE">Active</option>
-                  <option value="SUSPENDED">Suspended</option>
-                  <option value="ARCHIVED">Archived</option>
+                  <option value="INACTIVE">Inactive</option>
                 </select>
+              </label>
+            )}
+
+            {editingProject && (
+              <label>
+                Created At
+                <input
+                  className="projects-readonly-field"
+                  value={formatProjectDate(editingProject.createdAt)}
+                  readOnly
+                  aria-readonly="true"
+                />
               </label>
             )}
           </div>

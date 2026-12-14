@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import com.nucleusteq.isms.service.ControlFamilyService;
 import com.nucleusteq.isms.dto.*;
@@ -15,6 +16,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/control-families")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('ORG_ADMIN', 'PORTAL_ADMIN','DEPT_HEAD')")
 public class ControlFamilyController{
 
     private final ControlFamilyService service;

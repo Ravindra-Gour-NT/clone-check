@@ -29,6 +29,7 @@ export function Table({
   onStatusChange,
   renderActions,
   toggleVariant = "primary",
+  showPagination = true,
 }) {
   const [page, setPage] = useState(1)
   const totalCount = data.length
@@ -116,13 +117,15 @@ export function Table({
         </table>
       </div>
 
-      <Pagination
-        totalLabel={totalLabel}
-        totalCount={totalCount}
-        page={safePage}
-        totalPages={totalPages}
-        onPageChange={setPage}
-      />
+      {showPagination && (
+        <Pagination
+          totalLabel={totalLabel}
+          totalCount={totalCount}
+          page={safePage}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
+      )}
     </>
   )
 }

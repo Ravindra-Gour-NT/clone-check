@@ -380,6 +380,8 @@
 
   .users-search-form .searchbar {
     flex: 1;
+    width: 100%;
+    max-width: 100%;
   }
 }
 .users-reactivation-note {

@@ -11,6 +11,7 @@ import com.nucleusteq.isms.model.ProjectTemplate;
 import com.nucleusteq.isms.model.TemplateControl;
 import com.nucleusteq.isms.utils.AuditConstants;
 import com.nucleusteq.isms.repository.ProjectTemplateRepository;
+import com.nucleusteq.isms.repository.TemplateControlRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -28,6 +30,7 @@ import java.util.stream.Collectors;
 public class ProjectTemplateService {
 
     private final ProjectTemplateRepository templateRepository;
+    private final TemplateControlRepository templateControlRepository;
     private final ControlsLibraryService controlsLibraryService;
     private final AuditService auditService;
 
@@ -49,8 +52,11 @@ public class ProjectTemplateService {
             templates = templateRepository.findAll();
         }
 
+        Map<Long, Integer> controlCounts = getControlCounts(templates);
         return templates.stream()
-                .map(this::mapToResponse)
+                .map(template -> mapToResponse(
+                        template,
+                        controlCounts.getOrDefault(template.getId(), 0)))
                 .collect(Collectors.toList());
     }
 
@@ -67,15 +73,17 @@ public class ProjectTemplateService {
     @Transactional
     public ProjectTemplateDetailResponse create(ProjectTemplateRequest request) {
         log.info("Creating project template: {}", request.getName());
+        String name = request.getName().trim();
+        String version = normalizeVersion(request.getVersion());
 
-        if (templateRepository.existsByName(request.getName().trim())) {
-            throw new DuplicateResourceException("Project template with name '" + request.getName() + "' already exists");
+        if (templateRepository.existsByNameIgnoreCaseAndVersion(name, version)) {
+            throw duplicateTemplateException(name, version);
         }
 
         ProjectTemplate template = ProjectTemplate.builder()
-                .name(request.getName().trim())
+                .name(name)
                 .framework(request.getFramework().trim().toUpperCase())
-                .version(request.getVersion() != null ? request.getVersion().trim() : null)
+                .version(version)
                 .description(trimToNull(request.getDescription()))
                 .isActive(true)
                 .templateControls(new ArrayList<>())
@@ -115,16 +123,17 @@ public class ProjectTemplateService {
         String oldName = template.getName();
         String oldFramework = template.getFramework();
         String oldVersion = template.getVersion();
+        String name = request.getName().trim();
+        String version = normalizeVersion(request.getVersion());
         int oldControlCount = template.getTemplateControls().size();
 
-        if (!template.getName().equalsIgnoreCase(request.getName().trim())
-                && templateRepository.existsByName(request.getName().trim())) {
-            throw new DuplicateResourceException("Project template with name '" + request.getName() + "' already exists");
+        if (templateRepository.existsByNameIgnoreCaseAndVersionAndIdNot(name, version, id)) {
+            throw duplicateTemplateException(name, version);
         }
 
-        template.setName(request.getName().trim());
+        template.setName(name);
         template.setFramework(request.getFramework().trim().toUpperCase());
-        template.setVersion(request.getVersion() != null ? request.getVersion().trim() : null);
+        template.setVersion(version);
         template.setDescription(trimToNull(request.getDescription()));
 
         if (request.getControlLibraryIds() != null) {
@@ -217,6 +226,15 @@ public class ProjectTemplateService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    private static String normalizeVersion(String version) {
+        return version == null || version.isBlank() ? "1.0" : version.trim();
+    }
+
+    private static DuplicateResourceException duplicateTemplateException(String name, String version) {
+        return new DuplicateResourceException(
+                "Project template '" + name + "' with version '" + version + "' already exists");
+    }
+
     private void addControlLinks(ProjectTemplate template, List<ControlsLibrary> controls) {
         for (ControlsLibrary control : controls) {
             template.getTemplateControls().add(TemplateControl.builder()
@@ -228,6 +246,10 @@ public class ProjectTemplateService {
 
     private ProjectTemplateResponse mapToResponse(ProjectTemplate t) {
         int count = t.getTemplateControls() != null ? t.getTemplateControls().size() : 0;
+        return mapToResponse(t, count);
+    }
+
+    private ProjectTemplateResponse mapToResponse(ProjectTemplate t, int controlCount) {
         return ProjectTemplateResponse.builder()
                 .id(t.getId())
                 .name(t.getName())
@@ -235,10 +257,22 @@ public class ProjectTemplateService {
                 .version(t.getVersion())
                 .description(t.getDescription())
                 .isActive(t.getIsActive())
-                .controlCount(count)
+                .controlCount(controlCount)
                 .createdAt(t.getCreatedAt())
                 .updatedAt(t.getUpdatedAt())
                 .build();
+    }
+
+    private Map<Long, Integer> getControlCounts(List<ProjectTemplate> templates) {
+        if (templates.isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
+        return templateControlRepository.countControlsByTemplateIds(
+                        templates.stream().map(ProjectTemplate::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> ((Number) row[0]).longValue(),
+                        row -> ((Number) row[1]).intValue()));
     }
 
     private ProjectTemplateDetailResponse mapToDetailResponse(ProjectTemplate t) {

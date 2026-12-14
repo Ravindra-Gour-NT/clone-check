@@ -11,8 +11,7 @@ function Dashboard() {
   const [stats, setStats] = useState({
     totalControls: 0,
     activeControls: 0,
-    inactiveControls: 0,
-    evidenceCompleted: 0
+    inactiveControls: 0
   })
   const organizationName =
     userObj?.organizationName ??
@@ -36,16 +35,10 @@ function Dashboard() {
       const activeControls = controls.filter(c => c.isActive === true).length
       const inactiveControls = controls.filter(c => c.isActive === false).length
 
-      const evidenceCompleted = controls.filter(
-          c => c.evidencePointCount > 0 &&
-              c.evidencePointsWithFileCount === c.evidencePointCount
-      ).length
-
       setStats({
         totalControls,
         activeControls,
-        inactiveControls,
-        evidenceCompleted
+        inactiveControls
       })
 
     } catch (err) {
@@ -86,11 +79,6 @@ function Dashboard() {
                 <article className="metric-card">
                   <h2>Inactive Controls</h2>
                   <p>{stats.inactiveControls}</p>
-                </article>
-
-                <article className="metric-card">
-                  <h2>Evidence Completed</h2>
-                  <p>{stats.evidenceCompleted}</p>
                 </article>
 
               </section>

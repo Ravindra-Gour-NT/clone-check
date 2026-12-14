@@ -22,12 +22,19 @@ import com.nucleusteq.isms.validation.OrganizationOnboardingValidation;
 import com.nucleusteq.isms.validation.PasswordPolicy;
 import com.nucleusteq.isms.exceptionhandler.*;
 import com.nucleusteq.isms.enums.Status;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -174,6 +181,113 @@ public class OrganizationOnboardingService {
         log.info("Successfully fetched {} organizations", organizations.size());
 
         return organizations;
+    }
+
+    @Transactional(readOnly = true)
+    public OrganizationPageResponse getOrganizationsPage(
+            String search, String status, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        Status selectedStatus = parseStatusFilter(status);
+        Pageable pageable = PageRequest.of(
+                safePage,
+                safeSize,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+
+        Page<Organization> organizations = organizationRepository.findAll(
+                organizationSpecification(search, selectedStatus),
+                pageable);
+
+        long totalCount = 0;
+        long activeCount = 0;
+        long inactiveCount = 0;
+        for (Object[] result : organizationRepository.countOrganizationsByStatus()) {
+            Status organizationStatus = (Status) result[0];
+            long count = ((Number) result[1]).longValue();
+            totalCount += count;
+            if (organizationStatus == Status.ACTIVE) {
+                activeCount = count;
+            } else if (organizationStatus == Status.INACTIVE) {
+                inactiveCount = count;
+            }
+        }
+
+        return OrganizationPageResponse.builder()
+                .content(organizations.getContent().stream()
+                        .map(this::toOrganizationSummary)
+                        .toList())
+                .page(organizations.getNumber())
+                .size(organizations.getSize())
+                .totalElements(organizations.getTotalElements())
+                .totalPages(organizations.getTotalPages())
+                .organizationCount(totalCount)
+                .activeCount(activeCount)
+                .inactiveCount(inactiveCount)
+                .build();
+    }
+
+    private Specification<Organization> organizationSpecification(
+            String search, Status status) {
+        return (root, query, criteriaBuilder) -> {
+                var predicates = new ArrayList<Predicate>();
+            if (status != null) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), status));
+            }
+
+            String normalizedSearch = search == null ? "" : search.trim();
+            if (!normalizedSearch.isEmpty()) {
+                String searchPattern = "%"
+                        + normalizedSearch.toLowerCase(Locale.ROOT)
+                        .replace("\\", "\\\\")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_")
+                        + "%";
+                var matchingFields = new ArrayList<Predicate>();
+                matchingFields.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("name")),
+                        searchPattern,
+                        '\\'));
+                matchingFields.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("planType").as(String.class)),
+                        searchPattern,
+                        '\\'));
+                matchingFields.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("status").as(String.class)),
+                        searchPattern,
+                        '\\'));
+                try {
+                    matchingFields.add(criteriaBuilder.equal(
+                            root.get("id"), Long.parseLong(normalizedSearch)));
+                } catch (NumberFormatException ignored) {
+                    // A non-numeric search term cannot match the numeric ID.
+                }
+                predicates.add(criteriaBuilder.or(
+                        matchingFields.toArray(new Predicate[0])));
+            }
+            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    private Status parseStatusFilter(String status) {
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+            return null;
+        }
+        try {
+            return Status.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(
+                    "Status must be ALL, ACTIVE, or INACTIVE", exception);
+        }
+    }
+
+    private OrganizationSummaryResponse toOrganizationSummary(Organization organization) {
+        return OrganizationSummaryResponse.builder()
+                .id(organization.getId())
+                .name(organization.getName())
+                .planType(organization.getPlanType().name())
+                .status(organization.getStatus().name())
+                .createdAt(organization.getCreatedAt())
+                .build();
     }
 
     // Get organization by ID

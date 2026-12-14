@@ -1,5 +1,6 @@
 import React, {useEffect, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
+import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
 import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
 import { DeleteConfirmationModal } from "../../components/delete-confirmation-modal/DeleteConfirmationModal.jsx"
@@ -70,13 +71,18 @@ export function ControlFamiliesContent() {
   const [deleteFormErrors, setDeleteFormErrors] = useState({})
 
   const [searchQuery, setSearchQuery] = useState("")
-  const filteredFamilies = searchQuery.trim()
-    ? familiesList.filter(
-        (row) =>
-          (row.title || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-          (row.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : familiesList
+  const [statusFilter, setStatusFilter] = useState("all")
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const filteredFamilies = familiesList.filter((row) => {
+    const matchesSearch =
+      !normalizedSearch ||
+      (row.title || "").toLowerCase().includes(normalizedSearch) ||
+      (row.description || "").toLowerCase().includes(normalizedSearch)
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" ? row.status : !row.status)
+    return matchesSearch && matchesStatus
+  })
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
@@ -294,13 +300,23 @@ export function ControlFamiliesContent() {
         <div>
           <h2 className="tsc-title">Control Families</h2>
         </div>
-        <div className="tsc-header-actions">
+        <div className="tsc-header-actions catalog-status-toolbar">
           <Searchbar
             placeholder="Search Control Families"
             value={searchQuery}
             onChange={setSearchQuery}
             aria-label="Search Control Families"
           />
+          <select
+            className="controls-status-filter"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter by Status"
+          >
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
           {canCreateCatalog && (
             <Button
               variant="primary"
@@ -314,6 +330,7 @@ export function ControlFamiliesContent() {
       </div>
 
       <Table
+        key={`${searchQuery}:${statusFilter}`}
         columns={COLUMNS}
         data={filteredFamilies}
         getRowId={(r) => r.id}

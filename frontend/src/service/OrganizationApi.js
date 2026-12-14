@@ -78,9 +78,9 @@ function unwrapResponse(data) {
 }
 
 function normalizeStatus(status) {
-  return String(status || "ACTIVE").toUpperCase() === "INACTIVE"
-    ? "INACTIVE"
-    : "ACTIVE"
+  return String(status || "").toUpperCase() === "ACTIVE"
+    ? "ACTIVE"
+    : "INACTIVE"
 }
 
 function readMockOrganizations() {
@@ -211,34 +211,90 @@ export async function getOrganizations(params = {}) {
   }
 }
 
+export async function getOrganizationsPage(params = {}) {
+  const page = Math.max(0, Number(params.page ?? 0))
+  const size = Math.max(1, Math.min(100, Number(params.size ?? 10)))
+  const search = String(params.search ?? "").trim()
+  const status = params.status ?? "ALL"
+
+  if (!USE_MOCK_DATA) {
+    const key = `${CACHE_PREFIX_ORGS}_page:p${page}:s${size}:st${status}:q${search}`
+    return getCached(key, async () => {
+      const { data } = await api.get("/api/organizations/page", {
+        params: {
+          page,
+          size,
+          search,
+          status,
+        },
+      })
+      const result = unwrapResponse(data)
+      return {
+        ...normalizePage(result, page, size),
+        organizationCount: Number(result?.organizationCount ?? 0),
+        activeCount: Number(result?.activeCount ?? 0),
+        inactiveCount: Number(result?.inactiveCount ?? 0),
+      }
+    })
+  }
+
+  await delay()
+  const organizations = readMockOrganizations()
+  const query = search.toLowerCase()
+  const filtered = organizations.filter((org) => {
+    const matchesStatus =
+      status === "ALL" || normalizeStatus(org.status) === status
+    const adminName = [
+      org.orgAdmin?.firstName,
+      org.orgAdmin?.middleName,
+      org.orgAdmin?.lastName,
+    ].filter(Boolean).join(" ")
+    const searchable = [
+      org.id,
+      org.name,
+      org.planType,
+      org.status,
+      org.contact?.name,
+      org.contact?.email,
+      org.address?.city,
+      org.address?.country,
+      org.orgAdmin?.email,
+      adminName,
+    ]
+    return matchesStatus && (
+      !query || searchable.some((value) =>
+        String(value ?? "").toLowerCase().includes(query)
+      )
+    )
+  })
+  const start = page * size
+  const summary = organizations.reduce((counts, org) => {
+    counts.organizationCount += 1
+    if (normalizeStatus(org.status) === "ACTIVE") counts.activeCount += 1
+    else counts.inactiveCount += 1
+    return counts
+  }, { organizationCount: 0, activeCount: 0, inactiveCount: 0 })
+
+  return {
+    content: filtered.slice(start, start + size),
+    page,
+    size,
+    totalElements: filtered.length,
+    totalPages: Math.max(1, Math.ceil(filtered.length / size)),
+    ...summary,
+  }
+}
+
 /**
  * READ: Summary counts.
  */
 export async function getOrganizationSummary() {
-  const organizations = USE_MOCK_DATA
-    ? readMockOrganizations()
-    : (
-        await getOrganizations({
-          page: 0,
-          size: 10000,
-          status: "ALL",
-        })
-      ).content
-
-  return organizations.reduce(
-    (summary, org) => {
-      summary.total += 1
-
-      if (normalizeStatus(org.status) === "ACTIVE") {
-        summary.active += 1
-      } else {
-        summary.inactive += 1
-      }
-
-      return summary
-    },
-    { total: 0, active: 0, inactive: 0 }
-  )
+  const page = await getOrganizationsPage({ page: 0, size: 1 })
+  return {
+    total: page.organizationCount,
+    active: page.activeCount,
+    inactive: page.inactiveCount,
+  }
 }
 
 /**

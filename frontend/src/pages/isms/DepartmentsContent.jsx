@@ -505,7 +505,7 @@ export function DepartmentsContent() {
       </div>
 
       {/* Department table */}
-      {loading ? (
+      {loading && departments.length === 0 ? (
         <div className="departments-state">
           <LoadingSpinner label="Loading departments..." size="large" />
         </div>

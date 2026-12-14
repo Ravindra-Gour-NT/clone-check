@@ -1,0 +1,94 @@
+.searchable-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.searchable-select__required {
+  color: #b91c1c;
+}
+
+.searchable-select__control {
+  position: relative;
+}
+
+.searchable-select__control input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 34px 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
+.searchable-select__control input:focus {
+  border-color: var(--color-primary-110, #991b1b);
+  outline: 2px solid var(--color-primary-muted, #fee2e2);
+}
+
+.searchable-select__control input:disabled {
+  background: #f8fafc;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.searchable-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  stroke: #64748b;
+  stroke-width: 1.7;
+  transform: translateY(-50%);
+}
+
+.searchable-select__listbox {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 15rem;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.searchable-select__option {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #1e293b;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.searchable-select__option:hover,
+.searchable-select__option.is-active,
+.searchable-select__option[aria-selected="true"] {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.searchable-select__message {
+  padding: 10px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 400;
+}

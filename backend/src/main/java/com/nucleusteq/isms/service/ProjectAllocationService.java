@@ -5,6 +5,7 @@ import com.nucleusteq.isms.dto.project.ProjectAllotRequest;
 import com.nucleusteq.isms.dto.project.ProjectResponse;
 import com.nucleusteq.isms.dto.project.ProjectUpdateRequest;
 import com.nucleusteq.isms.enums.Status;
+import com.nucleusteq.isms.enums.ProjectStatus;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.DuplicateResourceException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
@@ -323,9 +324,9 @@ public class ProjectAllocationService {
         if (request.getDescription() != null) {
             project.setDescription(request.getDescription());
         }
-        if (request.getStatus() != null) {
-            project.setStatus(request.getStatus());
-        }
+        project.setStatus(ProjectStatus.fromStoredValue(
+                request.getStatus() != null ? request.getStatus() : project.getStatus()
+        ).name());
 
         project = projectRepository.save(project);
         auditService.record(
@@ -358,7 +359,7 @@ public class ProjectAllocationService {
 
     /**
      * Archive (soft-delete) a project. Only Portal Admin can archive a project.
-     * This sets status = ARCHIVED but does NOT delete any project_controls.
+     * This sets status = INACTIVE but does NOT delete any project_controls.
      */
     @Transactional
     public void archiveProject(Long orgId, Long projectId) {
@@ -373,7 +374,7 @@ public class ProjectAllocationService {
         }
 
         String previousStatus = project.getStatus();
-        project.setStatus("ARCHIVED");
+        project.setStatus(ProjectStatus.INACTIVE.name());
         projectRepository.save(project);
         auditService.record(
                 AuditConstants.ENTITY_PROJECT,
@@ -384,7 +385,7 @@ public class ProjectAllocationService {
                 AuditService.values("status", previousStatus),
                 AuditService.values("status", project.getStatus())
         );
-        log.info("Archived project id={} for org id={}", projectId, orgId);
+        log.info("Deactivated project id={} for org id={}", projectId, orgId);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -421,7 +422,7 @@ public class ProjectAllocationService {
                 .name(project.getName())
                 .description(project.getDescription())
                 .targetFramework(project.getTargetFramework())
-                .status(project.getStatus())
+                .status(ProjectStatus.fromStoredValue(project.getStatus()).name())
                 .totalControls(total)
                 .activeControls(active)
                 .disabledControls(disabled)

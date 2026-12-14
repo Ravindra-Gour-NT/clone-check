@@ -81,14 +81,41 @@
   margin-bottom: var(--space-24);
 }
 
+.isms-dashboard__metrics--org-admin {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.isms-dashboard__metric-card {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.isms-dashboard__metric-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-primary-100);
+  box-shadow: 0 6px 16px var(--shadow-medium);
+}
+
+.isms-dashboard__metric-card:focus-visible {
+  outline: 2px solid var(--color-primary-110);
+  outline-offset: 3px;
+}
+
 @media (max-width: 1024px) {
-  .isms-dashboard__metrics {
+  .isms-dashboard__metrics,
+  .isms-dashboard__metrics--org-admin {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (max-width: 560px) {
-  .isms-dashboard__metrics {
+  .isms-dashboard__metrics,
+  .isms-dashboard__metrics--org-admin {
     grid-template-columns: 1fr;
   }
 }
@@ -99,6 +126,21 @@
   border-radius: var(--radius-xl);
   padding: var(--space-20);
   box-shadow: 0 var(--space-2) var(--space-8) var(--shadow-light);
+}
+
+.isms-dashboard__panel-card {
+  position: relative;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.isms-dashboard__panel-card:hover {
+  z-index: 1;
+  transform: translateY(-2px) scale(1.04);
+  border-color: var(--color-border-muted);
+  box-shadow: 0 8px 20px var(--shadow-medium);
 }
 
 .isms-dashboard__metric-title {
@@ -168,6 +210,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-16);
+  padding: var(--space-8);
+  border-radius: var(--radius-md);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.isms-dashboard__bar-row:hover {
+  background: var(--color-secondary-05);
+  transform: translateX(2px);
 }
 
 .isms-dashboard__bar-label {
@@ -189,7 +239,11 @@
   background: var(--color-primary-100);
   border-radius: var(--radius-full);
   min-width: 2%;
-  transition: width 0.3s ease;
+  transition: width 0.3s ease, filter 160ms ease;
+}
+
+.isms-dashboard__bar-row:hover .isms-dashboard__bar-fill {
+  filter: brightness(1.06);
 }
 
 .isms-dashboard__bar-pct {
@@ -324,4 +378,17 @@
 
 .isms-dashboard__warnings-list li:last-child {
   border-bottom: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isms-dashboard__panel-card,
+  .isms-dashboard__bar-row,
+  .isms-dashboard__bar-fill {
+    transition: none;
+  }
+
+  .isms-dashboard__panel-card:hover,
+  .isms-dashboard__bar-row:hover {
+    transform: none;
+  }
 }

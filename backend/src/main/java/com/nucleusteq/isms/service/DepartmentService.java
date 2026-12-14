@@ -10,6 +10,7 @@ import com.nucleusteq.isms.model.Department;
 import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.model.OrganizationDepartment;
 import com.nucleusteq.isms.model.User;
+import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
@@ -25,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -129,11 +132,8 @@ public class DepartmentService {
         }
 
         Organization organization = getOrganization(actor);
-        List<DepartmentResponseDto> departments = organizationDepartmentRepository
-                .findAllForOrganization(organization.getId())
-                .stream()
-                .map(this::mapAssignment)
-                .toList();
+        List<DepartmentResponseDto> departments = mapAssignments(
+                organizationDepartmentRepository.findAllForOrganization(organization.getId()));
         log.debug(
                 "Organization departments viewed. organizationId={}, count={}",
                 organization.getId(),
@@ -146,10 +146,9 @@ public class DepartmentService {
     public List<DepartmentResponseDto> getManagedDepartments() {
         User actor = getCurrentReader();
         Organization organization = getOrganization(actor);
-        List<DepartmentResponseDto> departments = organizationDepartmentRepository
-                .findAllForOrganization(organization.getId())
+        List<DepartmentResponseDto> departments = mapAssignments(
+                organizationDepartmentRepository.findAllForOrganization(organization.getId()))
                 .stream()
-                .map(this::mapAssignment)
                 .filter(department -> Boolean.TRUE.equals(department.getActive())
                         && actor.getUserId().equals(department.getHeadUserId()))
                 .toList();
@@ -346,28 +345,73 @@ public class DepartmentService {
     private DepartmentResponseDto mapAssignment(
             OrganizationDepartment assignment
     ) {
-        return mapDepartment(assignment.getDepartment(), assignment);
+        User headUser = assignment.getHeadUser();
+        if (headUser == null) {
+            headUser = userRoleMappingRepository
+                    .findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
+                            assignment.getOrganization().getId(),
+                            assignment.getDepartment().getId(),
+                            List.of("DEPARTMENT_HEAD", "DEPT_HEAD"))
+                    .map(UserRoleMapping::getUser)
+                    .orElse(null);
+        }
+        return mapDepartment(assignment.getDepartment(), assignment, headUser);
     }
 
     private DepartmentResponseDto mapDepartment(
             Department department,
             OrganizationDepartment assignment
     ) {
+        User headUser = assignment == null
+                ? department.getHeadUser()
+                : assignment.getHeadUser();
+        return mapDepartment(department, assignment, headUser);
+    }
+
+    private List<DepartmentResponseDto> mapAssignments(List<OrganizationDepartment> assignments) {
+        List<Long> departmentsWithoutHead = assignments.stream()
+                .filter(assignment -> assignment.getHeadUser() == null)
+                .map(assignment -> assignment.getDepartment().getId())
+                .toList();
+
+        if (departmentsWithoutHead.isEmpty()) {
+            return assignments.stream()
+                    .map(assignment -> mapDepartment(
+                            assignment.getDepartment(), assignment, assignment.getHeadUser()))
+                    .toList();
+        }
+
+        Long organizationId = assignments.get(0).getOrganization().getId();
+        Map<Long, User> roleAssignedHeads = userRoleMappingRepository.findLatestDepartmentHeads(
+                        organizationId,
+                        departmentsWithoutHead,
+                        List.of("DEPARTMENT_HEAD", "DEPT_HEAD"))
+                .stream()
+                .collect(Collectors.toMap(
+                        mapping -> mapping.getDepartment().getId(),
+                        UserRoleMapping::getUser,
+                        (first, ignored) -> first));
+
+        return assignments.stream()
+                .map(assignment -> {
+                    User headUser = assignment.getHeadUser();
+                    if (headUser == null) {
+                        headUser = roleAssignedHeads.get(assignment.getDepartment().getId());
+                    }
+                    return mapDepartment(assignment.getDepartment(), assignment, headUser);
+                })
+                .toList();
+    }
+
+    private DepartmentResponseDto mapDepartment(
+            Department department,
+            OrganizationDepartment assignment,
+            User headUser
+    ) {
         Organization organization = assignment != null
                 ? assignment.getOrganization()
                 : department.getOrganization();
-        User headUser = assignment != null
-                ? assignment.getHeadUser()
-                : department.getHeadUser();
-        if (headUser == null && assignment != null) {
-            headUser = userRoleMappingRepository
-                    .findFirstByOrganization_IdAndDepartment_IdAndRole_NameInOrderByCreatedAtDescIdDesc(
-                            assignment.getOrganization().getId(),
-                            department.getId(),
-                            List.of("DEPARTMENT_HEAD", "DEPT_HEAD"))
-                    .map(mapping -> mapping.getUser())
-                    .orElse(null);
-        }
+        if (headUser == null && assignment == null) headUser = department.getHeadUser();
 
         return DepartmentResponseDto.builder()
                 .id(department.getId())
