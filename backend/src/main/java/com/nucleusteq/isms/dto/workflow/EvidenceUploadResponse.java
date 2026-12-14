@@ -6,8 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Result of uploading an evidence file. Pass {@code fileUrl} and {@code fileName} to
- * {@code submit-evidence} to attach the file to the submission.
+ * Result of uploading a persisted evidence draft.
  */
 @Data
 @NoArgsConstructor
@@ -15,6 +14,9 @@ import lombok.NoArgsConstructor;
 @Builder
 public class EvidenceUploadResponse {
 
+    private Long evidenceId;
+    private Long evidencePointId;
+    private String evidenceType;
     private String fileUrl;
     private String fileName;
     private long sizeBytes;
