@@ -1,30 +1,11 @@
-import React from "react"
+import React, { useState } from "react"
 import { Link } from "react-router-dom"
 import { Button } from "../button/Button.jsx"
-import { DateDisplay } from "../date-display/DateDisplay.jsx"
-import { formatDateTime } from "../../utility/formatDate.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconAttachment from "../../assets/icons/attachment.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import "./controls-table.css"
-
-function ControlDateDisplay({ value }) {
-  const formatted = value ? formatDateTime(value) : ""
-  if (!formatted) return <DateDisplay value={value} />
-
-  const [date, time] = formatted.split(" ")
-  return (
-    <time
-      className="controls-table-date"
-      dateTime={new Date(value).toISOString()}
-      title={formatted}
-    >
-      <span className="controls-table-date-value">{date}</span>
-      <span className="controls-table-time-value">{time}</span>
-    </time>
-  )
-}
 
 /** Evidence % = (evidence points with file attached / total evidence points) * 100. */
 function EvidencePercentBar({ total, withFile }) {
@@ -41,6 +22,29 @@ function EvidencePercentBar({ total, withFile }) {
           style={{ width: `${percent}%` }}
         />
       </div>
+    </div>
+  )
+}
+
+function ControlTitleCell({ title, description }) {
+  const [expanded, setExpanded] = useState(false)
+
+  return (
+    <div className="controls-table-title">
+      <div className={expanded ? "controls-table-title-text" : "controls-table-title-text controls-table-title-text--clamped"}>
+        {title}
+      </div>
+      <button
+        type="button"
+        className="controls-table-title-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((current) => !current)}
+      >
+        {expanded ? "Show less" : "Show full description"}
+      </button>
+      {expanded && description && (
+        <p className="controls-table-title-description">{description}</p>
+      )}
     </div>
   )
 }
@@ -65,6 +69,8 @@ export function ControlsTable({
   onDelete,
   isDeleteDisabled,
   canManageRow = () => true,
+  canManageEvidenceRow = () => true,
+  showEvidencePercent = true,
 }) {
   return (
     <div className="controls-table-wrap">
@@ -76,9 +82,9 @@ export function ControlsTable({
             <th scope="col" className="controls-table-th-family">Control Family</th>
             <th scope="col" className="controls-table-th-tsc">Trust Service Criteria</th>
             <th scope="col" className="controls-table-th-policy">Policy</th>
-            <th scope="col" className="controls-table-th-date">Created Date</th>
-            <th scope="col" className="controls-table-th-date">Last Updated Date</th>
-            <th scope="col" className="controls-table-th-evidence">Evidence %</th>
+            {showEvidencePercent && (
+              <th scope="col" className="controls-table-th-evidence">Evidence %</th>
+            )}
             <th scope="col" className="controls-table-th-status">Status</th>
             <th scope="col" className="controls-table-th-actions">Actions</th>
           </tr>
@@ -92,6 +98,7 @@ export function ControlsTable({
             const policyId = row.policyId ?? null
             const deleteDisabled = isDeleteDisabled?.(row) ?? false
             const canManage = canManageRow(row)
+            const canManageEvidence = canManageEvidenceRow(row)
 
             return (
               <tr key={rowId}>
@@ -100,7 +107,9 @@ export function ControlsTable({
                     {displayId}
                   </Link>
                 </td>
-                <td className="controls-table-td-title">{row.title}</td>
+                <td className="controls-table-td-title">
+                  <ControlTitleCell title={row.title} description={row.description} />
+                </td>
                 <td className="controls-table-td-family">
                   <span className="controls-table-badge controls-table-badge--family" title={familyLabel}>
                     {familyLabel}
@@ -124,15 +133,11 @@ export function ControlsTable({
                     <span className="controls-table-policy-none">None</span>
                   )}
                 </td>
-                <td className="controls-table-td-date">
-                  <ControlDateDisplay value={row.createdDate} />
-                </td>
-                <td className="controls-table-td-date">
-                  <ControlDateDisplay value={row.updatedDate} />
-                </td>
-                <td className="controls-table-td-evidence" title={`${row.evidencePointsWithFileCount ?? 0} of ${row.evidencePointCount ?? 0} evidence point(s) with file attached`}>
-                  <EvidencePercentBar total={row.evidencePointCount ?? 0} withFile={row.evidencePointsWithFileCount ?? 0} />
-                </td>
+                {showEvidencePercent && (
+                  <td className="controls-table-td-evidence" title={`${row.evidencePointsWithFileCount ?? 0} of ${row.evidencePointCount ?? 0} evidence point(s) with file attached`}>
+                    <EvidencePercentBar total={row.evidencePointCount ?? 0} withFile={row.evidencePointsWithFileCount ?? 0} />
+                  </td>
+                )}
                 <td className="controls-table-td-status">
                   <span className={`controls-table-status-label controls-table-status-label--${row.isActive ? "active":"inactive"}`}>
                     {row.isActive ? "Active" : "Inactive"}
@@ -152,16 +157,18 @@ export function ControlsTable({
                             onEdit(row)
                           }}
                         />
-                        <Button
-                          variant="icon"
-                          icon={iconAttachment}
-                          aria-label="Manage Evidence"
-                          title="Attach evidences"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onManageEvidence?.(row)
-                          }}
-                        />
+                        {canManageEvidence && (
+                          <Button
+                            variant="icon"
+                            icon={iconAttachment}
+                            aria-label="Manage Evidence"
+                            title="Attach evidences"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onManageEvidence?.(row)
+                            }}
+                          />
+                        )}
                         <Button
                           variant="icon"
                           icon={iconTrash}

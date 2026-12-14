@@ -97,21 +97,37 @@ public class FileStorageService {
      * Otherwise saves to local disk and returns "uploads/evidence/...". Path is stored in control_evidence.attachment_file_key.
      */
     public String saveEvidenceFile(MultipartFile file, Long controlId, Long evidenceId) throws IOException {
+        return saveEvidenceFile(file, "", controlId + "/" + evidenceId);
+    }
+
+    public String saveProjectEvidenceFile(
+            MultipartFile file,
+            Long organizationId,
+            Long projectId,
+            Long projectControlId,
+            Long evidenceId
+    ) throws IOException {
+        String scope = "org/" + organizationId + "/project/" + projectId
+                + "/control/" + projectControlId + "/evidence/" + evidenceId;
+        return saveEvidenceFile(file, scope, scope);
+    }
+
+    private String saveEvidenceFile(
+            MultipartFile file,
+            String localScope,
+            String remoteScope
+    ) throws IOException {
         if (file == null || file.isEmpty())
             throw new ResourceNotFoundException("File is empty");
         if (file.getSize() > 10_000_000)
             throw new ResourceNotFoundException("File too large (max 10MB)");
-        log.info("FileStorageService.saveEvidenceFile: controlId={} evidenceId={} originalFilename={} contentType={} size={}",
-                controlId, evidenceId, file.getOriginalFilename(), file.getContentType(), file.getSize());
+        log.info("FileStorageService.saveEvidenceFile: scope={} originalFilename={} contentType={} size={}",
+                remoteScope, file.getOriginalFilename(), file.getContentType(), file.getSize());
         if (supabaseStorageService != null && supabaseStorageService.isConfigured()) {
             log.info("FileStorageService.saveEvidenceFile: using SupabaseStorageService");
-            return supabaseStorageService.upload(file, controlId, evidenceId);
+            return supabaseStorageService.upload(file, remoteScope);
         }
         log.info("FileStorageService.saveEvidenceFile: Supabase not configured, saving to local disk");
-        String baseDir = System.getProperty("user.dir") + File.separator + "uploads" + File.separator + "evidence" + File.separator;
-        File dir = new File(baseDir);
-        if (!dir.exists())
-            dir.mkdirs();
         String originalName = file.getOriginalFilename();
         if (originalName != null) {
             int lastSlash = Math.max(originalName.lastIndexOf('/'), originalName.lastIndexOf('\\'));
@@ -137,9 +153,19 @@ public class FileStorageService {
         if (!ext.isEmpty() && !originalName.toLowerCase().endsWith(ext))
             safeName = originalName + ext;
         String filename = UUID.randomUUID() + "_" + safeName;
-        File dest = new File(baseDir + filename);
-        file.transferTo(dest);
-        return "uploads/evidence/" + filename;
+        Path evidenceRoot = Paths.get(System.getProperty("user.dir"), "uploads", "evidence")
+                .toAbsolutePath()
+                .normalize();
+        Path scopedDirectory = localScope.isBlank()
+                ? evidenceRoot
+                : evidenceRoot.resolve(localScope).normalize();
+        if (!scopedDirectory.startsWith(evidenceRoot)) {
+            throw new ResourceNotFoundException("Invalid evidence storage scope");
+        }
+        Files.createDirectories(scopedDirectory);
+        Path destination = scopedDirectory.resolve(filename);
+        file.transferTo(destination.toFile());
+        return "uploads/evidence/" + (localScope.isBlank() ? "" : localScope + "/") + filename;
     }
 
     /**

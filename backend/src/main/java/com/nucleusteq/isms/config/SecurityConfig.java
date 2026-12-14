@@ -89,6 +89,20 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
+                        // Control evidence attachments are managed by organization and department roles.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/controls/*/evidence/*/attach")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE,
+                                "/api/controls/*/evidence/*/attachment",
+                                "/api/controls/*/evidence/*/files/*")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/api/controls/*/evidence/*/file",
+                                "/api/controls/*/evidence/*/files/*")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers("/api/v1/project-control-evidence/**")
+                                .hasRole("ORG_ADMIN")
+
                         // Catalog endpoints enforce role and record ownership in their services.
                         .requestMatchers("/api/controls/**", "/api/policies/**",
                                 "/api/trust-services-criteria/**", "/api/control-families/**")

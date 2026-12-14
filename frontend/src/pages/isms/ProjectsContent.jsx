@@ -45,6 +45,7 @@ export function ProjectsContent() {
 
   const [projects, setProjects] = useState([])
   const [organizations, setOrganizations] = useState([])
+  const [organizationSearchQuery, setOrganizationSearchQuery] = useState("")
   const [templates, setTemplates] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)
@@ -63,6 +64,11 @@ export function ProjectsContent() {
   const [toastMessage, setToastMessage] = useState("")
   const [toastVisible, setToastVisible] = useState(false)
   const [customProjectModalOpen, setCustomProjectModalOpen] = useState(false)
+  const filteredOrganizations = organizations.filter((organization) =>
+    String(organization.name ?? organization.organization?.name ?? "")
+      .toLowerCase()
+      .includes(organizationSearchQuery.trim().toLowerCase())
+  )
 
   const loadProjects = useCallback(async (pageNumber, query, status) => {
     setLoading(true)
@@ -114,7 +120,7 @@ export function ProjectsContent() {
     setErrorMessage("")
     try {
       const [organizationPage, templateList] = await Promise.all([
-        getOrganizations({ status: "ALL" }),
+        getOrganizations({ page: 0, size: 10000, status: "ALL" }),
         templateApi.getAllTemplates({ activeOnly: true }),
       ])
       setOrganizations(organizationPage.content)
@@ -129,6 +135,7 @@ export function ProjectsContent() {
   const openCreateForm = async () => {
     setEditingProject(null)
     setForm(EMPTY_FORM)
+    setOrganizationSearchQuery("")
     setFormOpen(true)
     if (organizations.length === 0 || templates.length === 0) {
       await loadAssignmentOptions()
@@ -139,6 +146,7 @@ export function ProjectsContent() {
     setFormOpen(false)
     setEditingProject(null)
     setForm(EMPTY_FORM)
+    setOrganizationSearchQuery("")
     setErrorMessage("")
   }
 
@@ -446,6 +454,18 @@ export function ProjectsContent() {
             {!editingProject && (
               <>
                 <label>
+                  Search organizations
+                  <input
+                    type="search"
+                    value={organizationSearchQuery}
+                    onChange={(event) => setOrganizationSearchQuery(event.target.value)}
+                    placeholder="Type an organization name..."
+                    disabled={optionsLoading}
+                    aria-label="Search organizations for project assignment"
+                  />
+                </label>
+
+                <label>
                   Organization
                   <select
                     required
@@ -459,12 +479,15 @@ export function ProjectsContent() {
                     }
                   >
                     <option value="">Select an organization</option>
-                    {organizations.map((organization) => (
+                    {filteredOrganizations.map((organization) => (
                       <option key={organization.id} value={organization.id}>
-                        {organization.name}
+                        {organization.name ?? organization.organization?.name}
                       </option>
                     ))}
                   </select>
+                  {filteredOrganizations.length === 0 && organizationSearchQuery.trim() && (
+                    <small role="status">No organizations match your search.</small>
+                  )}
                 </label>
 
                 <label>
