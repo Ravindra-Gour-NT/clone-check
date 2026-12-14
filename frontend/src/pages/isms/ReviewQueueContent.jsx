@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
+import "./review-queue-content.css"
 import { Button } from "../../components/button/Button.jsx"
 import { Modal } from "../../components/modal/Modal.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
 import { CommentModal } from "../../components/control-workflow/CommentModal.jsx"
 import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
+import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { useWorkflowOrganization } from "../../components/control-workflow/useWorkflowOrganization.js"
 import { workflowApi } from "../../service/workflowApi.js"
 import { getUsersByDepartment } from "../../service/usersApi.js"
@@ -92,6 +94,9 @@ export function ReviewQueueContent() {
   const [pending, setPending] = useState(null) // { control, actionKey }
   const [assignTarget, setAssignTarget] = useState(null)
   const [historyTarget, setHistoryTarget] = useState(null)
+  const [evidenceTarget, setEvidenceTarget] = useState(null)
+  const [openMenuControlId, setOpenMenuControlId] = useState(null)
+  const actionsMenuRef = useRef(null)
 
   const stage = stages.find((s) => s.key === stageKey)
   const canAct = stage ? hasAnyRole(claims, ...stage.actRoles) : false
@@ -114,8 +119,27 @@ export function ReviewQueueContent() {
     loadQueue()
   }, [loadQueue])
 
+  useEffect(() => {
+    if (openMenuControlId == null) return undefined
+
+    const closeMenu = (event) => {
+      if (event.type === "keydown" && event.key === "Escape") {
+        setOpenMenuControlId(null)
+      } else if (event.type === "pointerdown" && !actionsMenuRef.current?.contains(event.target)) {
+        setOpenMenuControlId(null)
+      }
+    }
+
+    document.addEventListener("pointerdown", closeMenu)
+    document.addEventListener("keydown", closeMenu)
+    return () => {
+      document.removeEventListener("pointerdown", closeMenu)
+      document.removeEventListener("keydown", closeMenu)
+    }
+  }, [openMenuControlId])
+
   const runAction = async (comment) => {
-    const { control, actionKey } = pending
+    const { control, actionKey, fromEvidenceDrawer } = pending
     try {
       const updated = await ACTIONS[actionKey].call(control.projectId, control.id, comment)
       // keep the row only while the control is still waiting in this queue (e.g. external start → external review)
@@ -126,6 +150,7 @@ export function ReviewQueueContent() {
       )
       setToast(`${control.controlCode}: ${updated.currentStatus.replaceAll("_", " ").toLowerCase()}`)
       setPending(null)
+      if (fromEvidenceDrawer) setEvidenceTarget(null)
     } catch (err) {
       setError(getApiErrorMessage(err, "Action failed"))
       throw err
@@ -134,7 +159,7 @@ export function ReviewQueueContent() {
 
   if (stages.length === 0) {
     return (
-      <div className="tsc-content">
+      <div className="tsc-content review-queue-content">
         <h2 className="tsc-title">Review Queue</h2>
         <div className="cw-empty">Your role has no review or assignment queue.</div>
       </div>
@@ -144,7 +169,7 @@ export function ReviewQueueContent() {
   const action = pending ? ACTIONS[pending.actionKey] : null
 
   return (
-    <div className="tsc-content">
+    <div className="tsc-content review-queue-content">
       <div className="tsc-header-row">
         <div>
           <h2 className="tsc-title">Review Queue</h2>
@@ -190,8 +215,8 @@ export function ReviewQueueContent() {
       ) : queue.length === 0 ? (
         <div className="cw-empty">Nothing is waiting in this queue.</div>
       ) : (
-        <div className="cw-table-wrapper">
-          <table className="controls-table">
+        <div className="cw-table-wrapper review-queue-table-wrapper">
+          <table className="controls-table review-queue-table">
             <thead>
               <tr>
                 <th>Control</th>
@@ -203,36 +228,76 @@ export function ReviewQueueContent() {
               </tr>
             </thead>
             <tbody>
-              {queue.map((control) => (
+              {queue.map((control) => {
+                const moveDeptActionsToDrawer = stageKey === "DEPT_REVIEW"
+                  && canAct
+                  && hasAnyRole(claims, "ORG_ADMIN", "DEPT_HEAD")
+                const rowActions = moveDeptActionsToDrawer
+                  ? []
+                  : actionsFor(control)
+                return (
                 <tr key={control.id}>
-                  <td>
+                  <td className="review-queue-control-cell">
                     <strong>{control.controlCode}</strong>
-                    <div className="cw-control-name">{control.controlName}</div>
+                    <div className="cw-control-name review-queue-control-name">{control.controlName}</div>
                   </td>
                   <td>{control.projectName}</td>
                   <td>{control.assignedDeptName || "—"}</td>
                   <td>{control.assignedUserName || <span className="cw-muted">Not assigned</span>}</td>
                   <td><StatusPill status={control.currentStatus} /></td>
-                  <td>
-                    <div className="cw-actions">
-                      <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
-                        {stageKey === "ASSIGNMENT" ? "History" : "Evidence & History"}
-                      </Button>
+                  <td className="review-queue-actions-cell">
+                    <div className="review-queue-actions">
+                      {canAct && stageKey !== "ASSIGNMENT" && hasAnyRole(claims, "ORG_ADMIN", "DEPT_HEAD") && (
+                        <Button variant="primary" onClick={() => setEvidenceTarget(control)}>
+                          Manage Evidence
+                        </Button>
+                      )}
                       {canAct && stageKey === "ASSIGNMENT" && (
                         <Button variant="primary" onClick={() => setAssignTarget(control)}>
                           {control.assignedUserId ? "Reassign" : "Assign Collector"}
                         </Button>
                       )}
                       {canAct && stageKey !== "ASSIGNMENT" &&
-                        actionsFor(control).map((key) => (
+                        rowActions.map((key) => (
                           <Button key={key} variant={ACTIONS[key].variant} onClick={() => setPending({ control, actionKey: key })}>
                             {ACTIONS[key].label}
                           </Button>
-                        ))}
+                        ))
+                      }
+                      <div
+                        className="review-queue-more-actions"
+                        ref={openMenuControlId === control.id ? actionsMenuRef : null}
+                      >
+                        <button
+                          type="button"
+                          className="review-queue-menu-trigger"
+                          aria-label={`Actions for ${control.controlCode}`}
+                          aria-haspopup="menu"
+                          aria-expanded={openMenuControlId === control.id}
+                          onClick={() => setOpenMenuControlId((current) => current === control.id ? null : control.id)}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="5" cy="12" r="1.8" />
+                            <circle cx="12" cy="12" r="1.8" />
+                            <circle cx="19" cy="12" r="1.8" />
+                          </svg>
+                        </button>
+                        {openMenuControlId === control.id && (
+                          <div className="review-queue-actions-menu" role="menu" aria-label={`${control.controlCode} actions`}>
+                            <button type="button" role="menuitem" onClick={() => {
+                              setOpenMenuControlId(null)
+                              setHistoryTarget(control)
+                            }}>
+                              History
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -261,6 +326,23 @@ export function ReviewQueueContent() {
         />
       )}
 
+      {evidenceTarget && (
+        <ManageEvidenceDrawer
+          open
+          workflowControl={evidenceTarget}
+          onClose={() => setEvidenceTarget(null)}
+          reviewActions={stageKey === "DEPT_REVIEW" && canAct && hasAnyRole(claims, "ORG_ADMIN", "DEPT_HEAD")
+            ? actionsFor(evidenceTarget)
+                .filter((key) => key === "deptAccept" || key === "deptReject")
+                .map((key) => ({ key, ...ACTIONS[key] }))
+            : []}
+          onReviewAction={(actionKey) => setPending({
+            control: evidenceTarget,
+            actionKey,
+            fromEvidenceDrawer: true,
+          })}
+        />
+      )}
       <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
       <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
     </div>
