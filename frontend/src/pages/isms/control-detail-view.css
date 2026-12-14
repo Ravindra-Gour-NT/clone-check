@@ -140,6 +140,27 @@
   color: var(--color-text-muted);
 }
 
+.control-detail-view__audit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-20);
+  width: 100%;
+  color: var(--color-text-secondary);
+  font-family: var(--detail-sans);
+  font-size: var(--font-size-xl);
+}
+
+.control-detail-view__audit-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-6);
+}
+
+.control-detail-view__audit-meta-label {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
 .control-detail-view__file-input {
   position: absolute;
   width: 0.1px;

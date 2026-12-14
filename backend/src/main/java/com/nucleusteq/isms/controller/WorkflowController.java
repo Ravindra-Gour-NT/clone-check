@@ -43,7 +43,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/start-progress")
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> startProgress(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -54,7 +54,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/self-review")
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> moveToSelfReview(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -67,7 +67,7 @@ public class WorkflowController {
     /** Step 1 of submission: upload the evidence PDF (max 5 MB). Returns the fileUrl for submit-evidence. */
     @PostMapping(value = "/projects/{projectId}/controls/{controlId}/evidence/upload",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<EvidenceUploadResponse>> uploadEvidence(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -93,7 +93,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/submit-evidence")
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> submitEvidence(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -192,6 +192,7 @@ public class WorkflowController {
     }
 
     @GetMapping("/tasks/my")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<List<ProjectControlDto>>> getMyTasks() {
         List<ProjectControlDto> tasks = workflowService.getMyTasks();
         return ResponseEntity.ok(ApiResponse.success("Assigned tasks fetched successfully", tasks));
