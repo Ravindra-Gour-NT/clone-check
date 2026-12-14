@@ -21,6 +21,7 @@ export function ProjectTemplatesContent() {
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState("all")
   const [page, setPage] = useState(1)
   const [createModalOpen, setCreateModalOpen] = useState(false)
   // Template detail being viewed/edited (null = drawer in create mode)
@@ -54,11 +55,16 @@ export function ProjectTemplatesContent() {
   }, [loadTemplates])
 
   // Filter templates based on search query
-  const filteredTemplates = templates.filter(
-    (template) =>
-      (template.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (template.framework || "").toLowerCase().includes(searchQuery.toLowerCase())
-  )
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const filteredTemplates = templates.filter((template) => {
+    const matchesSearch =
+      (template.name || "").toLowerCase().includes(normalizedSearch) ||
+      (template.framework || "").toLowerCase().includes(normalizedSearch)
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" ? template.isActive === true : template.isActive !== true)
+    return matchesSearch && matchesStatus
+  })
 
   const totalPages = Math.max(1, Math.ceil(filteredTemplates.length / PAGE_SIZE))
   const paginatedTemplates = filteredTemplates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -90,6 +96,7 @@ export function ProjectTemplatesContent() {
         setTemplates((prev) => [created, ...prev])
         showToast(`Project Template "${created.name}" created with ${created.controlCount} controls`)
       }
+      setPage(1)
       closeDrawer()
     } catch (err) {
       console.error("Failed to save template:", err)
@@ -111,6 +118,7 @@ export function ProjectTemplatesContent() {
     try {
       const updated = await templateApi.toggleTemplateStatus(template.id)
       setTemplates((prev) => prev.map((t) => (t.id === template.id ? updated : t)))
+      setPage(1)
       showToast(`Template "${updated.name}" is now ${updated.isActive ? "Active" : "Inactive"}`)
     } catch (err) {
       console.error("Failed to toggle template status:", err)
@@ -126,7 +134,7 @@ export function ProjectTemplatesContent() {
         <div>
           <h2 className="tsc-title">Project Templates</h2>
         </div>
-        <div className="tsc-header-actions">
+        <div className="tsc-header-actions catalog-status-toolbar">
           <Searchbar
             placeholder="Search templates by name or framework..."
             value={searchQuery}
@@ -136,21 +144,36 @@ export function ProjectTemplatesContent() {
             }}
             aria-label="Search Project Templates"
           />
+          <select
+            className="controls-status-filter"
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value)
+              setPage(1)
+            }}
+            aria-label="Filter by Status"
+          >
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
           <Button variant="primary" onClick={() => setCreateModalOpen(true)}>
             Add Project Template
           </Button>
         </div>
       </div>
 
-      {loading ? (
+      {loading && templates.length === 0 ? (
         <div className="isms-content-placeholder">
           <LoadingSpinner label="Loading project templates..." size="large" />
         </div>
       ) : paginatedTemplates.length === 0 ? (
         <div className="isms-content-placeholder">
           {searchQuery
-            ? "No templates match your search. Try adjusting your filters."
-            : "No project templates yet. Create one to get started!"}
+            ? "No templates match your search and status filter."
+            : statusFilter !== "all"
+              ? `No ${statusFilter} project templates.`
+              : "No project templates yet. Create one to get started!"}
         </div>
       ) : (
         <>
@@ -161,7 +184,7 @@ export function ProjectTemplatesContent() {
                   <th>Template Name</th>
                   <th>Framework</th>
                   <th>Version</th>
-                  <th>Controls</th>
+                  <th className="template-controls-heading">Controls</th>
                   <th>Status</th>
                   <th>Created Date</th>
                   <th>Actions</th>
@@ -172,12 +195,14 @@ export function ProjectTemplatesContent() {
                   <tr key={template.id}>
                     <td className="template-name">{template.name}</td>
                     <td>
-                      <span className={`framework-badge ${template.framework.toLowerCase()}`}>
+                      <span className="framework-badge">
                         {template.framework}
                       </span>
                     </td>
                     <td className="template-version">{template.version || "—"}</td>
-                    <td className="control-count">{template.controlCount ?? 0}</td>
+                    <td className="control-count template-controls-count">
+                      {template.controlCount ?? 0}
+                    </td>
                     <td className="template-status-cell">
                       <div className="template-status-control">
                         <Toggle
