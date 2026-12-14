@@ -87,10 +87,12 @@ export const workflowApi = {
   startProgress: (projectId, controlId, comment) => transition(projectId, controlId, "start-progress", comment),
   selfReview: (projectId, controlId, comment) => transition(projectId, controlId, "self-review", comment),
 
-  /** Step 1: upload a PDF (max 5 MB). Returns { fileUrl, fileName, sizeBytes }. */
-  uploadEvidence: async (projectId, controlId, file) => {
+  /** Upload a PDF/JPG/PNG draft (max 5 MB) to a primary or supplementary evidence point. */
+  uploadEvidence: async (projectId, controlId, evidencePointId, file, comment) => {
     const form = new FormData()
     form.append("file", file)
+    form.append("evidencePointId", evidencePointId)
+    form.append("comment", comment)
     const result = data(await api.post(`${controlPath(projectId, controlId)}/evidence/upload`, form, {
       headers: { "Content-Type": "multipart/form-data" },
     }))
@@ -98,14 +100,14 @@ export const workflowApi = {
     return result
   },
 
-  /** Step 2: submit the uploaded file for review. description: 5–2000 characters. */
-  submitEvidence: async (projectId, controlId, { fileUrl, fileName, description, comment }) =>
-    data(await api.post(`${controlPath(projectId, controlId)}/submit-evidence`, {
-      fileUrl,
-      fileName,
-      description,
+  /** Confirm all reviewed evidence drafts and submit them for review. */
+  submitEvidence: async (projectId, controlId, { comment } = {}) => {
+    const result = data(await api.post(`${controlPath(projectId, controlId)}/submit-evidence`, {
       comment: comment || null,
-    })),
+    }))
+    invalidateProjectControls(projectId)
+    return result
+  },
 
   deptAccept: (projectId, controlId, comment) => transition(projectId, controlId, "dept-review/accept", comment),
   /** comment is required */
@@ -120,13 +122,20 @@ export const workflowApi = {
 
   getTimeline: async (projectId, controlId) => data(await api.get(`${controlPath(projectId, controlId)}/timeline`)) ?? [],
   getEvidence: async (projectId, controlId) => data(await api.get(`${controlPath(projectId, controlId)}/evidence`)) ?? [],
+  getEvidencePoints: async (projectId, controlId) =>
+    data(await api.get(`${controlPath(projectId, controlId)}/evidence/points`)) ?? [],
 
-  /** Opens an evidence PDF in a new tab (fetched with the auth header, so a plain link would not work). */
-  openEvidenceFile: async (projectId, controlId, evidenceId) => {
+  getEvidenceFileBlob: async (projectId, controlId, evidenceId) => {
     const res = await api.get(`${controlPath(projectId, controlId)}/evidence/${evidenceId}/file`, {
       responseType: "blob",
     })
-    const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+    return res.data
+  },
+
+  /** Opens an evidence file in a new tab (fetched with the auth header, so a plain link would not work). */
+  openEvidenceFile: async (projectId, controlId, evidenceId) => {
+    const blob = await workflowApi.getEvidenceFileBlob(projectId, controlId, evidenceId)
+    const url = URL.createObjectURL(blob)
     window.open(url, "_blank", "noopener")
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   },

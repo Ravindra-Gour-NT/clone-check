@@ -6,6 +6,8 @@ import com.nucleusteq.isms.dto.workflow.*;
 import com.nucleusteq.isms.enums.WorkflowQueueStage;
 import com.nucleusteq.isms.service.WorkflowFsmService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.nucleusteq.isms.model.Evidence;
@@ -13,6 +15,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -64,20 +67,25 @@ public class WorkflowController {
         return ResponseEntity.ok(ApiResponse.success("Control moved to SELF_REVIEW", updated));
     }
 
-    /** Step 1 of submission: upload the evidence PDF (max 5 MB). Returns the fileUrl for submit-evidence. */
+    /** Upload a PDF/JPG/PNG evidence draft (max 5 MB) to a primary or supplementary evidence point. */
     @PostMapping(value = "/projects/{projectId}/controls/{controlId}/evidence/upload",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<EvidenceUploadResponse>> uploadEvidence(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("evidencePointId") Long evidencePointId,
+            @RequestParam("comment") @NotBlank @Size(min = 5, max = 1000) String comment
     ) {
-        EvidenceUploadResponse uploaded = workflowService.uploadEvidenceFile(projectId, controlId, file);
+        EvidenceUploadResponse uploaded = workflowService.uploadEvidenceFile(
+                projectId, controlId, evidencePointId, file, comment);
         return ResponseEntity.ok(ApiResponse.success("Evidence file uploaded", uploaded));
     }
 
     @GetMapping("/projects/{projectId}/controls/{controlId}/evidence/{evidenceId}/file")
+    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', "
+            + "'ORG_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
     public ResponseEntity<Resource> downloadEvidence(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -85,9 +93,10 @@ public class WorkflowController {
     ) {
         Evidence evidence = workflowService.loadEvidenceForDownload(projectId, controlId, evidenceId);
         Resource file = workflowService.loadEvidenceFile(evidence);
-        String name = evidence.getFileName() != null ? evidence.getFileName() : "evidence.pdf";
+        String name = evidence.getFileName() != null ? evidence.getFileName() : "evidence";
+        MediaType contentType = MediaTypeFactory.getMediaType(name).orElse(MediaType.APPLICATION_OCTET_STREAM);
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
+                .contentType(contentType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(name).build().toString())
                 .body(file);
     }
@@ -213,5 +222,14 @@ public class WorkflowController {
     ) {
         List<EvidenceDto> evidence = workflowService.getControlEvidence(projectId, controlId);
         return ResponseEntity.ok(ApiResponse.success("Control evidence fetched successfully", evidence));
+    }
+
+    @GetMapping("/projects/{projectId}/controls/{controlId}/evidence/points")
+    public ResponseEntity<ApiResponse<List<EvidencePointDto>>> getEvidencePoints(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId
+    ) {
+        List<EvidencePointDto> points = workflowService.getEvidencePoints(projectId, controlId);
+        return ResponseEntity.ok(ApiResponse.success("Evidence points fetched successfully", points));
     }
 }
