@@ -8,6 +8,23 @@ import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import "./controls-table.css"
 
+function ControlDateDisplay({ value }) {
+  const formatted = value ? formatDateTime(value) : ""
+  if (!formatted) return <DateDisplay value={value} />
+
+  const [date, time] = formatted.split(" ")
+  return (
+    <time
+      className="controls-table-date"
+      dateTime={value ? new Date(value).toISOString() : undefined}
+      title={formatted}
+    >
+      <span className="controls-table-date-value">{date}</span>
+      <span className="controls-table-time-value">{time}</span>
+    </time>
+  )
+}
+
 /** Evidence % = (evidence points with file attached / total evidence points) * 100. */
 function EvidencePercentBar({ total, withFile }) {
   const totalNum = Number(total) || 0
