@@ -32,14 +32,14 @@ const STAGES = [
   {
     key: "DEPT_REVIEW",
     label: "Department Review",
-    help: "Submitted evidence waiting for department review. Accept sends it to org-level review; reject returns it to the collector.",
+    help: "Submitted evidence waiting for department review. Accepted controls stay on hold until every department with assigned controls completes its internal review; rejected controls return to the collector.",
     viewRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
     actRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
   },
   {
     key: "ORG_REVIEW",
     label: "Org Review",
-    help: "Department-approved evidence waiting for the org-level internal review.",
+    help: "Department-approved evidence becomes available here only after every department with active assigned controls completes its internal review.",
     viewRoles: ["ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
     actRoles: ["ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
   },

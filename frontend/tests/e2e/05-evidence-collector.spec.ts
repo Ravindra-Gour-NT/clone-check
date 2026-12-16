@@ -27,16 +27,17 @@ test.describe("Evidence Collector task lifecycle", () => {
     await actionsMenu.getByRole("menuitem", { name: "Upload Evidence" }).click()
 
     const drawer = page.getByRole("dialog", { name: new RegExp(`Manage Evidence — ${controlCode}`) })
-    const pointRow = drawer.locator(".manage-evidence-table tbody tr").first()
+    const pointRow = drawer.locator(".manage-evidence-table tbody tr").filter({ hasText: "Primary" }).first()
     await expect(pointRow).toBeVisible()
     const saveDraftButton = drawer.getByRole("button", { name: "Save as Draft" })
-    await saveDraftButton.click()
-    await expect(drawer.getByRole("alert")).toHaveText("Upload at least one evidence file before saving your draft.")
+    await expect(saveDraftButton).toBeDisabled()
+    await expect(drawer.getByRole("alert")).toHaveText("Primary evidence is required")
     await pointRow.locator("textarea").fill(
       "This evidence demonstrates the control implementation for the audit."
     )
     await pointRow.locator('input[type="file"]').setInputFiles(fixturePath)
     await expect(pointRow.getByText("sample-evidence.pdf")).toBeVisible()
+    await expect(saveDraftButton).toBeEnabled()
     await saveDraftButton.click()
 
     await actionsButton.click()

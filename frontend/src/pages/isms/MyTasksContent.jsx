@@ -14,7 +14,7 @@ import { getApiErrorMessage } from "../../utils/apiError.js"
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const ACCEPTED_EVIDENCE_EXTENSIONS = new Set(["pdf", "jpg", "jpeg", "png"])
-const DONE = new Set(["SUBMITTED", "DEPT_REVIEW", "ORG_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", "EXTERNAL_ACCEPTED", "FINALIZED"])
+const DONE = new Set(["SUBMITTED", "DEPT_REVIEW", "DEPT_ACCEPTED", "ORG_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", "EXTERNAL_ACCEPTED", "FINALIZED"])
 
 /** Collector task flow: assigned → save evidence draft → self-review → submit all files. */
 export function MyTasksContent() {
@@ -288,6 +288,10 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       setError("Upload at least one evidence file before saving your draft.")
       return
     }
+    if (!points.some((point) => point.type === "PRIMARY" && point.files?.length > 0)) {
+      setError("Primary evidence is required")
+      return
+    }
     setSavingDraft(true)
     setError("")
     try {
@@ -304,6 +308,7 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
 
   const primary = points.filter((point) => point.type === "PRIMARY")
   const supplementary = points.filter((point) => point.type === "SUPPLEMENTARY")
+  const hasPrimaryEvidence = primary.some((point) => point.files?.length > 0)
 
   return (
     <Drawer
@@ -314,7 +319,8 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={Boolean(busyPointId) || savingDraft}>Cancel</Button>
-          <Button variant="primary" onClick={saveDraft} disabled={loading || Boolean(busyPointId) || savingDraft}
+          <Button variant="primary" onClick={saveDraft}
+            disabled={loading || Boolean(busyPointId) || savingDraft || !hasPrimaryEvidence}
             loading={savingDraft}>
             Save as Draft
           </Button>
@@ -322,6 +328,9 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       }
     >
       {error && <div className="manage-evidence-error" role="alert">{error}</div>}
+      {!loading && points.length > 0 && !hasPrimaryEvidence && (
+        <div className="manage-evidence-error" role="alert">Primary evidence is required</div>
+      )}
       {loading ? (
         <div className="manage-evidence-loading">
           <LoadingSpinner label="Loading evidence points..." size="large" />
