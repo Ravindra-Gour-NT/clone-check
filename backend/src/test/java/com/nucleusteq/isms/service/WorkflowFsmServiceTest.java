@@ -172,6 +172,7 @@ class WorkflowFsmServiceTest {
         Evidence draft = Evidence.builder()
                 .id(45L)
                 .projectControl(control)
+                .evidencePoint(evidencePoint)
                 .organization(org)
                 .uploadedBy(collector)
                 .fileUrl("50/0/sample.pdf")
@@ -188,6 +189,8 @@ class WorkflowFsmServiceTest {
         when(authorizationService.getCurrentContext()).thenReturn(
                 AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
         when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(projectControlRepository.findActiveControlsByProjectAndDepartment(100L, 5L))
+                .thenReturn(List.of(control));
         when(helper.mapToDto(control)).thenReturn(ProjectControlDto.builder().id(50L).currentStatus("SUBMITTED").build());
         when(organizationDepartmentRepository.findByDepartment_IdAndOrganization_Id(5L, 1L))
                 .thenReturn(Optional.of(OrganizationDepartment.builder()
@@ -200,7 +203,7 @@ class WorkflowFsmServiceTest {
         try {
             res = workflowService.submitEvidence(10L, 50L, req);
             verify(emailService, never()).sendEvidenceSubmittedEmail(
-                    anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
+                    anyString(), anyString(), anyString(), anyString(), anyList());
             TransactionSynchronizationManager.getSynchronizations()
                     .forEach(synchronization -> synchronization.afterCommit());
         } finally {
@@ -215,9 +218,94 @@ class WorkflowFsmServiceTest {
                 "Dept",
                 "Acme SOC 2",
                 "IT",
-                "CC6.1",
-                "Logical Access",
-                "Jane Collector"
+                List.of("CC6.1 - Logical Access (Collector: Jane Collector)")
+        );
+    }
+
+    @Test
+    void submitEvidence_requiresPrimaryDraftWhenOnlySupplementaryEvidenceExists() {
+        control.setCurrentStatus(ProjectControlStatus.SELF_REVIEW.name());
+        control.setAssignedUser(collector);
+        ControlEvidence supplementaryPoint = new ControlEvidence();
+        supplementaryPoint.setType(ControlEvidence.EvidenceType.SUPPLEMENTARY);
+        Evidence draft = Evidence.builder()
+                .id(45L)
+                .projectControl(control)
+                .evidencePoint(supplementaryPoint)
+                .evidenceStatus(EvidenceStatus.DRAFT)
+                .build();
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(collector);
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatus(50L, EvidenceStatus.DRAFT))
+                .thenReturn(List.of(draft));
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+
+        assertThatThrownBy(() -> workflowService.submitEvidence(10L, 50L, EvidenceSubmitRequest.builder().build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Primary evidence is required");
+        verify(evidenceRepository, never()).save(any(Evidence.class));
+    }
+
+    @Test
+    void submitEvidence_notifiesDepartmentHeadOnceAllDepartmentControlsAreSubmitted() {
+        control.setCurrentStatus(ProjectControlStatus.SELF_REVIEW.name());
+        control.setAssignedUser(collector);
+        ProjectControl secondControl = ProjectControl.builder()
+                .id(51L)
+                .project(project)
+                .controlLibrary(controlLibrary)
+                .organization(org)
+                .assignedDept(dept)
+                .assignedUser(collector)
+                .currentStatus(ProjectControlStatus.ALLOCATED_COLLECTOR.name())
+                .isDisabled(false)
+                .build();
+        Evidence firstDraft = Evidence.builder()
+                .id(45L).projectControl(control).evidencePoint(evidencePoint).organization(org).uploadedBy(collector)
+                .fileUrl("50/0/first.pdf").fileName("first.pdf").evidenceStatus(EvidenceStatus.DRAFT).build();
+        Evidence secondDraft = Evidence.builder()
+                .id(46L).projectControl(secondControl).evidencePoint(evidencePoint).organization(org).uploadedBy(collector)
+                .fileUrl("51/0/second.pdf").fileName("second.pdf").evidenceStatus(EvidenceStatus.DRAFT).build();
+
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadControlAndValidateAccess(10L, 51L)).thenReturn(secondControl);
+        when(helper.loadCurrentUser()).thenReturn(collector);
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatus(50L, EvidenceStatus.DRAFT))
+                .thenReturn(List.of(firstDraft));
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatus(51L, EvidenceStatus.DRAFT))
+                .thenReturn(List.of(secondDraft));
+        when(evidenceRepository.save(any(Evidence.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(helper.mapToDto(any(ProjectControl.class))).thenAnswer(inv -> {
+            ProjectControl item = inv.getArgument(0);
+            return ProjectControlDto.builder().id(item.getId()).currentStatus(item.getCurrentStatus()).build();
+        });
+        when(projectControlRepository.findActiveControlsByProjectAndDepartment(100L, 5L))
+                .thenReturn(List.of(control, secondControl));
+        when(organizationDepartmentRepository.findByDepartment_IdAndOrganization_Id(5L, 1L))
+                .thenReturn(Optional.of(OrganizationDepartment.builder()
+                        .organization(org).department(dept).headUser(deptHead).build()));
+
+        workflowService.submitEvidence(10L, 50L, EvidenceSubmitRequest.builder().build());
+
+        verify(emailService, never()).sendEvidenceSubmittedEmail(
+                anyString(), anyString(), anyString(), anyString(), anyList());
+
+        secondControl.setCurrentStatus(ProjectControlStatus.SELF_REVIEW.name());
+        workflowService.submitEvidence(10L, 51L, EvidenceSubmitRequest.builder().build());
+
+        verify(emailService, times(1)).sendEvidenceSubmittedEmail(
+                "dept-head@example.com",
+                "Dept",
+                "Acme SOC 2",
+                "IT",
+                List.of(
+                        "CC6.1 - Logical Access (Collector: Jane Collector)",
+                        "CC6.1 - Logical Access (Collector: Jane Collector)"
+                )
         );
     }
 
@@ -273,6 +361,9 @@ class WorkflowFsmServiceTest {
         control.setAssignedUser(collector);
         when(authorizationService.getCurrentContext()).thenReturn(
                 AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatusOrderByEvidencePoint_SortOrderAscUploadedAtDesc(
+                50L, EvidenceStatus.DRAFT)).thenReturn(List.of(Evidence.builder()
+                .projectControl(control).evidencePoint(evidencePoint).evidenceStatus(EvidenceStatus.DRAFT).build()));
         stubTransition(collector);
 
         workflowService.startProgress(10L, 50L, null);
@@ -324,6 +415,7 @@ class WorkflowFsmServiceTest {
 
     @Test
     void orgReviewReject_setsInternalRejected() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
         stubTransition(deptHead);
 
@@ -346,12 +438,12 @@ class WorkflowFsmServiceTest {
         when(helper.loadCurrentUser()).thenReturn(deptHead);
         when(authorizationService.getCurrentContext()).thenReturn(
                 AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).build());
-        when(evidenceRepository.findFirstByProjectControlIdAndEvidenceStatusOrderByUploadedAtDesc(
-                50L, EvidenceStatus.DRAFT)).thenReturn(Optional.empty());
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatusOrderByEvidencePoint_SortOrderAscUploadedAtDesc(
+                50L, EvidenceStatus.DRAFT)).thenReturn(List.of());
 
         assertThatThrownBy(() -> workflowService.moveToSelfReview(10L, 50L, null))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Upload evidence");
+                .hasMessageContaining("Primary evidence is required");
         verify(projectControlRepository, never()).save(any(ProjectControl.class));
     }
 
@@ -362,15 +454,36 @@ class WorkflowFsmServiceTest {
         stubTransition(collector);
         when(authorizationService.getCurrentContext()).thenReturn(
                 AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
-        when(evidenceRepository.findFirstByProjectControlIdAndEvidenceStatusOrderByUploadedAtDesc(
-                50L, EvidenceStatus.DRAFT)).thenReturn(Optional.of(Evidence.builder()
-                .id(45L).projectControl(control).evidenceStatus(EvidenceStatus.DRAFT).build()));
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatusOrderByEvidencePoint_SortOrderAscUploadedAtDesc(
+                50L, EvidenceStatus.DRAFT)).thenReturn(List.of(Evidence.builder()
+                .id(45L).projectControl(control).evidencePoint(evidencePoint)
+                .evidenceStatus(EvidenceStatus.DRAFT).build()));
 
         ProjectControlDto result = workflowService.moveToSelfReview(10L, 50L, null);
 
         assertThat(result.getCurrentStatus()).isEqualTo("SELF_REVIEW");
         verify(helper).recordStatusHistory(
                 control, "IN_PROGRESS", "SELF_REVIEW", collector, "Moved to collector self-review");
+    }
+
+    @Test
+    void moveToSelfReview_requiresPrimaryDraftEvenWhenSupplementaryEvidenceExists() {
+        ControlEvidence supplementaryPoint = new ControlEvidence();
+        supplementaryPoint.setType(ControlEvidence.EvidenceType.SUPPLEMENTARY);
+        control.setCurrentStatus(ProjectControlStatus.IN_PROGRESS.name());
+        control.setAssignedUser(collector);
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadCurrentUser()).thenReturn(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(20L).roles(Set.of(UserRoleType.EVIDENCE_COLLECTOR)).build());
+        when(evidenceRepository.findByProjectControlIdAndEvidenceStatusOrderByEvidencePoint_SortOrderAscUploadedAtDesc(
+                50L, EvidenceStatus.DRAFT)).thenReturn(List.of(Evidence.builder()
+                .projectControl(control).evidencePoint(supplementaryPoint).evidenceStatus(EvidenceStatus.DRAFT).build()));
+
+        assertThatThrownBy(() -> workflowService.moveToSelfReview(10L, 50L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Primary evidence is required");
+        verify(projectControlRepository, never()).save(any(ProjectControl.class));
     }
 
     @Test
@@ -406,6 +519,7 @@ class WorkflowFsmServiceTest {
 
     @Test
     void externalReviewAccept_happyPath_finalizesControl() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.EXTERNAL_REVIEW.name());
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
         when(helper.loadCurrentUser()).thenReturn(auditor);
@@ -424,6 +538,7 @@ class WorkflowFsmServiceTest {
 
     @Test
     void externalReviewAccept_beforeExternalReviewStarted_isRejected() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.INTERNAL_ACCEPTED.name());
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
         when(helper.loadCurrentUser()).thenReturn(auditor);
@@ -435,6 +550,7 @@ class WorkflowFsmServiceTest {
 
     @Test
     void startExternalReview_movesInternalAcceptedToExternalReview() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.INTERNAL_ACCEPTED.name());
         stubTransition(auditor);
 
@@ -447,6 +563,7 @@ class WorkflowFsmServiceTest {
 
     @Test
     void externalReviewGap_returnsControlToDeptReview() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.EXTERNAL_REVIEW.name());
         stubTransition(auditor);
 
@@ -462,6 +579,8 @@ class WorkflowFsmServiceTest {
         when(authorizationService.getCurrentContext()).thenReturn(
                 AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD)).departmentIds(Set.of(5L)).build());
         stubTransition(deptHead);
+        when(projectControlRepository.findActiveDepartmentAssignedControlsByProjectId(100L))
+                .thenReturn(List.of(control));
 
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -470,7 +589,7 @@ class WorkflowFsmServiceTest {
             assertThat(control.getCurrentStatus()).isEqualTo("ORG_REVIEW");
             verify(emailService, never()).sendEvidenceAcceptedEmail(
                     anyString(), anyString(), anyString(), anyString(),
-                    anyString(), anyString(), anyString());
+                    anyString(), anyString(), anyString(), anyBoolean());
             TransactionSynchronizationManager.getSynchronizations()
                     .forEach(synchronization -> synchronization.afterCommit());
         } finally {
@@ -484,12 +603,70 @@ class WorkflowFsmServiceTest {
                 "IT",
                 "CC6.1",
                 "Logical Access",
-                "Dept Head"
+                "Dept Head",
+                true
         );
     }
 
     @Test
+    void deptReviewAccept_waitsForEveryAssignedDepartmentBeforeReleasingOrgReview() {
+        Department secondDepartment = Department.builder().id(6L).name("Finance").build();
+        ProjectControl secondControl = ProjectControl.builder()
+                .id(51L)
+                .project(project)
+                .controlLibrary(controlLibrary)
+                .organization(org)
+                .assignedDept(secondDepartment)
+                .assignedUser(collector)
+                .currentStatus(ProjectControlStatus.SUBMITTED.name())
+                .isDisabled(false)
+                .build();
+        control.setCurrentStatus(ProjectControlStatus.SUBMITTED.name());
+        control.setAssignedUser(collector);
+        when(authorizationService.getCurrentContext()).thenReturn(
+                AuthorizationContext.builder().userId(10L).roles(Set.of(UserRoleType.DEPT_HEAD))
+                        .departmentIds(Set.of(5L, 6L)).build());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+        when(helper.loadControlAndValidateAccess(10L, 51L)).thenReturn(secondControl);
+        when(helper.loadCurrentUser()).thenReturn(deptHead);
+        when(projectControlRepository.save(any(ProjectControl.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(helper.mapToDto(any(ProjectControl.class))).thenAnswer(inv -> {
+            ProjectControl item = inv.getArgument(0);
+            return ProjectControlDto.builder().id(item.getId()).currentStatus(item.getCurrentStatus()).build();
+        });
+        User orgAdmin = User.builder().userId(40L).firstName("Alex").lastName("Admin")
+                .email("org-admin@example.com").organization(org).isActive(true).build();
+        Role orgAdminRole = new Role();
+        orgAdminRole.setName(UserRoleType.ORG_ADMIN.name());
+        when(userRoleMappingRepository.findByOrganization_IdAndRole_Name(1L, UserRoleType.ORG_ADMIN.name()))
+                .thenReturn(List.of(UserRoleMapping.builder()
+                        .user(orgAdmin)
+                        .role(orgAdminRole)
+                        .organization(org)
+                        .build()));
+        when(projectControlRepository.findActiveDepartmentAssignedControlsByProjectId(100L))
+                .thenReturn(List.of(control, secondControl));
+
+        workflowService.deptReviewAccept(10L, 50L, null);
+
+        assertThat(control.getCurrentStatus()).isEqualTo("DEPT_ACCEPTED");
+        assertThat(secondControl.getCurrentStatus()).isEqualTo("SUBMITTED");
+        assertThat(project.getDepartmentReviewComplete()).isFalse();
+        verify(emailService, never()).sendDepartmentReviewCompleteEmail(
+                anyString(), anyString(), anyString(), anyInt(), anyInt());
+
+        workflowService.deptReviewAccept(10L, 51L, null);
+
+        assertThat(project.getDepartmentReviewComplete()).isTrue();
+        assertThat(control.getCurrentStatus()).isEqualTo("ORG_REVIEW");
+        assertThat(secondControl.getCurrentStatus()).isEqualTo("ORG_REVIEW");
+        verify(emailService).sendDepartmentReviewCompleteEmail(
+                "org-admin@example.com", "Alex", "Acme SOC 2", 2, 2);
+    }
+
+    @Test
     void orgReviewAccept_movesToInternalAccepted() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
         stubTransition(deptHead);
 
@@ -499,7 +676,18 @@ class WorkflowFsmServiceTest {
     }
 
     @Test
+    void orgReviewAccept_isBlockedUntilAllDepartmentsCompleteReview() {
+        control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
+        when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
+
+        assertThatThrownBy(() -> workflowService.orgReviewAccept(10L, 50L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("every department with assigned controls");
+    }
+
+    @Test
     void orgReviewReject_withoutComment_throwsIllegalArgument() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.ORG_REVIEW.name());
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
         when(helper.loadCurrentUser()).thenReturn(deptHead);
@@ -742,6 +930,7 @@ class WorkflowFsmServiceTest {
 
     @Test
     void invalidStateTransition_throwsIllegalArgument() {
+        project.setDepartmentReviewComplete(true);
         control.setCurrentStatus(ProjectControlStatus.ALLOCATED_DEPT.name()); // cannot jump straight to FINALIZED
         when(helper.loadControlAndValidateAccess(10L, 50L)).thenReturn(control);
         when(helper.loadCurrentUser()).thenReturn(auditor);

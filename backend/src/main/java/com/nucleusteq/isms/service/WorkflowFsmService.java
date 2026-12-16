@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
  *
  * <pre>
  * ALLOCATED_DEPT -> ALLOCATED_COLLECTOR -> IN_PROGRESS -> SELF_REVIEW -> SUBMITTED
- *   -> (dept accept) ORG_REVIEW -> (org accept) INTERNAL_ACCEPTED
+ *   -> (dept accept) DEPT_ACCEPTED (project gate) ORG_REVIEW -> INTERNAL_ACCEPTED
  *   -> (external start) EXTERNAL_REVIEW -> (external accept) EXTERNAL_ACCEPTED -> FINALIZED (system)
  * Rejections: dept/org reject -> INTERNAL_REJECTED -> IN_PROGRESS on collector rework start;
  * external gap -> DEPT_REVIEW (comment required)
@@ -198,6 +198,18 @@ public class WorkflowFsmService {
                 .orElse(null);
     }
 
+    private void requirePrimaryDraftEvidence(Long controlId) {
+        boolean hasPrimaryDraft = evidenceRepository
+                .findByProjectControlIdAndEvidenceStatusOrderByEvidencePoint_SortOrderAscUploadedAtDesc(
+                        controlId, EvidenceStatus.DRAFT)
+                .stream()
+                .anyMatch(evidence -> evidence.getEvidencePoint() != null
+                        && ControlEvidence.EvidenceType.PRIMARY.equals(evidence.getEvidencePoint().getType()));
+        if (!hasPrimaryDraft) {
+            throw new IllegalArgumentException("Primary evidence is required");
+        }
+    }
+
     /** Loads a stored evidence file after checking it belongs to the control the caller can access. */
     @Transactional(readOnly = true)
     public Evidence loadEvidenceForDownload(Long projectId, Long controlId, Long evidenceId) {
@@ -328,6 +340,7 @@ public class WorkflowFsmService {
         } else {
             validateCollectorOwnershipIfCollectorOnly(pc, actor);
         }
+        requirePrimaryDraftEvidence(controlId);
 
         return transitionState(
                 pc,
@@ -350,11 +363,7 @@ public class WorkflowFsmService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         User actor = helper.loadCurrentUser();
         validateCollectorOwnershipIfCollectorOnly(pc, actor);
-        if (evidenceRepository
-                .findFirstByProjectControlIdAndEvidenceStatusOrderByUploadedAtDesc(controlId, EvidenceStatus.DRAFT)
-                .isEmpty()) {
-            throw new IllegalArgumentException("Upload evidence before starting self-review");
-        }
+        requirePrimaryDraftEvidence(controlId);
 
         return transitionState(
                 pc,
@@ -387,6 +396,10 @@ public class WorkflowFsmService {
                 controlId, EvidenceStatus.DRAFT);
         if (drafts.isEmpty()) {
             throw new ResourceNotFoundException("No evidence drafts are available to submit");
+        }
+        if (drafts.stream().noneMatch(evidence -> evidence.getEvidencePoint() != null
+                && ControlEvidence.EvidenceType.PRIMARY.equals(evidence.getEvidencePoint().getType()))) {
+            throw new IllegalArgumentException("Primary evidence is required");
         }
         for (Evidence evidence : drafts) {
             evidence.setEvidenceStatus(EvidenceStatus.SUBMITTED);
@@ -423,7 +436,7 @@ public class WorkflowFsmService {
                 false,
                 "Evidence submitted"
         );
-        scheduleDepartmentHeadNotification(pc, actor);
+        scheduleDepartmentHeadNotification(pc);
         return result;
     }
 
@@ -439,16 +452,23 @@ public class WorkflowFsmService {
         validateDeptScopeIfDeptScoped(pc);
         User actor = helper.loadCurrentUser();
 
+        boolean orgReviewAlreadyReleased = Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete());
         ProjectControlDto accepted = transitionState(
                 pc,
                 Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
-                ProjectControlStatus.ORG_REVIEW,
+                orgReviewAlreadyReleased ? ProjectControlStatus.ORG_REVIEW : ProjectControlStatus.DEPT_ACCEPTED,
                 actor,
                 request != null ? request.getComment() : null,
                 false,
-                "Accepted by department review; sent to org-level internal review"
+                orgReviewAlreadyReleased
+                        ? "Accepted by department review; sent to org-level internal review"
+                        : "Accepted by department review; waiting for other departments to complete internal review"
         );
-        scheduleCollectorAcceptanceNotification(pc, actor);
+        if (!orgReviewAlreadyReleased && releaseOrgReviewWhenAllDepartmentsComplete(pc.getProject(), actor)) {
+            accepted = helper.mapToDto(pc);
+        }
+        scheduleCollectorAcceptanceNotification(
+                pc, actor, Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete()));
         return accepted;
     }
 
@@ -457,6 +477,7 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
         return transitionState(
@@ -475,6 +496,7 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
         return transitionState(
@@ -492,6 +514,7 @@ public class WorkflowFsmService {
     public ProjectControlDto startExternalReview(Long projectId, Long controlId, StatusTransitionRequest request) {
         authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
         return transitionState(
@@ -535,6 +558,7 @@ public class WorkflowFsmService {
     public ProjectControlDto externalReviewAccept(Long projectId, Long controlId, StatusTransitionRequest request) {
         authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
         transitionState(
@@ -562,6 +586,7 @@ public class WorkflowFsmService {
     public ProjectControlDto externalReviewGap(Long projectId, Long controlId, StatusTransitionRequest request) {
         authorizationService.validateAnyRole(UserRoleType.EXTERNAL_AUDITOR, UserRoleType.PORTAL_ADMIN);
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
         return transitionState(
@@ -615,6 +640,8 @@ public class WorkflowFsmService {
         List<ProjectControl> visibleControls = controls.stream()
                 // assignment needs a department first (allotment leaves it empty)
                 .filter(pc -> stage != WorkflowQueueStage.ASSIGNMENT || pc.getAssignedDept() != null)
+                .filter(pc -> !requiresDepartmentReviewGate(stage)
+                        || Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete()))
                 .toList();
         return helper.mapToDtos(visibleControls);
     }
@@ -724,13 +751,47 @@ public class WorkflowFsmService {
     // SHARED FSM ENGINE & GUARDS
     // ─────────────────────────────────────────────────────────────────────────
 
-    private void scheduleDepartmentHeadNotification(ProjectControl pc, User collector) {
+    private void scheduleDepartmentHeadNotification(ProjectControl submittedControl) {
+        ProjectControl pc = submittedControl;
         if (pc.getOrganization() == null
                 || pc.getAssignedDept() == null
                 || pc.getProject() == null
-                || pc.getControlLibrary() == null) {
+                || pc.getControlLibrary() == null
+                || pc.getProject().getId() == null
+                || pc.getAssignedDept().getId() == null) {
             log.error("Cannot notify department head: required submission details are missing for controlId={}",
                     pc.getId());
+            return;
+        }
+
+        List<ProjectControl> departmentControls = projectControlRepository
+                .findActiveControlsByProjectAndDepartment(
+                        pc.getProject().getId(), pc.getAssignedDept().getId());
+        Set<String> readyStatuses = Set.of(
+                ProjectControlStatus.SUBMITTED.name(),
+                ProjectControlStatus.DEPT_REVIEW.name(),
+                ProjectControlStatus.DEPT_ACCEPTED.name(),
+                ProjectControlStatus.ORG_REVIEW.name(),
+                ProjectControlStatus.INTERNAL_ACCEPTED.name(),
+                ProjectControlStatus.EXTERNAL_REVIEW.name(),
+                ProjectControlStatus.EXTERNAL_ACCEPTED.name(),
+                ProjectControlStatus.FINALIZED.name());
+        if (departmentControls.isEmpty()
+                || departmentControls.stream().anyMatch(control -> !readyStatuses.contains(control.getCurrentStatus()))) {
+            return;
+        }
+
+        List<String> submittedControls = departmentControls.stream()
+                .filter(control -> Set.of(
+                        ProjectControlStatus.SUBMITTED.name(),
+                        ProjectControlStatus.DEPT_REVIEW.name()).contains(control.getCurrentStatus()))
+                .map(control -> control.getControlLibrary().getCode()
+                        + " - " + control.getControlLibrary().getName()
+                        + " (Collector: "
+                        + (control.getAssignedUser() == null ? "Unassigned" : control.getAssignedUser().getFullName())
+                        + ")")
+                .toList();
+        if (submittedControls.isEmpty()) {
             return;
         }
 
@@ -749,20 +810,24 @@ public class WorkflowFsmService {
             return;
         }
 
+        String recipientEmail = departmentHead.getEmail();
+        String recipientFirstName = departmentHead.getFirstName();
+        String projectName = pc.getProject().getName();
+        String departmentName = pc.getAssignedDept().getName();
+        Long projectId = pc.getProject().getId();
+        Long departmentId = pc.getAssignedDept().getId();
         Runnable dispatch = () -> {
             try {
                 emailService.sendEvidenceSubmittedEmail(
-                        departmentHead.getEmail(),
-                        departmentHead.getFirstName(),
-                        pc.getProject().getName(),
-                        pc.getAssignedDept().getName(),
-                        pc.getControlLibrary().getCode(),
-                        pc.getControlLibrary().getName(),
-                        collector.getFullName()
+                        recipientEmail,
+                        recipientFirstName,
+                        projectName,
+                        departmentName,
+                        submittedControls
                 );
             } catch (RuntimeException e) {
-                log.error("Evidence submission committed for controlId={}, but notification to {} failed",
-                        pc.getId(), departmentHead.getEmail(), e);
+                log.error("Department evidence batch committed for projectId={}, departmentId={}, but notification to {} failed",
+                        projectId, departmentId, recipientEmail, e);
             }
         };
 
@@ -826,7 +891,100 @@ public class WorkflowFsmService {
         }
     }
 
-    private void scheduleCollectorAcceptanceNotification(ProjectControl pc, User reviewer) {
+    private boolean releaseOrgReviewWhenAllDepartmentsComplete(Project project, User actor) {
+        List<ProjectControl> assignedControls = projectControlRepository
+                .findActiveDepartmentAssignedControlsByProjectId(project.getId());
+        Set<String> departmentApprovedStatuses = Set.of(
+                ProjectControlStatus.DEPT_ACCEPTED.name(),
+                ProjectControlStatus.ORG_REVIEW.name(),
+                ProjectControlStatus.INTERNAL_ACCEPTED.name(),
+                ProjectControlStatus.EXTERNAL_REVIEW.name(),
+                ProjectControlStatus.EXTERNAL_ACCEPTED.name(),
+                ProjectControlStatus.FINALIZED.name());
+        if (assignedControls.isEmpty()
+                || assignedControls.stream().anyMatch(
+                        control -> !departmentApprovedStatuses.contains(control.getCurrentStatus()))) {
+            return false;
+        }
+
+        project.setDepartmentReviewComplete(true);
+        for (ProjectControl control : assignedControls) {
+            if (ProjectControlStatus.DEPT_ACCEPTED.name().equals(control.getCurrentStatus())) {
+                transitionState(
+                        control,
+                        Set.of(ProjectControlStatus.DEPT_ACCEPTED.name()),
+                        ProjectControlStatus.ORG_REVIEW,
+                        actor,
+                        null,
+                        false,
+                        "Org review released after all assigned departments completed internal review"
+                );
+            }
+        }
+        scheduleOrganizationReviewReadyNotification(project, assignedControls);
+        return true;
+    }
+
+    private void scheduleOrganizationReviewReadyNotification(
+            Project project,
+            List<ProjectControl> assignedControls) {
+        Long organizationId = project.getOrganization() == null ? null : project.getOrganization().getId();
+        if (organizationId == null) {
+            log.error("Cannot notify organization admins: organization is missing for projectId={}", project.getId());
+            return;
+        }
+
+        Long projectId = project.getId();
+        Set<String> notifiedEmails = new java.util.HashSet<>();
+        List<User> recipients = userRoleMappingRepository
+                .findByOrganization_IdAndRole_Name(organizationId, UserRoleType.ORG_ADMIN.name())
+                .stream()
+                .map(UserRoleMapping::getUser)
+                .filter(user -> Boolean.TRUE.equals(user.getIsActive())
+                        && user.getEmail() != null
+                        && !user.getEmail().isBlank())
+                .filter(user -> notifiedEmails.add(user.getEmail().toLowerCase(Locale.ROOT)))
+                .toList();
+        if (recipients.isEmpty()) {
+            log.warn("Department reviews completed for projectId={} but no active Org Admin with email is assigned",
+                    projectId);
+            return;
+        }
+
+        String projectName = project.getName();
+        int departmentCount = (int) assignedControls.stream()
+                .map(control -> control.getAssignedDept().getId())
+                .distinct()
+                .count();
+        int controlCount = assignedControls.size();
+        Runnable dispatch = () -> recipients.forEach(recipient -> {
+            try {
+                emailService.sendDepartmentReviewCompleteEmail(
+                        recipient.getEmail(),
+                        recipient.getFirstName(),
+                        projectName,
+                        departmentCount,
+                        controlCount
+                );
+            } catch (RuntimeException e) {
+                log.error("Department reviews completed for projectId={}, but notification to {} failed",
+                        projectId, recipient.getEmail(), e);
+            }
+        });
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+    }
+
+    private void scheduleCollectorAcceptanceNotification(ProjectControl pc, User reviewer, boolean orgReviewReleased) {
         User collector = pc.getAssignedUser();
         if (collector == null
                 || pc.getProject() == null
@@ -853,7 +1011,8 @@ public class WorkflowFsmService {
                         pc.getAssignedDept().getName(),
                         pc.getControlLibrary().getCode(),
                         pc.getControlLibrary().getName(),
-                        reviewer.getFullName()
+                        reviewer.getFullName(),
+                        orgReviewReleased
                 );
             } catch (RuntimeException e) {
                 log.error("Evidence acceptance committed for controlId={}, but notification to {} failed",
@@ -932,6 +1091,18 @@ public class WorkflowFsmService {
         if (!ctx.hasAnyRole(allowed)) {
             throw new AccessDeniedException("You do not have access to the " + stage.name() + " queue");
         }
+    }
+
+    private void validateOrgReviewGate(ProjectControl control) {
+        if (control.getProject() == null
+                || !Boolean.TRUE.equals(control.getProject().getDepartmentReviewComplete())) {
+            throw new IllegalArgumentException(
+                    "Org Review is unavailable until every department with assigned controls completes internal review");
+        }
+    }
+
+    private boolean requiresDepartmentReviewGate(WorkflowQueueStage stage) {
+        return stage == WorkflowQueueStage.ORG_REVIEW || stage == WorkflowQueueStage.EXTERNAL_REVIEW;
     }
 
     /** Edge cases #31/#32: the collector must hold EVIDENCE_COLLECTOR in the control's department. */
