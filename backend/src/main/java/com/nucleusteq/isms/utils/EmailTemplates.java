@@ -1,5 +1,7 @@
 package com.nucleusteq.isms.utils;
 
+import java.util.List;
+
 /**
  * Centralized HTML email templates for ISMS.
  */
@@ -149,11 +151,13 @@ public final class EmailTemplates {
             String departmentHeadFirstName,
             String projectName,
             String departmentName,
-            String controlCode,
-            String controlName,
-            String collectorName,
+            List<String> submittedControls,
             String reviewUrl
     ) {
+        String controlsList = submittedControls.stream()
+                .map(EmailTemplates::escapeHtml)
+                .map(control -> "<li style=\"margin:0 0 8px;\">" + control + "</li>")
+                .collect(java.util.stream.Collectors.joining());
         return """
                 <!DOCTYPE html>
                 <html lang="en">
@@ -168,11 +172,11 @@ public final class EmailTemplates {
                     <tr>
                       <td style="padding:32px;color:#444;font-size:14px;line-height:1.6;">
                         <p>Hi <strong>%s</strong>,</p>
-                        <p><strong>%s</strong> submitted evidence for a control assigned to
-                           <strong>%s</strong>.</p>
-                        <p><strong>Project:</strong> %s<br>
-                           <strong>Control:</strong> %s &mdash; %s</p>
-                        <p>Please review the submission in the ISMS portal.</p>
+                        <p>Evidence collection is complete for the assigned controls in
+                           <strong>%s</strong>. The following controls are ready for your department review.</p>
+                        <p><strong>Project:</strong> %s</p>
+                        <ul style="padding-left:22px;">%s</ul>
+                        <p>Please review the controls in the ISMS portal.</p>
                         <p style="text-align:center;margin:28px 0;">
                           <a href="%s"
                              style="background:%s;color:#ffffff;padding:12px 28px;text-decoration:none;
@@ -195,11 +199,9 @@ public final class EmailTemplates {
                 """.formatted(
                 PRIMARY_COLOR, APP_NAME,
                 escapeHtml(departmentHeadFirstName),
-                escapeHtml(collectorName),
                 escapeHtml(departmentName),
                 escapeHtml(projectName),
-                escapeHtml(controlCode),
-                escapeHtml(controlName),
+                controlsList,
                 escapeHtml(reviewUrl),
                 PRIMARY_COLOR, APP_NAME, COMPANY_NAME
         );
@@ -286,8 +288,12 @@ public final class EmailTemplates {
             String controlCode,
             String controlName,
             String reviewerName,
+            boolean orgReviewReleased,
             String tasksUrl
     ) {
+        String reviewStatus = orgReviewReleased
+                ? "All departments have completed internal review, so the control is now available for Org Review."
+                : "This control is accepted by Department Review and is waiting for all other departments with assigned controls to finish their internal review before Org Review begins.";
         return """
                 <!DOCTYPE html>
                 <html lang="en">
@@ -303,10 +309,11 @@ public final class EmailTemplates {
                       <td style="padding:32px;color:#444;font-size:14px;line-height:1.6;">
                         <p>Hi <strong>%s</strong>,</p>
                         <p>Your evidence was accepted by Department Review, completed by <strong>%s</strong>,
-                           and forwarded to Org Review for the next stage.</p>
+                           and is being processed for the next stage.</p>
                         <p><strong>Project:</strong> %s<br>
                            <strong>Department:</strong> %s<br>
                            <strong>Control:</strong> %s &mdash; %s</p>
+                        <p>%s</p>
                         <p style="text-align:center;margin:28px 0;">
                           <a href="%s"
                              style="background:%s;color:#ffffff;padding:12px 28px;text-decoration:none;
@@ -334,7 +341,66 @@ public final class EmailTemplates {
                 escapeHtml(departmentName),
                 escapeHtml(controlCode),
                 escapeHtml(controlName),
+                reviewStatus,
                 escapeHtml(tasksUrl),
+                PRIMARY_COLOR,
+                APP_NAME, COMPANY_NAME
+        );
+    }
+
+    public static final String DEPARTMENT_REVIEW_COMPLETE_SUBJECT =
+            APP_NAME + " - Department Internal Reviews Complete";
+
+    public static String departmentReviewCompleteHtml(
+            String firstName,
+            String projectName,
+            int departmentCount,
+            int controlCount,
+            String reviewUrl
+    ) {
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:0;font-family:Arial,sans-serif;background:#f4f4f4;">
+                  <table width="600" cellpadding="0" cellspacing="0"
+                         style="background:#ffffff;border-radius:8px;overflow:hidden;">
+                    <tr>
+                      <td style="background:%s;padding:24px 32px;">
+                        <h1 style="margin:0;color:#ffffff;font-size:20px;">%s Department Reviews Complete</h1>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:32px;color:#444;font-size:14px;line-height:1.6;">
+                        <p>Hi <strong>%s</strong>,</p>
+                        <p>All department internal reviews for <strong>%s</strong> are complete.
+                           All %d active controls assigned for auditing across %d department(s) have been accepted.</p>
+                        <p>Org Review can now begin. Please onboard or assign an Org Internal Auditor if needed.</p>
+                        <p style="text-align:center;margin:28px 0;">
+                          <a href="%s"
+                             style="background:%s;color:#ffffff;padding:12px 28px;text-decoration:none;
+                                    border-radius:6px;font-size:15px;font-weight:bold;display:inline-block;">
+                            Open Review Queue
+                          </a>
+                        </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="background:#f9f9f9;padding:16px 32px;border-top:1px solid #eee;">
+                        <p style="margin:0;color:#aaa;font-size:12px;">
+                          %s &mdash; %s. This is an automated email, please do not reply.
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(
+                PRIMARY_COLOR, APP_NAME,
+                escapeHtml(firstName),
+                escapeHtml(projectName),
+                controlCount,
+                departmentCount,
+                escapeHtml(reviewUrl),
                 PRIMARY_COLOR,
                 APP_NAME, COMPANY_NAME
         );
