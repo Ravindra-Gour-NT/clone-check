@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import jakarta.mail.internet.MimeMessage;
+import java.util.List;
 
 /**
  * Sends HTML emails via Spring Mail.
@@ -64,9 +65,7 @@ public class EmailService {
             String departmentHeadFirstName,
             String projectName,
             String departmentName,
-            String controlCode,
-            String controlName,
-            String collectorName
+            List<String> submittedControls
     ) {
         String baseUrl = frontendUrl.endsWith("/")
                 ? frontendUrl.substring(0, frontendUrl.length() - 1)
@@ -79,9 +78,7 @@ public class EmailService {
                         departmentHeadFirstName,
                         projectName,
                         departmentName,
-                        controlCode,
-                        controlName,
-                        collectorName,
+                        submittedControls,
                         reviewUrl
                 )
         );
@@ -118,6 +115,59 @@ public class EmailService {
                 )
         );
         log.info("Evidence rejection notification dispatched to {}", toEmail);
+    }
+
+    @Async
+    public void sendEvidenceAcceptedEmail(
+            String toEmail,
+            String collectorFirstName,
+            String projectName,
+            String departmentName,
+            String controlCode,
+            String controlName,
+            String reviewerName,
+            boolean orgReviewReleased
+    ) {
+        String baseUrl = frontendUrl.endsWith("/")
+                ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                : frontendUrl;
+        String tasksUrl = baseUrl + "/isms/my-tasks";
+        sendEmail(
+                toEmail,
+                EmailTemplates.EVIDENCE_ACCEPTED_SUBJECT,
+                EmailTemplates.evidenceAcceptedHtml(
+                        collectorFirstName,
+                        projectName,
+                        departmentName,
+                        controlCode,
+                        controlName,
+                        reviewerName,
+                        orgReviewReleased,
+                        tasksUrl
+                )
+        );
+        log.info("Evidence acceptance notification dispatched to {}", toEmail);
+    }
+
+    @Async
+    public void sendDepartmentReviewCompleteEmail(
+            String toEmail,
+            String firstName,
+            String projectName,
+            int departmentCount,
+            int controlCount
+    ) {
+        String baseUrl = frontendUrl.endsWith("/")
+                ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                : frontendUrl;
+        String reviewUrl = baseUrl + "/isms/review-queue";
+        sendEmail(
+                toEmail,
+                EmailTemplates.DEPARTMENT_REVIEW_COMPLETE_SUBJECT,
+                EmailTemplates.departmentReviewCompleteHtml(
+                        firstName, projectName, departmentCount, controlCount, reviewUrl)
+        );
+        log.info("Department review completion notification dispatched to {}", toEmail);
     }
 
     private void sendEmail(String toEmail, String subject, String htmlBody) {

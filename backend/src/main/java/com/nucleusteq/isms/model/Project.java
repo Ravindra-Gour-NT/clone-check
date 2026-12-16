@@ -46,6 +46,10 @@ public class Project {
     @Builder.Default
     private String status = "ACTIVE";
 
+    @Column(name = "department_review_complete", nullable = false)
+    @Builder.Default
+    private Boolean departmentReviewComplete = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;

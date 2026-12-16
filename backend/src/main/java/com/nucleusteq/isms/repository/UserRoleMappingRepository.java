@@ -30,6 +30,11 @@ public interface UserRoleMappingRepository
                     Long departmentId,
                     Collection<String> roleNames);
 
+    @EntityGraph(attributePaths = {"user", "role"})
+    List<UserRoleMapping> findByOrganization_IdAndRole_Name(
+            Long organizationId,
+            String roleName);
+
     @Query("""
             SELECT mapping
             FROM UserRoleMapping mapping

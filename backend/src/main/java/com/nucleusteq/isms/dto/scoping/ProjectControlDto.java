@@ -49,6 +49,9 @@ public class ProjectControlDto {
 
     // Metrics & timestamps
     private long evidenceCount;
+    private Long draftEvidenceId;
+    private String draftEvidenceFileName;
+    private long draftEvidenceCount;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 }

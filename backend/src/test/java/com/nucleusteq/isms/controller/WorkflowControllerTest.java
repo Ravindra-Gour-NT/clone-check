@@ -136,9 +136,7 @@ class WorkflowControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "fileUrl": "https://storage.example.com/ev.pdf",
-                                  "fileName": "ev.pdf",
-                                  "description": "Quarterly access review export"
+                                  "evidenceId": 81
                                 }
                                 """))
                 .andExpect(status().isOk())

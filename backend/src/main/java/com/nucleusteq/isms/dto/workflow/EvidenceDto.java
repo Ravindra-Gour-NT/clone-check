@@ -18,9 +18,13 @@ public class EvidenceDto {
 
     private Long id;
     private Long projectControlId;
+    private Long evidencePointId;
+    private String evidenceType;
+    private String evidencePointDescription;
     private String fileUrl;
     private String fileName;
     private String description;
+    private String contentType;
     private Long uploadedByUserId;
     private String uploadedByUserName;
     private OffsetDateTime uploadedAt;

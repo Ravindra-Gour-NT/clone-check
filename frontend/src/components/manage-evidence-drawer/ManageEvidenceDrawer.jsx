@@ -5,12 +5,13 @@ import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
+import { workflowApi } from "../../service/workflowApi.js"
 import {
-  attachProjectControlEvidenceFile,
-  deleteProjectControlEvidenceFile,
   getEvidenceProjectsForControl,
-  getProjectControlEvidenceFileBlobUrl,
   getProjectControlEvidencePoints,
+  attachProjectControlEvidenceFile,
+  getProjectControlEvidenceFileBlobUrl,
+  deleteProjectControlEvidenceFile,
 } from "../../service/projectControlEvidenceApi.js"
 import { validateComment } from "../../utils/validations.js"
 import iconDocument from "../../assets/icons/document.svg"
@@ -41,7 +42,7 @@ function getFileDisplayName(att) {
   return full || "File"
 }
 
-export function ManageEvidenceDrawer({
+function ControlManageEvidenceDrawer({
   open,
   onClose,
   controlId,
@@ -546,5 +547,193 @@ export function ManageEvidenceDrawer({
         </div>
       </Modal>
       </>
+  )
+}
+
+export function ManageEvidenceDrawer({
+  open,
+  onClose,
+  controlId,
+  controlCode,
+  onEvidenceUpdated,
+  projectScoped = false,
+  workflowControl,
+  onSubmitted,
+  reviewActions = [],
+  onReviewAction,
+}) {
+  if (workflowControl) {
+    return (
+      <WorkflowManageEvidenceDrawer
+        open={open}
+        onClose={onClose}
+        control={workflowControl}
+        onSubmitted={onSubmitted}
+        reviewActions={reviewActions}
+        onReviewAction={onReviewAction}
+      />
+    )
+  }
+  return (
+    <ControlManageEvidenceDrawer
+      open={open}
+      onClose={onClose}
+      controlId={controlId}
+      controlCode={controlCode}
+      onEvidenceUpdated={onEvidenceUpdated}
+      projectScoped={projectScoped}
+    />
+  )
+}
+
+function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, reviewActions, onReviewAction }) {
+  const [points, setPoints] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [evidenceReviewed, setEvidenceReviewed] = useState(false)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    if (!open || !control) return undefined
+    let active = true
+    const objectUrls = []
+    setLoading(true)
+    setError("")
+    workflowApi.getEvidencePoints(control.projectId, control.id)
+      .then(async (loadedPoints) => {
+        const populated = await Promise.all(loadedPoints.map(async (point) => ({
+          ...point,
+          files: await Promise.all((point.files ?? []).map(async (file) => {
+            const blob = await workflowApi.getEvidenceFileBlob(control.projectId, control.id, file.id)
+            const previewUrl = URL.createObjectURL(blob)
+            objectUrls.push(previewUrl)
+            return { ...file, previewUrl, contentType: blob.type || file.contentType }
+          })),
+        })))
+        if (active) setPoints(populated)
+      })
+      .catch((err) => {
+        if (active) setError(err.response?.data?.message || err.message || "Failed to load submitted evidence")
+      })
+      .finally(() => active && setLoading(false))
+    return () => {
+      active = false
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [open, control])
+
+  const submit = async () => {
+    if (!evidenceReviewed) {
+      setError("Please check the box confirming that you have carefully reviewed all evidence before submitting.")
+      return
+    }
+    setSubmitting(true)
+    setError("")
+    try {
+      const updated = await workflowApi.submitEvidence(control.projectId, control.id)
+      onSubmitted?.(updated)
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Could not submit evidence")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const isCollectorReview = Boolean(onSubmitted)
+  const primary = points.filter((point) => point.type === "PRIMARY")
+  const supplementary = points.filter((point) => point.type === "SUPPLEMENTARY")
+
+  return (
+    <Drawer
+      open={open}
+      onClose={submitting ? () => {} : onClose}
+      title={`${isCollectorReview ? "Self Review" : "Manage Evidence"} — ${control?.controlCode ?? ""}`}
+      panelClassName="drawer-panel--wide drawer-panel--evidence"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>Close</Button>
+          {reviewActions.map((action) => (
+            <Button
+              key={action.key}
+              variant={action.variant}
+              onClick={() => onReviewAction?.(action.key)}
+              disabled={loading || submitting}
+            >
+              {action.label}
+            </Button>
+          ))}
+          {isCollectorReview && (
+            <Button variant="primary" onClick={submit}
+                disabled={loading || submitting || points.every((point) => !point.files?.length)}
+              loading={submitting}>
+              Upload &amp; Submit
+            </Button>
+          )}
+        </>
+      }
+    >
+      {error && <div className="manage-evidence-error" role="alert">{error}</div>}
+      {loading ? (
+        <div className="manage-evidence-loading">
+          <LoadingSpinner label="Loading evidence..." size="large" />
+        </div>
+      ) : points.length === 0 ? (
+        <p className="manage-evidence-empty">No Primary or Supplementary evidence points are configured for this control.</p>
+      ) : (
+        <div className="manage-evidence-layout manage-evidence-layout--readonly">
+          <aside className="manage-evidence-guide">
+            <h3 className="manage-evidence-guide-title">GUIDE</h3>
+            <div className="manage-evidence-guide-box">
+              {[[primary, "Primary Evidence"], [supplementary, "Supplementary Evidence"]].map(([group, label]) => (
+                group.length > 0 && (
+                  <section className="manage-evidence-section" key={label}>
+                    <h4 className="manage-evidence-section-title">{label}</h4>
+                    <ul className="manage-evidence-list">
+                      {group.map((point) => <li key={point.id}>{point.description}</li>)}
+                    </ul>
+                  </section>
+                )
+              ))}
+            </div>
+          </aside>
+          <div className="manage-evidence-uploads">
+            <h3 className="manage-evidence-uploads-title">UPLOADED DOCUMENTS</h3>
+            {points.map((point) => (
+              <section className="manage-evidence-review-point" key={point.id}>
+                <h4>{point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"} evidence</h4>
+                <p>{point.description}</p>
+                {point.files?.length ? point.files.map((file) => (
+                  <article className="manage-evidence-review-file" key={file.id}>
+                    <strong>{file.fileName || "Evidence file"}</strong>
+                    {file.description && <p>{file.description}</p>}
+                    {file.contentType?.startsWith("image/") ? (
+                      <img src={file.previewUrl} alt={file.fileName || "Evidence image"} />
+                    ) : file.contentType === "application/pdf" ? (
+                      <iframe title={`${file.fileName || "Evidence"} preview`} src={file.previewUrl} />
+                    ) : (
+                      <a href={file.previewUrl} target="_blank" rel="noreferrer">Open document</a>
+                    )}
+                  </article>
+                )) : <p className="manage-evidence-no-file">No files attached to this point.</p>}
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+      {isCollectorReview && !loading && points.some((point) => point.files?.length) && (
+        <label className="manage-evidence-review-acknowledgement">
+          <input
+            type="checkbox"
+            checked={evidenceReviewed}
+            onChange={(event) => {
+              setEvidenceReviewed(event.target.checked)
+              setError("")
+            }}
+            disabled={submitting}
+          />
+          <span>I have carefully read and reviewed all the evidence above before submitting it.</span>
+        </label>
+      )}
+    </Drawer>
   )
 }

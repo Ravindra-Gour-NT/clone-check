@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
+import com.nucleusteq.isms.enums.EvidenceStatus;
 import com.nucleusteq.isms.model.ControlsLibrary;
 import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.model.Project;
@@ -40,7 +41,8 @@ class ProjectControlHelperTest {
         Project project = Project.builder().id(10L).organization(organization).name("SOC2").build();
         ProjectControl first = control(50L, project, organization, 200L, "CC1.1");
         ProjectControl second = control(51L, project, organization, 201L, "CC1.2");
-        when(evidenceRepository.countByProjectControlIds(List.of(50L, 51L)))
+        when(evidenceRepository.countByProjectControlIdsAndEvidenceStatus(
+                List.of(50L, 51L), EvidenceStatus.SUBMITTED))
                 .thenReturn(List.<Object[]>of(
                         new Object[]{50L, 3L},
                         new Object[]{51L, 1L}));
@@ -49,8 +51,12 @@ class ProjectControlHelperTest {
 
         assertThat(results).extracting(ProjectControlDto::getEvidenceCount)
                 .containsExactly(3L, 1L);
-        verify(evidenceRepository).countByProjectControlIds(List.of(50L, 51L));
-        verify(evidenceRepository, never()).countByProjectControlId(anyLong());
+        verify(evidenceRepository).countByProjectControlIdsAndEvidenceStatus(
+                List.of(50L, 51L), EvidenceStatus.SUBMITTED);
+        verify(evidenceRepository).findByProjectControlIdInAndEvidenceStatusOrderByUploadedAtDesc(
+                List.of(50L, 51L), EvidenceStatus.DRAFT);
+        verify(evidenceRepository, never()).countByProjectControlIdAndEvidenceStatus(
+                anyLong(), any(EvidenceStatus.class));
     }
 
     @Test
