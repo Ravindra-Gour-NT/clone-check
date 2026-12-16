@@ -4,6 +4,7 @@ import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.repository.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrganizationCatalogScopeService {
 
     private final AuthorizationService authorizationService;
@@ -115,11 +117,18 @@ public class OrganizationCatalogScopeService {
     }
 
     private Set<Long> visiblePolicyIds() {
-        return visiblePolicyIds(assignedProjectControls());
+        return visiblePolicyIds(assignedProjectControls(), customPolicyIds());
     }
 
     private Set<Long> visiblePolicyIds(List<ProjectControl> assignedControls) {
-        Set<Long> ids = new LinkedHashSet<>(customPolicyIds());
+        return visiblePolicyIds(assignedControls, customPolicyIds());
+    }
+
+    private Set<Long> visiblePolicyIds(
+            List<ProjectControl> assignedControls,
+            Set<Long> customPolicyIds
+    ) {
+        Set<Long> ids = new LinkedHashSet<>(customPolicyIds);
         Set<String> assignedControlCodes = new LinkedHashSet<>();
         for (ProjectControl projectControl : assignedControls) {
             assignedControlCodes.add(projectControl.getControlLibrary().getCode());
@@ -149,6 +158,183 @@ public class OrganizationCatalogScopeService {
                     .forEach(ids::add);
         }
         return ids;
+    }
+
+    /** Loads only the scalar fields needed to build role-scoped dashboard metrics. */
+    public VisibleDashboardCatalog visibleDashboardCatalog() {
+        long startedAt = System.nanoTime();
+        requireCatalogRole();
+        if (isPortalAdmin()) {
+            List<DashboardControlProjection> controls =
+                    controlRepository.findPortalDashboardRows();
+            long controlsLoadedAt = System.nanoTime();
+            long policyCount = policyRepository.countPortalDashboardPolicies();
+            long policiesCountedAt = System.nanoTime();
+            List<DashboardCatalogProjection> criteria =
+                    criteriaRepository.findPortalDashboardEntries();
+            List<DashboardCatalogProjection> families =
+                    controlFamiliesRepository.findPortalDashboardEntries();
+            long catalogLoadedAt = System.nanoTime();
+            log.info(
+                    "Dashboard scope timings role=PORTAL_ADMIN controls={}ms policyCount={}ms catalog={}ms total={}ms",
+                    elapsedMillis(startedAt, controlsLoadedAt),
+                    elapsedMillis(controlsLoadedAt, policiesCountedAt),
+                    elapsedMillis(policiesCountedAt, catalogLoadedAt),
+                    elapsedMillis(startedAt, catalogLoadedAt)
+            );
+            return new VisibleDashboardCatalog(controls, policyCount, criteria, families);
+        }
+
+        Long organizationId = currentOrganizationId();
+        Set<Long> customIds = isDepartmentHeadOnly() || organizationId == null
+                ? Set.of()
+                : new LinkedHashSet<>(
+                        policyRepository.findDashboardPolicyIdsByOrganizationId(organizationId));
+        long policiesLoadedAt = System.nanoTime();
+        Set<String> controlCodes = new LinkedHashSet<>();
+        Set<Long> policyIds = new LinkedHashSet<>(customIds);
+        if (organizationId != null) {
+            List<ProjectControlCatalogProjection> assignedControls =
+                    isDepartmentHeadOnly()
+                            ? currentDepartmentIds().isEmpty()
+                                ? List.of()
+                                : projectControlRepository.findDashboardCatalogScopeForDepartments(
+                                        organizationId, currentDepartmentIds())
+                            : projectControlRepository.findDashboardCatalogScopeForOrganization(
+                                    organizationId);
+            for (ProjectControlCatalogProjection assigned : assignedControls) {
+                if (assigned.getControlCode() != null) {
+                    controlCodes.add(assigned.getControlCode());
+                }
+                if (assigned.getPolicyId() != null) {
+                    policyIds.add(assigned.getPolicyId());
+                }
+            }
+        }
+        long assignmentsLoadedAt = System.nanoTime();
+        Set<Long> departmentIds = currentDepartmentIds();
+
+        Map<Long, DashboardControlProjection> controls = new LinkedHashMap<>();
+        if (!customIds.isEmpty()) {
+            addDashboardControls(
+                    controls, controlRepository.findDashboardRowsByPolicyIds(customIds));
+        }
+        if (!controlCodes.isEmpty()) {
+            addDashboardControls(
+                    controls, controlRepository.findDashboardRowsByControlCodes(controlCodes));
+        }
+        if (isDepartmentHeadOnly() && !departmentIds.isEmpty()) {
+            addDashboardControls(
+                    controls, controlRepository.findDashboardRowsByDepartmentIds(departmentIds));
+        }
+        controls.values().stream()
+                .map(DashboardControlProjection::getPolicyId)
+                .filter(java.util.Objects::nonNull)
+                .forEach(policyIds::add);
+        if (isOrganizationAdmin() && organizationId != null && !policyIds.isEmpty()) {
+            addDashboardControls(
+                    controls,
+                    controlRepository.findOrganizationDashboardRows(organizationId, policyIds));
+        }
+        long controlsLoadedAt = System.nanoTime();
+
+        Set<Long> controlCriteriaIds = new LinkedHashSet<>();
+        Set<Long> controlFamilyIds = new LinkedHashSet<>();
+        controls.values().forEach(control -> {
+            if (control.getCriteriaId() != null) {
+                controlCriteriaIds.add(control.getCriteriaId());
+            }
+            if (control.getFamilyId() != null) {
+                controlFamilyIds.add(control.getFamilyId());
+            }
+        });
+
+        List<DashboardCatalogProjection> criteria = dashboardCriteria(
+                controlCriteriaIds, customIds, policyIds);
+        List<DashboardCatalogProjection> families = dashboardFamilies(
+                controlFamilyIds, customIds, policyIds);
+        long catalogLoadedAt = System.nanoTime();
+        long policyCount = policyIds.isEmpty()
+                ? 0
+                : policyRepository.countByPolicyIdIn(policyIds);
+        long finishedAt = System.nanoTime();
+        log.info(
+                "Dashboard scope timings role={} policies={}ms assignments={}ms controls={}ms catalog={}ms policyCount={}ms total={}ms",
+                isDepartmentHeadOnly() ? "DEPT_HEAD" : "ORG_ADMIN",
+                elapsedMillis(startedAt, policiesLoadedAt),
+                elapsedMillis(policiesLoadedAt, assignmentsLoadedAt),
+                elapsedMillis(assignmentsLoadedAt, controlsLoadedAt),
+                elapsedMillis(controlsLoadedAt, catalogLoadedAt),
+                elapsedMillis(catalogLoadedAt, finishedAt),
+                elapsedMillis(startedAt, finishedAt)
+        );
+
+        return new VisibleDashboardCatalog(
+                new ArrayList<>(controls.values()), policyCount, criteria, families);
+    }
+
+    private long elapsedMillis(long start, long end) {
+        return (end - start) / 1_000_000;
+    }
+
+    private void addDashboardControls(
+            Map<Long, DashboardControlProjection> controls,
+            List<DashboardControlProjection> rows
+    ) {
+        rows.forEach(row -> controls.put(row.getControlId(), row));
+    }
+
+    private List<DashboardCatalogProjection> dashboardCriteria(
+            Set<Long> controlCriteriaIds,
+            Set<Long> customPolicyIds,
+            Set<Long> visiblePolicyIds
+    ) {
+        Map<Long, DashboardCatalogProjection> criteria = new LinkedHashMap<>();
+        if (!controlCriteriaIds.isEmpty()) {
+            criteriaRepository.findDashboardEntriesByIds(controlCriteriaIds)
+                    .forEach(row -> criteria.put(row.getId(), row));
+        }
+        if (!customPolicyIds.isEmpty()) {
+            criteriaRepository.findDashboardEntriesByPolicyIds(customPolicyIds).stream()
+                    .filter(this::isDashboardCatalogCreatorVisible)
+                    .forEach(row -> criteria.put(row.getId(), row));
+        }
+        if (isDepartmentHeadOnly() && !visiblePolicyIds.isEmpty()) {
+            criteriaRepository.findDashboardEntriesByPolicyIds(visiblePolicyIds).stream()
+                    .filter(row -> java.util.Objects.equals(
+                            currentUserId(), row.getCreatedByUserId()))
+                    .forEach(row -> criteria.put(row.getId(), row));
+        }
+        return new ArrayList<>(criteria.values());
+    }
+
+    private List<DashboardCatalogProjection> dashboardFamilies(
+            Set<Long> controlFamilyIds,
+            Set<Long> customPolicyIds,
+            Set<Long> visiblePolicyIds
+    ) {
+        Map<Long, DashboardCatalogProjection> families = new LinkedHashMap<>();
+        if (!controlFamilyIds.isEmpty()) {
+            controlFamiliesRepository.findDashboardEntriesByIds(controlFamilyIds)
+                    .forEach(row -> families.put(row.getId(), row));
+        }
+        if (!customPolicyIds.isEmpty()) {
+            controlFamiliesRepository.findDashboardEntriesByPolicyIds(customPolicyIds).stream()
+                    .filter(this::isDashboardCatalogCreatorVisible)
+                    .forEach(row -> families.put(row.getId(), row));
+        }
+        if (isDepartmentHeadOnly() && !visiblePolicyIds.isEmpty()) {
+            controlFamiliesRepository.findDashboardEntriesByPolicyIds(visiblePolicyIds).stream()
+                    .filter(row -> java.util.Objects.equals(
+                            currentUserId(), row.getCreatedByUserId()))
+                    .forEach(row -> families.put(row.getId(), row));
+        }
+        return new ArrayList<>(families.values());
+    }
+
+    private boolean isDashboardCatalogCreatorVisible(DashboardCatalogProjection row) {
+        return !isDepartmentHeadOnly()
+                || java.util.Objects.equals(currentUserId(), row.getCreatedByUserId());
     }
 
     public List<Policy> visiblePolicies() {
@@ -229,9 +415,18 @@ public class OrganizationCatalogScopeService {
                     .toList();
         }
 
-        Set<Long> customIds = customPolicyIds();
-        Set<String> projectControlCodes = new LinkedHashSet<>();
         List<ProjectControl> assignedControls = assignedProjectControls();
+        Set<Long> customIds = customPolicyIds();
+        Set<Long> visiblePolicies = visiblePolicyIds(assignedControls, customIds);
+        return visibleControls(assignedControls, customIds, visiblePolicies);
+    }
+
+    private List<Control> visibleControls(
+            List<ProjectControl> assignedControls,
+            Set<Long> customIds,
+            Set<Long> visiblePolicies
+    ) {
+        Set<String> projectControlCodes = new LinkedHashSet<>();
         assignedControls.forEach(projectControl ->
                 projectControlCodes.add(projectControl.getControlLibrary().getCode()));
 
@@ -256,7 +451,6 @@ public class OrganizationCatalogScopeService {
             controlRepository.findByDepartmentScopesWithAssociations(departmentIds)
                     .forEach(control -> visible.put(control.getControlId(), control));
         }
-        Set<Long> visiblePolicies = visiblePolicyIds(assignedControls);
         if (isOrganizationAdmin() && currentOrganizationId() != null
                 && !visiblePolicies.isEmpty()) {
             controlRepository.findOrganizationCreatedControlsByPolicyIdsWithAssociations(
@@ -338,14 +532,21 @@ public class OrganizationCatalogScopeService {
                     .filter(this::isPortalVisibleCriteria)
                     .toList();
         }
+        return visibleCriteria(visibleControls(), customPolicyIds(), visiblePolicyIds());
+    }
+
+    private List<TrustServicesCriteria> visibleCriteria(
+            List<Control> controls,
+            Set<Long> customIds,
+            Set<Long> visiblePolicyIds
+    ) {
         Set<Long> visibleIds = new LinkedHashSet<>();
-        visibleControls().stream()
+        controls.stream()
                 .map(Control::getTrustServicesCriteria)
                 .filter(java.util.Objects::nonNull)
                 .map(TrustServicesCriteria::getTrustServicesCriteriaId)
                 .forEach(visibleIds::add);
 
-        Set<Long> customIds = customPolicyIds();
         Map<Long, TrustServicesCriteria> visible = new LinkedHashMap<>();
         if (!visibleIds.isEmpty()) {
             criteriaRepository.findByIdsWithAssociations(visibleIds)
@@ -359,7 +560,6 @@ public class OrganizationCatalogScopeService {
                             criteria.getTrustServicesCriteriaId(), criteria));
         }
         if (isDepartmentHeadOnly()) {
-            Set<Long> visiblePolicyIds = visiblePolicyIds();
             if (!visiblePolicyIds.isEmpty()) {
                 criteriaRepository.findByPolicyIdsWithAssociations(visiblePolicyIds).stream()
                         .filter(criteria -> criteria.getCreatedBy() != null
@@ -421,14 +621,21 @@ public class OrganizationCatalogScopeService {
                     .filter(this::isPortalVisibleFamily)
                     .toList();
         }
+        return visibleFamilies(visibleControls(), customPolicyIds(), visiblePolicyIds());
+    }
+
+    private List<ControlFamilies> visibleFamilies(
+            List<Control> controls,
+            Set<Long> customIds,
+            Set<Long> visiblePolicyIds
+    ) {
         Set<Long> visibleIds = new LinkedHashSet<>();
-        visibleControls().stream()
+        controls.stream()
                 .map(Control::getControlFamilies)
                 .filter(java.util.Objects::nonNull)
                 .map(ControlFamilies::getControlFamilyId)
                 .forEach(visibleIds::add);
 
-        Set<Long> customIds = customPolicyIds();
         Map<Long, ControlFamilies> visible = new LinkedHashMap<>();
         if (!visibleIds.isEmpty()) {
             controlFamiliesRepository.findByIdsWithAssociations(visibleIds)
@@ -440,7 +647,6 @@ public class OrganizationCatalogScopeService {
                     .forEach(family -> visible.put(family.getControlFamilyId(), family));
         }
         if (isDepartmentHeadOnly()) {
-            Set<Long> visiblePolicyIds = visiblePolicyIds();
             if (!visiblePolicyIds.isEmpty()) {
                 controlFamiliesRepository.findByPolicyIdsWithAssociations(visiblePolicyIds).stream()
                         .filter(family -> family.getCreatedBy() != null

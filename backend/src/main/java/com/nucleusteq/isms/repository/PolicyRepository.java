@@ -14,6 +14,24 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
 
     List<Policy> findByOrganization_Id(Long organizationId);
 
+    @Query("""
+            SELECT p.policyId
+            FROM Policy p
+            WHERE p.organization.id = :organizationId
+            """)
+    List<Long> findDashboardPolicyIdsByOrganizationId(
+            @Param("organizationId") Long organizationId);
+
+    @Query("""
+            SELECT COUNT(p)
+            FROM Policy p
+            WHERE p.organization IS NULL
+              AND p.createdBy.organization IS NULL
+            """)
+    long countPortalDashboardPolicies();
+
+    long countByPolicyIdIn(Collection<Long> policyIds);
+
     @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.organization LEFT JOIN FETCH p.createdBy LEFT JOIN FETCH p.updatedBy LEFT JOIN FETCH p.controls")
     List<Policy> findAllWithAssociations();
 

@@ -113,6 +113,98 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
     @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes")
     List<Control> findAllWithAssociations();
 
+    @Query("""
+        SELECT DISTINCT
+            c.controlId AS controlId,
+            c.controlCode AS controlCode,
+            c.isActive AS isActive,
+            p.policyId AS policyId,
+            family.controlFamilyId AS familyId,
+            criteria.trustServicesCriteriaId AS criteriaId
+        FROM Control c
+        LEFT JOIN c.policy p
+        LEFT JOIN c.controlFamilies family
+        LEFT JOIN c.trustServicesCriteria criteria
+        WHERE c.departmentScopes IS EMPTY
+          AND c.createdBy.organization IS NULL
+          AND (p IS NULL OR (p.organization IS NULL AND p.createdBy.organization IS NULL))
+        """)
+    List<DashboardControlProjection> findPortalDashboardRows();
+
+    @Query("""
+        SELECT DISTINCT
+            c.controlId AS controlId,
+            c.controlCode AS controlCode,
+            c.isActive AS isActive,
+            p.policyId AS policyId,
+            family.controlFamilyId AS familyId,
+            criteria.trustServicesCriteriaId AS criteriaId
+        FROM Control c
+        LEFT JOIN c.policy p
+        LEFT JOIN c.controlFamilies family
+        LEFT JOIN c.trustServicesCriteria criteria
+        WHERE p.policyId IN :policyIds
+          AND c.departmentScopes IS EMPTY
+        """)
+    List<DashboardControlProjection> findDashboardRowsByPolicyIds(
+            @Param("policyIds") Collection<Long> policyIds);
+
+    @Query("""
+        SELECT DISTINCT
+            c.controlId AS controlId,
+            c.controlCode AS controlCode,
+            c.isActive AS isActive,
+            p.policyId AS policyId,
+            family.controlFamilyId AS familyId,
+            criteria.trustServicesCriteriaId AS criteriaId
+        FROM Control c
+        LEFT JOIN c.policy p
+        LEFT JOIN c.controlFamilies family
+        LEFT JOIN c.trustServicesCriteria criteria
+        WHERE c.controlCode IN :codes
+          AND c.departmentScopes IS EMPTY
+        """)
+    List<DashboardControlProjection> findDashboardRowsByControlCodes(
+            @Param("codes") Collection<String> codes);
+
+    @Query("""
+        SELECT DISTINCT
+            c.controlId AS controlId,
+            c.controlCode AS controlCode,
+            c.isActive AS isActive,
+            p.policyId AS policyId,
+            family.controlFamilyId AS familyId,
+            criteria.trustServicesCriteriaId AS criteriaId
+        FROM Control c
+        LEFT JOIN c.policy p
+        LEFT JOIN c.controlFamilies family
+        LEFT JOIN c.trustServicesCriteria criteria
+        JOIN c.departmentScopes scopedDepartment
+        WHERE scopedDepartment.id IN :departmentIds
+        """)
+    List<DashboardControlProjection> findDashboardRowsByDepartmentIds(
+            @Param("departmentIds") Collection<Long> departmentIds);
+
+    @Query("""
+        SELECT DISTINCT
+            c.controlId AS controlId,
+            c.controlCode AS controlCode,
+            c.isActive AS isActive,
+            p.policyId AS policyId,
+            family.controlFamilyId AS familyId,
+            criteria.trustServicesCriteriaId AS criteriaId
+        FROM Control c
+        LEFT JOIN c.policy p
+        LEFT JOIN c.controlFamilies family
+        LEFT JOIN c.trustServicesCriteria criteria
+        WHERE c.createdBy.organization.id = :organizationId
+          AND p.policyId IN :policyIds
+          AND c.departmentScopes IS EMPTY
+        """)
+    List<DashboardControlProjection> findOrganizationDashboardRows(
+            @Param("organizationId") Long organizationId,
+            @Param("policyIds") Collection<Long> policyIds);
+
     @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes WHERE c.controlId = :id")
     Optional<Control> findByIdWithAssociations(@Param("id") Long id);
 

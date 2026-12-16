@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface ProjectControlEvidenceFileRepository
         extends JpaRepository<ProjectControlEvidenceFile, Long> {
@@ -30,4 +31,17 @@ public interface ProjectControlEvidenceFileRepository
     long countDistinctEvidencePointsWithFiles(
             @Param("organizationId") Long organizationId,
             @Param("controlCode") String controlCode);
+
+    @Query("""
+            SELECT file.projectControl.controlLibrary.code,
+                   COUNT(DISTINCT file.controlEvidence.id)
+            FROM ProjectControlEvidenceFile file
+            WHERE file.projectControl.organization.id = :organizationId
+              AND file.projectControl.controlLibrary.code IN :controlCodes
+              AND file.projectControl.project.status <> 'ARCHIVED'
+            GROUP BY file.projectControl.controlLibrary.code
+            """)
+    List<Object[]> countDistinctEvidencePointsWithFilesByControlCode(
+            @Param("organizationId") Long organizationId,
+            @Param("controlCodes") Collection<String> controlCodes);
 }

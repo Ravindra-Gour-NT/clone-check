@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react"
 import { useSelector } from "react-redux"
 import Header from "../../components/Header.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
-import { getControls } from "../../service/controlApi.js"
+import { getDashboardSummary } from "../../service/dashboardApi.js"
 import "../../assets/css/custom-css/Dashboard.css"
 
 function Dashboard() {
@@ -11,7 +11,7 @@ function Dashboard() {
   const [stats, setStats] = useState({
     totalControls: 0,
     activeControls: 0,
-    inactiveControls: 0
+    inactiveControls: 0,
   })
   const organizationName =
     userObj?.organizationName ??
@@ -28,19 +28,8 @@ function Dashboard() {
 
   const loadDashboard = async () => {
     try {
-      const controls = await getControls()
-
-      const totalControls = controls.length
-
-      const activeControls = controls.filter(c => c.isActive === true).length
-      const inactiveControls = controls.filter(c => c.isActive === false).length
-
-      setStats({
-        totalControls,
-        activeControls,
-        inactiveControls
-      })
-
+      const summary = await getDashboardSummary()
+      setStats(summary.metrics)
     } catch (err) {
       console.error("Failed to load dashboard", err)
     } finally {

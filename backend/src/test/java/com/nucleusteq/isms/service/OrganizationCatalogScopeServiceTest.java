@@ -132,6 +132,23 @@ class OrganizationCatalogScopeServiceTest {
         assertEquals(List.of(globalCriteria), scopeService.visibleCriteria());
         assertEquals(List.of(globalFamily), scopeService.visibleFamilies());
 
+        DashboardControlProjection dashboardControl =
+                mock(DashboardControlProjection.class);
+        DashboardCatalogProjection dashboardCriteria = mock(DashboardCatalogProjection.class);
+        DashboardCatalogProjection dashboardFamily = mock(DashboardCatalogProjection.class);
+        when(policyRepository.countPortalDashboardPolicies()).thenReturn(1L);
+        when(controlRepository.findPortalDashboardRows()).thenReturn(List.of(dashboardControl));
+        when(criteriaRepository.findPortalDashboardEntries())
+                .thenReturn(List.of(dashboardCriteria));
+        when(controlFamiliesRepository.findPortalDashboardEntries())
+                .thenReturn(List.of(dashboardFamily));
+
+        VisibleDashboardCatalog dashboardCatalog = scopeService.visibleDashboardCatalog();
+        assertEquals(List.of(dashboardControl), dashboardCatalog.controls());
+        assertEquals(1L, dashboardCatalog.policyCount());
+        assertEquals(List.of(dashboardCriteria), dashboardCatalog.criteria());
+        assertEquals(List.of(dashboardFamily), dashboardCatalog.families());
+
         assertFalse(scopeService.canViewPolicy(organizationPolicy));
         assertFalse(scopeService.canViewControl(organizationControl));
         assertFalse(scopeService.canViewControl(organizationControlUnderGlobalPolicy));
@@ -141,6 +158,107 @@ class OrganizationCatalogScopeServiceTest {
         assertFalse(scopeService.canManageControl(organizationControl));
         assertFalse(scopeService.canManageCriteria(organizationCriteria));
         assertFalse(scopeService.canManageFamily(organizationFamily));
+    }
+
+    @Test
+    void organizationDashboardScopeUsesNarrowProjectionsAndKeepsVisiblePolicyScope() {
+        setContext(UserRoleType.ORG_ADMIN, 10L, 1L, Set.of());
+        ProjectControlCatalogProjection assignment =
+                mock(ProjectControlCatalogProjection.class);
+        when(assignment.getControlCode()).thenReturn("GLOBAL-1");
+        when(assignment.getPolicyId()).thenReturn(20L);
+        when(policyRepository.findDashboardPolicyIdsByOrganizationId(1L))
+                .thenReturn(List.of(10L));
+        when(projectControlRepository.findDashboardCatalogScopeForOrganization(1L))
+                .thenReturn(List.of(assignment));
+        DashboardControlProjection customControl = dashboardControlRow(101L, 40L, 30L);
+        DashboardControlProjection assignedControl =
+                dashboardControlRow(102L, 41L, 31L, 20L);
+        when(controlRepository.findDashboardRowsByPolicyIds(Set.of(10L)))
+                .thenReturn(List.of(customControl));
+        when(controlRepository.findDashboardRowsByControlCodes(Set.of("GLOBAL-1")))
+                .thenReturn(List.of(assignedControl));
+        when(controlRepository.findOrganizationDashboardRows(1L, Set.of(10L, 20L)))
+                .thenReturn(List.of());
+        DashboardCatalogProjection criterionOne = dashboardCatalogEntry(40L);
+        DashboardCatalogProjection criterionTwo = dashboardCatalogEntry(41L);
+        DashboardCatalogProjection familyOne = dashboardCatalogEntry(30L);
+        DashboardCatalogProjection familyTwo = dashboardCatalogEntry(31L);
+        when(criteriaRepository.findDashboardEntriesByIds(Set.of(40L, 41L)))
+                .thenReturn(List.of(criterionOne, criterionTwo));
+        when(criteriaRepository.findDashboardEntriesByPolicyIds(Set.of(10L)))
+                .thenReturn(List.of());
+        when(controlFamiliesRepository.findDashboardEntriesByIds(Set.of(30L, 31L)))
+                .thenReturn(List.of(familyOne, familyTwo));
+        when(controlFamiliesRepository.findDashboardEntriesByPolicyIds(Set.of(10L)))
+                .thenReturn(List.of());
+        when(policyRepository.countByPolicyIdIn(Set.of(10L, 20L))).thenReturn(2L);
+
+        VisibleDashboardCatalog catalog = scopeService.visibleDashboardCatalog();
+
+        assertEquals(2, catalog.controls().size());
+        assertEquals(2L, catalog.policyCount());
+        assertEquals(Set.of(40L, 41L), catalog.criteria().stream()
+                .map(DashboardCatalogProjection::getId)
+                .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of(30L, 31L), catalog.families().stream()
+                .map(DashboardCatalogProjection::getId)
+                .collect(java.util.stream.Collectors.toSet()));
+        verify(controlRepository, never()).findAllWithAssociations();
+        verify(policyRepository, never()).findByPolicyIdInWithAssociations(anyCollection());
+        verify(criteriaRepository, never()).findAllWithAssociations();
+        verify(controlFamiliesRepository, never()).findAllWithAssociations();
+    }
+
+    @Test
+    void departmentDashboardIncludesAssignedRecordsAndOnlyOwnPolicyCatalogEntries() {
+        setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
+        ProjectControlCatalogProjection assignment =
+                mock(ProjectControlCatalogProjection.class);
+        when(assignment.getControlCode()).thenReturn("DEPT-C-1");
+        when(assignment.getPolicyId()).thenReturn(42L);
+        when(projectControlRepository.findDashboardCatalogScopeForDepartments(
+                1L, Set.of(20L))).thenReturn(List.of(assignment));
+
+        DashboardControlProjection assigned = dashboardControlRow(501L, 50L, 60L, 42L);
+        DashboardControlProjection departmentScoped = dashboardControlRow(502L, 51L, 61L, 42L);
+        when(controlRepository.findDashboardRowsByControlCodes(Set.of("DEPT-C-1")))
+                .thenReturn(List.of(assigned));
+        when(controlRepository.findDashboardRowsByDepartmentIds(Set.of(20L)))
+                .thenReturn(List.of(departmentScoped));
+
+        DashboardCatalogProjection mappedCriteria = dashboardCatalogEntry(50L);
+        DashboardCatalogProjection ownCriteria = dashboardCatalogEntryWithCreator(51L, 11L);
+        DashboardCatalogProjection otherCriteria = dashboardCatalogCreator(99L);
+        DashboardCatalogProjection criteriaEntryWithOtherCreator = dashboardCatalogEntry(51L);
+        DashboardCatalogProjection familyEntryWithOtherCreator = dashboardCatalogEntry(61L);
+        when(criteriaRepository.findDashboardEntriesByIds(Set.of(50L, 51L)))
+                .thenReturn(List.of(mappedCriteria, criteriaEntryWithOtherCreator));
+        when(criteriaRepository.findDashboardEntriesByPolicyIds(Set.of(42L)))
+                .thenReturn(List.of(ownCriteria, otherCriteria));
+
+        DashboardCatalogProjection mappedFamily = dashboardCatalogEntry(60L);
+        DashboardCatalogProjection ownFamily = dashboardCatalogEntryWithCreator(61L, 11L);
+        DashboardCatalogProjection otherFamily = dashboardCatalogCreator(99L);
+        when(controlFamiliesRepository.findDashboardEntriesByIds(Set.of(60L, 61L)))
+                .thenReturn(List.of(mappedFamily, familyEntryWithOtherCreator));
+        when(controlFamiliesRepository.findDashboardEntriesByPolicyIds(Set.of(42L)))
+                .thenReturn(List.of(ownFamily, otherFamily));
+        when(policyRepository.countByPolicyIdIn(Set.of(42L))).thenReturn(1L);
+
+        VisibleDashboardCatalog catalog = scopeService.visibleDashboardCatalog();
+
+        assertEquals(2, catalog.controls().size());
+        assertEquals(1L, catalog.policyCount());
+        assertEquals(Set.of(50L, 51L), catalog.criteria().stream()
+                .map(DashboardCatalogProjection::getId)
+                .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of(60L, 61L), catalog.families().stream()
+                .map(DashboardCatalogProjection::getId)
+                .collect(java.util.stream.Collectors.toSet()));
+        verify(projectControlRepository, never())
+                .findDashboardCatalogScopeForOrganization(anyLong());
+        verify(controlRepository, never()).findAllWithAssociations();
     }
 
     @Test
@@ -437,5 +555,42 @@ class OrganizationCatalogScopeServiceTest {
                 .build();
         when(authorizationService.getCurrentContext()).thenReturn(context);
         lenient().when(authorizationService.getCurrentUserId()).thenReturn(userId);
+    }
+
+    private DashboardControlProjection dashboardControlRow(
+            Long controlId, Long criteriaId, Long familyId
+    ) {
+        return dashboardControlRow(controlId, criteriaId, familyId, null);
+    }
+
+    private DashboardControlProjection dashboardControlRow(
+            Long controlId, Long criteriaId, Long familyId, Long policyId
+    ) {
+        DashboardControlProjection row = mock(DashboardControlProjection.class);
+        when(row.getControlId()).thenReturn(controlId);
+        when(row.getCriteriaId()).thenReturn(criteriaId);
+        when(row.getFamilyId()).thenReturn(familyId);
+        when(row.getPolicyId()).thenReturn(policyId);
+        return row;
+    }
+
+    private DashboardCatalogProjection dashboardCatalogEntry(Long id) {
+        DashboardCatalogProjection entry = mock(DashboardCatalogProjection.class);
+        when(entry.getId()).thenReturn(id);
+        return entry;
+    }
+
+    private DashboardCatalogProjection dashboardCatalogEntryWithCreator(
+            Long id, Long creatorId
+    ) {
+        DashboardCatalogProjection entry = dashboardCatalogEntry(id);
+        when(entry.getCreatedByUserId()).thenReturn(creatorId);
+        return entry;
+    }
+
+    private DashboardCatalogProjection dashboardCatalogCreator(Long creatorId) {
+        DashboardCatalogProjection entry = mock(DashboardCatalogProjection.class);
+        when(entry.getCreatedByUserId()).thenReturn(creatorId);
+        return entry;
     }
 }

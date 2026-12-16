@@ -5,6 +5,7 @@ import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.model.TrustServicesCriteria;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Collection;
@@ -52,6 +53,42 @@ LEFT JOIN FETCH cf.updatedBy
 WHERE cf.policy.policyId IN :policyIds
 """)
     List<ControlFamilies> findByPolicyIdsWithAssociations(Collection<Long> policyIds);
+
+    @Query("""
+            SELECT family.controlFamilyId AS id,
+                   family.name AS name,
+                   creator.userId AS createdByUserId
+            FROM ControlFamilies family
+            JOIN family.createdBy creator
+            WHERE family.controlFamilyId IN :ids
+            """)
+    List<DashboardCatalogProjection> findDashboardEntriesByIds(
+            @Param("ids") Collection<Long> ids);
+
+    @Query("""
+            SELECT family.controlFamilyId AS id,
+                   family.name AS name,
+                   creator.userId AS createdByUserId
+            FROM ControlFamilies family
+            JOIN family.createdBy creator
+            WHERE family.policy.policyId IN :policyIds
+            """)
+    List<DashboardCatalogProjection> findDashboardEntriesByPolicyIds(
+            @Param("policyIds") Collection<Long> policyIds);
+
+    @Query("""
+            SELECT family.controlFamilyId AS id,
+                   family.name AS name,
+                   creator.userId AS createdByUserId
+            FROM ControlFamilies family
+            JOIN family.createdBy creator
+            JOIN family.policy policy
+            JOIN policy.createdBy policyCreator
+            WHERE policy.organization IS NULL
+              AND policyCreator.organization IS NULL
+              AND creator.organization IS NULL
+            """)
+    List<DashboardCatalogProjection> findPortalDashboardEntries();
 
     @Query("""
 SELECT COUNT(c)

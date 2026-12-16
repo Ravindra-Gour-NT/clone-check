@@ -1,32 +1,23 @@
-import React, { useMemo, useState, useEffect } from "react"
+import React, { useState, useEffect } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { getControls } from "../../service/controlApi.js"
-import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
-import { getAllCriteria } from "../../service/trustCriteriaApi.js";
-import { getAllPolicies } from "../../service/policyApi.js";
+import { getDashboardSummary, searchDashboard } from "../../service/dashboardApi.js"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import { Button } from "../../components/button/Button.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "./isms-dashboard.css"
 
-function getResponseList(response, resourceName) {
-  let value = response
-
-  while (value && !Array.isArray(value) && typeof value === "object") {
-    if (value.success === false) {
-      throw new Error(
-        value.message || value.error?.message || `Failed to load ${resourceName}.`
-      )
-    }
-    if (value.data === undefined || value.data === value) break
-    value = value.data
-  }
-
-  if (!Array.isArray(value)) {
-    throw new Error(`The ${resourceName} response was not a list.`)
-  }
-
-  return value
+const EMPTY_DASHBOARD_SUMMARY = {
+  metrics: {
+    totalControls: 0,
+    activeControls: 0,
+    inactiveControls: 0,
+    totalFamilies: 0,
+    totalTscs: 0,
+    totalPolicies: 0,
+    evidenceCompleted: 0,
+  },
+  familyDistribution: [],
+  warnings: [],
 }
 
 function BarChartIcon() {
@@ -75,12 +66,11 @@ function WarningIcon() {
 
 export function ISMSDashboardContent({ organizationName }) {
   const isOrgAdmin = hasAnyRole(getAuthClaims(), "ORG_ADMIN")
-  const [controlsData, setControlsData] = useState([])
-  const [criteriaRef, setCriteriaRef] = useState([])
-  const [policiesRef, setPoliciesRef] = useState([])
-  const [familiesRef, setFamiliesRef] = useState([])
+  const [dashboardSummary, setDashboardSummary] = useState(EMPTY_DASHBOARD_SUMMARY)
   const [dashboardLoading, setDashboardLoading] = useState(true)
   const [dashboardError, setDashboardError] = useState("")
+  const [searchError, setSearchError] = useState("")
+  const [searchLoading, setSearchLoading] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -91,19 +81,19 @@ export function ISMSDashboardContent({ organizationName }) {
       setDashboardError("")
 
       try {
-        const [controls, criteria, policies, families] = await Promise.all([
-          getControls(),
-          getAllCriteria(),
-          getAllPolicies(),
-          getAllControlFamilies()
-        ])
-
+        const summary = await getDashboardSummary()
         if (cancelled) return
 
-        setControlsData(getResponseList(controls, "controls"))
-        setCriteriaRef(getResponseList(criteria, "trust service criteria"))
-        setPoliciesRef(getResponseList(policies, "policies"))
-        setFamiliesRef(getResponseList(families, "control families"))
+        setDashboardSummary({
+          ...EMPTY_DASHBOARD_SUMMARY,
+          ...summary,
+          metrics: {
+            ...EMPTY_DASHBOARD_SUMMARY.metrics,
+            ...summary?.metrics,
+          },
+          familyDistribution: summary?.familyDistribution ?? [],
+          warnings: summary?.warnings ?? [],
+        })
       } catch (e) {
         console.error("Dashboard load error:", e)
         if (!cancelled) {
@@ -126,124 +116,44 @@ export function ISMSDashboardContent({ organizationName }) {
     }
   }, [reloadKey])
 
-  const tscLookupFromRef = useMemo(() => {
-    return Object.fromEntries((criteriaRef || []).map((c) => [c.trustServicesCriteriaId ?? c.id, c.name ?? c.title]))
-  }, [criteriaRef])
-
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState("")
-
-  const metrics = useMemo(() => {
-    const controls = controlsData || []
-    const families = familiesRef || []
-    const criteria = criteriaRef || []
-    const policies = policiesRef || []
-    const active = controls.filter((c) => c.isActive !== false).length
-    const inactive = controls.length - active
-    return {
-      totalControls: controls.length,
-      activeControls: active,
-      inactiveControls: inactive,
-      totalFamilies: families.length,
-      totalTSCs: criteria.length,
-      totalPolicies: policies.length,
-      evidenceCompleted: controls.filter(
-        (control) =>
-          control.evidencePointCount > 0 &&
-          control.evidencePointsWithFileCount === control.evidencePointCount
-      ).length,
-    }
-  }, [controlsData, criteriaRef, familiesRef, policiesRef])
-
-  const familyLookup = useMemo(() => {
-    const list = familiesRef || []
-    return Object.fromEntries(list.map((f) => [f.controlFamilyId ?? f.id, f.name ?? f.title]))
-  }, [familiesRef])
-
-  const distributionByFamily = useMemo(() => {
-    const controls = controlsData || []
-    const byFamily = {}
-    controls.forEach((c) => {
-      const fid = c.controlFamilyId ?? c.familyId ?? "_none"
-      if (!byFamily[fid]) byFamily[fid] = 0
-      byFamily[fid] += 1
-    })
-    const total = controls.length || 1
-    const entries = Object.entries(byFamily)
-      .filter(([id]) => id !== "_none")
-      .map(([id, count]) => ({
-        id,
-        title: familyLookup[id] ?? id,
-        count,
-        pct: Math.round((count / total) * 100),
-      }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 6)
-    const maxCount = Math.max(...entries.map((e) => e.count), 1)
-    return entries.map((e) => ({ ...e, barPct: (e.count / maxCount) * 100 }))
-  }, [controlsData, familyLookup])
-
-  const controlStatusDonut = useMemo(() => {
-    const controls = controlsData || []
-    const active = controls.filter((c) => c.isActive !== false).length
-    const inactive = controls.length - active
-    const total = controls.length || 1
-    return {
-      active,
-      inactive,
-      activePct: (active / total) * 100,
-      inactivePct: (inactive / total) * 100,
-    }
-  }, [controlsData])
-
-  const warnings = useMemo(() => {
-    const controls = controlsData || []
-    const list = []
-    const activeNoPolicy = controls.filter((c) => c.isActive !== false && (c.policyId == null || c.policyId === "")).length
-    if (activeNoPolicy > 0) {
-      list.push(`${activeNoPolicy} Active Control${activeNoPolicy !== 1 ? "s" : ""} have no mapped Policy`)
-    }
-    const tscWithControls = {}
-    controls.forEach((c) => {
-      if (c.isActive !== false && (c.trustServicesCriteriaId ?? c.tscId)) tscWithControls[c.trustServicesCriteriaId ?? c.tscId] = true
-    })
-    const allTscIds = (criteriaRef || []).map((c) => c.trustServicesCriteriaId ?? c.id)
-    allTscIds.forEach((tscId) => {
-      if (!tscWithControls[tscId]) {
-        const title = tscLookupFromRef[tscId] ?? (criteriaRef || []).find((c) => (c.trustServicesCriteriaId ?? c.id) === tscId)?.name ?? tscId
-        list.push(`TSC "${title}" has no Active Controls`)
-      }
-    })
-    return list
-  }, [controlsData, criteriaRef, tscLookupFromRef])
+  const metrics = dashboardSummary.metrics
+  const distributionByFamily = dashboardSummary.familyDistribution.map((family) => ({
+    ...family,
+    pct: family.percentage,
+    barPct:
+      (family.count /
+        Math.max(...dashboardSummary.familyDistribution.map((item) => item.count), 1)) *
+      100,
+  }))
+  const warnings = dashboardSummary.warnings
+  const controlStatusDonut = {
+    active: metrics.activeControls,
+    inactive: metrics.inactiveControls,
+    activePct:
+      (metrics.activeControls / Math.max(metrics.totalControls, 1)) * 100,
+    inactivePct:
+      (metrics.inactiveControls / Math.max(metrics.totalControls, 1)) * 100,
+  }
 
   const activityList = []
 
-  const handleSearchSubmit = (e) => {
+  const handleSearchSubmit = async (e) => {
     e.preventDefault()
-    const q = (searchQuery || "").trim().toLowerCase()
-    if (!q) return
-    const controls = controlsData || []
-    const match = controls.find(
-      (c) =>
-        String(c.id ?? "").toLowerCase().includes(q) ||
-        (c.controlCode || "").toLowerCase().includes(q)
-    )
-    if (match) {
-      navigate(`/isms/controls/${match.id}`)
-      return
+    const query = searchQuery.trim()
+    if (!query || searchLoading) return
+    setSearchError("")
+    setSearchLoading(true)
+    try {
+      const result = await searchDashboard(query)
+      navigate(result?.found && result.path ? result.path : "/isms/controls")
+    } catch (error) {
+      console.error("Dashboard search failed", error)
+      setSearchError(error?.message || "Search is temporarily unavailable.")
+    } finally {
+      setSearchLoading(false)
     }
-    const policies = policiesRef || []
-    const policyMatch = policies.find(
-      (p) =>
-        (p.name || "").toLowerCase().includes(q) ||
-        String(p.policyId ?? p.id ?? "").toLowerCase().includes(q)
-    )
-    if (policyMatch) {
-      navigate("/isms/policy-repository")
-      return
-    }
-    navigate("/isms/controls")
   }
 
   const radius = 42
@@ -259,7 +169,11 @@ export function ISMSDashboardContent({ organizationName }) {
             ? `${organizationName} Dashboard`
             : "ISMS Admin Dashboard"}
         </h2>
-        <form className="isms-dashboard__banner-search-wrap" onSubmit={handleSearchSubmit}>
+        <form
+          className="isms-dashboard__banner-search-wrap"
+          onSubmit={handleSearchSubmit}
+          aria-busy={searchLoading}
+        >
           <SearchIcon />
           <input
             type="search"
@@ -269,6 +183,11 @@ export function ISMSDashboardContent({ organizationName }) {
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Jump to Control ID or Policy"
           />
+          {searchError && (
+            <span className="isms-dashboard__search-error" role="status">
+              {searchError}
+            </span>
+          )}
         </form>
       </div>
 
@@ -292,9 +211,6 @@ export function ISMSDashboardContent({ organizationName }) {
             <span className="isms-dashboard__metric-number">{metrics.totalControls}</span>
             <BarChartIcon />
           </div>
-          <div className="isms-dashboard__metric-sub">
-            Active: {metrics.activeControls} / Inactive: {metrics.inactiveControls}
-          </div>
         </Link>
         <Link to="/isms/control-families" className="isms-dashboard__card isms-dashboard__metric-card">
           <div className="isms-dashboard__metric-title">Control Families</div>
@@ -306,7 +222,7 @@ export function ISMSDashboardContent({ organizationName }) {
         <Link to="/isms/trust-service-criteria" className="isms-dashboard__card isms-dashboard__metric-card">
           <div className="isms-dashboard__metric-title">Trust service criteria</div>
           <div className="isms-dashboard__metric-value">
-            <span className="isms-dashboard__metric-number">{metrics.totalTSCs}</span>
+            <span className="isms-dashboard__metric-number">{metrics.totalTscs}</span>
           </div>
           <div className="isms-dashboard__metric-sub">Total TSCs</div>
         </Link>

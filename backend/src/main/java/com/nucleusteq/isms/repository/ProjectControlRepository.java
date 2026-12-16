@@ -109,6 +109,38 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
             @Param("organizationId") Long organizationId,
             @Param("departmentIds") Collection<Long> departmentIds);
 
+    @Query("""
+            SELECT DISTINCT
+                pc.controlLibrary.code AS controlCode,
+                COALESCE(projectPolicy.policyId, libraryPolicy.policyId) AS policyId
+            FROM ProjectControl pc
+            LEFT JOIN pc.policy projectPolicy
+            LEFT JOIN pc.controlLibrary library
+            LEFT JOIN library.policy libraryPolicy
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.project.status <> 'ARCHIVED'
+            """)
+    List<ProjectControlCatalogProjection> findDashboardCatalogScopeForOrganization(
+            @Param("organizationId") Long organizationId);
+
+    @Query("""
+            SELECT DISTINCT
+                pc.controlLibrary.code AS controlCode,
+                COALESCE(projectPolicy.policyId, libraryPolicy.policyId) AS policyId
+            FROM ProjectControl pc
+            LEFT JOIN pc.policy projectPolicy
+            LEFT JOIN pc.controlLibrary library
+            LEFT JOIN library.policy libraryPolicy
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.project.status <> 'ARCHIVED'
+              AND pc.assignedDept.id IN :departmentIds
+            """)
+    List<ProjectControlCatalogProjection> findDashboardCatalogScopeForDepartments(
+            @Param("organizationId") Long organizationId,
+            @Param("departmentIds") Collection<Long> departmentIds);
+
     List<ProjectControl> findByAssignedDeptId(Long departmentId);
 
     List<ProjectControl> findByProjectIdAndAssignedDeptId(Long projectId, Long departmentId);

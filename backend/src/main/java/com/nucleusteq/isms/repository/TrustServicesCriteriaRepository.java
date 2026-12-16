@@ -30,4 +30,40 @@ public interface TrustServicesCriteriaRepository
 
     @Query("SELECT DISTINCT t FROM TrustServicesCriteria t LEFT JOIN FETCH t.policy LEFT JOIN FETCH t.createdBy LEFT JOIN FETCH t.updatedBy WHERE t.policy.policyId IN :policyIds")
     List<TrustServicesCriteria> findByPolicyIdsWithAssociations(@Param("policyIds") Collection<Long> policyIds);
+
+    @Query("""
+            SELECT t.trustServicesCriteriaId AS id,
+                   t.name AS name,
+                   creator.userId AS createdByUserId
+            FROM TrustServicesCriteria t
+            JOIN t.createdBy creator
+            WHERE t.trustServicesCriteriaId IN :ids
+            """)
+    List<DashboardCatalogProjection> findDashboardEntriesByIds(
+            @Param("ids") Collection<Long> ids);
+
+    @Query("""
+            SELECT t.trustServicesCriteriaId AS id,
+                   t.name AS name,
+                   creator.userId AS createdByUserId
+            FROM TrustServicesCriteria t
+            JOIN t.createdBy creator
+            WHERE t.policy.policyId IN :policyIds
+            """)
+    List<DashboardCatalogProjection> findDashboardEntriesByPolicyIds(
+            @Param("policyIds") Collection<Long> policyIds);
+
+    @Query("""
+            SELECT t.trustServicesCriteriaId AS id,
+                   t.name AS name,
+                   creator.userId AS createdByUserId
+            FROM TrustServicesCriteria t
+            JOIN t.createdBy creator
+            JOIN t.policy policy
+            JOIN policy.createdBy policyCreator
+            WHERE policy.organization IS NULL
+              AND policyCreator.organization IS NULL
+              AND creator.organization IS NULL
+            """)
+    List<DashboardCatalogProjection> findPortalDashboardEntries();
 }
