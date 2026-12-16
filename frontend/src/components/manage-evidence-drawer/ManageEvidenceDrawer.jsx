@@ -6,6 +6,13 @@ import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import { workflowApi } from "../../service/workflowApi.js"
+import {
+  getEvidenceProjectsForControl,
+  getProjectControlEvidencePoints,
+  attachProjectControlEvidenceFile,
+  getProjectControlEvidenceFileBlobUrl,
+  deleteProjectControlEvidenceFile,
+} from "../../service/projectControlEvidenceApi.js"
 import { validateComment } from "../../utils/validations.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconEye from "../../assets/icons/eye.svg"
@@ -35,7 +42,14 @@ function getFileDisplayName(att) {
   return full || "File"
 }
 
-function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, onEvidenceUpdated }) {
+function ControlManageEvidenceDrawer({
+  open,
+  onClose,
+  controlId,
+  controlCode,
+  onEvidenceUpdated,
+  projectScoped = false,
+}) {
   const [control, setControl] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -542,6 +556,7 @@ export function ManageEvidenceDrawer({
   controlId,
   controlCode,
   onEvidenceUpdated,
+  projectScoped = false,
   workflowControl,
   onSubmitted,
   reviewActions = [],
@@ -566,6 +581,7 @@ export function ManageEvidenceDrawer({
       controlId={controlId}
       controlCode={controlCode}
       onEvidenceUpdated={onEvidenceUpdated}
+      projectScoped={projectScoped}
     />
   )
 }
