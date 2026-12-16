@@ -113,6 +113,27 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
 
     List<ProjectControl> findByProjectIdAndAssignedDeptId(Long projectId, Long departmentId);
 
+    @EntityGraph(attributePaths = {"project", "controlLibrary", "assignedDept", "assignedUser"})
+    @Query("""
+            SELECT pc FROM ProjectControl pc
+            WHERE pc.project.id = :projectId
+              AND pc.isDisabled = false
+              AND pc.assignedDept IS NOT NULL
+            """)
+    List<ProjectControl> findActiveDepartmentAssignedControlsByProjectId(
+            @Param("projectId") Long projectId);
+
+    @EntityGraph(attributePaths = {"project", "controlLibrary", "assignedDept", "assignedUser"})
+    @Query("""
+            SELECT pc FROM ProjectControl pc
+            WHERE pc.project.id = :projectId
+              AND pc.assignedDept.id = :departmentId
+              AND pc.isDisabled = false
+            """)
+    List<ProjectControl> findActiveControlsByProjectAndDepartment(
+            @Param("projectId") Long projectId,
+            @Param("departmentId") Long departmentId);
+
     @Query("SELECT pc FROM ProjectControl pc WHERE pc.assignedUser.userId = :userId")
     List<ProjectControl> findByAssignedUserId(@Param("userId") Long userId);
 
