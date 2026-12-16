@@ -1,6 +1,5 @@
-import React from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { Button } from "../button/Button.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { formatDateTime } from "../../utility/formatDate.js"
 import iconDocument from "../../assets/icons/document.svg"
@@ -17,7 +16,7 @@ function ControlDateDisplay({ value }) {
   return (
     <time
       className="controls-table-date"
-      dateTime={new Date(value).toISOString()}
+      dateTime={value ? new Date(value).toISOString() : undefined}
       title={formatted}
     >
       <span className="controls-table-date-value">{date}</span>
@@ -66,8 +65,46 @@ export function ControlsTable({
   isDeleteDisabled,
   canManageRow = () => true,
 }) {
+  const [openMenuId, setOpenMenuId] = useState(null)
+  const [unavailableMenuId, setUnavailableMenuId] = useState(null)
+  const menuRootRef = useRef(null)
+
+  useEffect(() => {
+    const closeMenus = (event) => {
+      if (menuRootRef.current && !menuRootRef.current.contains(event.target)) {
+        setOpenMenuId(null)
+        setUnavailableMenuId(null)
+      }
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") {
+        setOpenMenuId(null)
+        setUnavailableMenuId(null)
+      }
+    }
+
+    document.addEventListener("mousedown", closeMenus)
+    document.addEventListener("keydown", closeOnEscape)
+    return () => {
+      document.removeEventListener("mousedown", closeMenus)
+      document.removeEventListener("keydown", closeOnEscape)
+    }
+  }, [])
+
+  const toggleMenu = (row) => {
+    const canManage = canManageRow(row)
+    if (!canManage) {
+      setOpenMenuId(null)
+      setUnavailableMenuId((current) => current === row.id ? null : row.id)
+      return
+    }
+
+    setUnavailableMenuId(null)
+    setOpenMenuId((current) => current === row.id ? null : row.id)
+  }
+
   return (
-    <div className="controls-table-wrap">
+    <div className="controls-table-wrap" ref={menuRootRef}>
       <table className="controls-table">
         <thead>
           <tr>
@@ -139,42 +176,77 @@ export function ControlsTable({
                   </span>
                 </td>
                 <td className="controls-table-td-actions">
-                  <div className="controls-table-actions-row">
-                    {canManage && (
-                      <>
-                        <Button
-                          variant="icon"
-                          icon={iconPencil}
-                          aria-label="Edit Control"
-                          title="Edit control"
-                          onClick={(e) => {
-                            e.stopPropagation()
+                  <div
+                    className="controls-table-actions-row"
+                    onMouseEnter={() => {
+                      if (!canManage) setUnavailableMenuId(rowId)
+                    }}
+                    onMouseLeave={() => {
+                      if (!canManage) setUnavailableMenuId((current) => current === rowId ? null : current)
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="controls-actions-trigger"
+                      aria-label={canManage ? `Open actions for ${row.title}` : `Actions unavailable for ${row.title}`}
+                      aria-haspopup={canManage ? "menu" : undefined}
+                      aria-expanded={canManage ? openMenuId === rowId : unavailableMenuId === rowId}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        toggleMenu(row)
+                      }}
+                    >
+                      <span aria-hidden="true">⋯</span>
+                    </button>
+
+                    {canManage && openMenuId === rowId && (
+                      <div className="controls-actions-menu" role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setOpenMenuId(null)
                             onEdit(row)
                           }}
-                        />
-                        <Button
-                          variant="icon"
-                          icon={iconAttachment}
-                          aria-label="Manage Evidence"
-                          title="Attach evidences"
-                          onClick={(e) => {
-                            e.stopPropagation()
+                        >
+                          <img src={iconPencil} alt="" aria-hidden="true" />
+                          <span>Edit control</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setOpenMenuId(null)
                             onManageEvidence?.(row)
                           }}
-                        />
-                        <Button
-                          variant="icon"
-                          icon={iconTrash}
-                          aria-label="Delete Control"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            e.preventDefault()
+                        >
+                          <img src={iconAttachment} alt="" aria-hidden="true" />
+                          <span>Manage evidence</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="controls-actions-menu__delete"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            event.preventDefault()
+                            setOpenMenuId(null)
                             onDelete?.(row)
                           }}
                           disabled={deleteDisabled}
-                          title={deleteDisabled ? "Cannot delete active control mapped to policy" : "Delete control"}
-                        />
-                      </>
+                        >
+                          <img src={iconTrash} alt="" aria-hidden="true" />
+                          <span>Delete control</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {!canManage && unavailableMenuId === rowId && (
+                      <div className="controls-actions-unavailable" role="tooltip">
+                        Actions are unavailable. You do not have permission to manage this control.
+                      </div>
                     )}
                   </div>
                 </td>

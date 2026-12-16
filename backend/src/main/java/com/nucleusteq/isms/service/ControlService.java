@@ -69,6 +69,9 @@ public class ControlService {
     private EvidenceFileRepository evidenceFileRepository;
 
     @Autowired
+    private ProjectControlEvidenceFileRepository projectControlEvidenceFileRepository;
+
+    @Autowired
     private FileStorageService fileStorageService;
 
     @Autowired
@@ -89,7 +92,21 @@ public class ControlService {
     private List<ControlDTO> mapControls(List<Control> controls) {
         EvidenceCountMaps maps = getEvidenceCountAndAttachmentMaps(controls.stream().map(Control::getControlId).collect(Collectors.toList()));
         return controls.stream()
-                .map(c -> convertToDTO(c, false, maps.total.getOrDefault(c.getControlId(), 0L), maps.withFile.getOrDefault(c.getControlId(), 0L)))
+                .map(control -> {
+                    long withFile = maps.withFile.getOrDefault(control.getControlId(), 0L);
+                    if (catalogScope.isOrganizationAdmin() && !catalogScope.isPortalAdmin()) {
+                        Long organizationId = catalogScope.currentOrganizationId();
+                        withFile = organizationId == null
+                                ? 0L
+                                : projectControlEvidenceFileRepository.countDistinctEvidencePointsWithFiles(
+                                        organizationId, control.getControlCode());
+                    }
+                    return convertToDTO(
+                            control,
+                            false,
+                            maps.total.getOrDefault(control.getControlId(), 0L),
+                            withFile);
+                })
                 .collect(Collectors.toList());
     }
 
@@ -905,7 +922,7 @@ public class ControlService {
     /** Return the attachment file path/key for an evidence point, if any (for serving the file). Prefers evidence_files, then control_evidence.attachment_file_key. */
     @Transactional(readOnly = true)
     public Optional<String> getEvidenceAttachmentPath(Long controlId, Long evidenceId) {
-        requireControlReadAccess(controlId);
+        requireControlEvidenceFileAccess(controlId);
         Optional<ControlEvidence> evidenceOpt = controlEvidenceRepository.findById(evidenceId)
                 .filter(e -> e.getControl() != null && e.getControl().getControlId().equals(controlId));
         if (evidenceOpt.isEmpty()) return Optional.empty();
@@ -920,7 +937,7 @@ public class ControlService {
     /** Return the content type for the evidence attachment, if known (for Content-Type header when serving the file). */
     @Transactional(readOnly = true)
     public Optional<String> getEvidenceFileContentType(Long controlId, Long evidenceId) {
-        requireControlReadAccess(controlId);
+        requireControlEvidenceFileAccess(controlId);
         Optional<ControlEvidence> evidenceOpt = controlEvidenceRepository.findById(evidenceId)
                 .filter(e -> e.getControl() != null && e.getControl().getControlId().equals(controlId));
         if (evidenceOpt.isEmpty()) return Optional.empty();
@@ -941,11 +958,18 @@ public class ControlService {
         dto.setType(e.getType() != null ? e.getType().name() : null);
         dto.setDescription(e.getDescription());
         dto.setSortOrder(e.getSortOrder());
-        dto.setAttachmentFileKey(e.getAttachmentFileKey());
-        List<EvidenceFile> files = evidenceFileRepository.findByControlEvidenceIdOrderByCreatedAtDesc(e.getId());
-        evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(e.getId())
-                .map(EvidenceFile::getCreatedAt)
-                .ifPresent(dto::setAttachmentCreatedAt);
+        boolean canReadCatalogAttachments = !catalogScope.isPortalAdmin()
+                && catalogScope.canManageControl(e.getControl());
+        dto.setAttachmentFileKey(
+                canReadCatalogAttachments ? e.getAttachmentFileKey() : null);
+        List<EvidenceFile> files = canReadCatalogAttachments
+                ? evidenceFileRepository.findByControlEvidenceIdOrderByCreatedAtDesc(e.getId())
+                : List.of();
+        if (canReadCatalogAttachments) {
+            evidenceFileRepository.findTopByControlEvidenceIdOrderByCreatedAtDesc(e.getId())
+                    .map(EvidenceFile::getCreatedAt)
+                    .ifPresent(dto::setAttachmentCreatedAt);
+        }
         dto.setAttachments(files.stream()
                 .map(f -> new EvidenceFileItemDTO(f.getId(), f.getFileName(), f.getStorageKey(), f.getContentType(),f.getComment(), f.getCreatedAt()))
                 .collect(Collectors.toList()));
@@ -990,19 +1014,19 @@ public class ControlService {
     /** Get storage key and content type for a specific evidence file by id (for download). */
     @Transactional(readOnly = true)
     public Optional<EvidenceFile> getEvidenceFileById(Long controlId, Long evidenceId, Long fileId) {
-        requireControlReadAccess(controlId);
+        requireControlEvidenceFileAccess(controlId);
         Optional<ControlEvidence> evidenceOpt = controlEvidenceRepository.findById(evidenceId)
                 .filter(e -> e.getControl() != null && e.getControl().getControlId().equals(controlId));
         if (evidenceOpt.isEmpty()) return Optional.empty();
         return evidenceFileRepository.findByIdAndControlEvidenceId(fileId, evidenceId);
     }
 
-    private void requireControlReadAccess(Long controlId) {
+    private void requireControlEvidenceFileAccess(Long controlId) {
         Control control = controlRepository.findByIdWithAssociations(controlId)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
-        if (!catalogScope.canViewControl(control)) {
+        if (catalogScope.isPortalAdmin() || !catalogScope.canManageControl(control)) {
             throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
-                    "You cannot access this control");
+                    "You cannot access evidence files for this control");
         }
     }
 

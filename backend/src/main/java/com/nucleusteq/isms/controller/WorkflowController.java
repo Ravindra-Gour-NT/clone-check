@@ -46,7 +46,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/start-progress")
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> startProgress(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -57,7 +57,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/self-review")
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> moveToSelfReview(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -102,7 +102,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/submit-evidence")
-    @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> submitEvidence(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -201,6 +201,7 @@ public class WorkflowController {
     }
 
     @GetMapping("/tasks/my")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<List<ProjectControlDto>>> getMyTasks() {
         List<ProjectControlDto> tasks = workflowService.getMyTasks();
         return ResponseEntity.ok(ApiResponse.success("Assigned tasks fetched successfully", tasks));

@@ -39,6 +39,9 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const [control, setControl] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [projects, setProjects] = useState([])
+  const [selectedProjectId, setSelectedProjectId] = useState("")
+  const [projectEvidencePoints, setProjectEvidencePoints] = useState([])
   const [actionLoading, setActionLoading] = useState(null) // "upload-{evidenceId}" | "view-{fileId}" | "delete-{fileId}"
   const fileInputRefs = useRef({})
   const [comments, setComments] = useState({})
@@ -50,22 +53,81 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     if (!open || !controlId) {
       setControl(null)
       setError(null)
+      setProjects([])
+      setSelectedProjectId("")
+      setProjectEvidencePoints([])
       return
     }
     setLoading(true)
     setError(null)
-    getControlById(controlId)
-        .then((data) => setControl(data))
-        .catch(() => setError("Failed to load control evidence"))
-        .finally(() => setLoading(false))
-  }, [open, controlId])
+    let cancelled = false
+    const loadEvidence = async () => {
+      try {
+        if (projectScoped) {
+          const options = await getEvidenceProjectsForControl(controlId)
+          if (cancelled) return
+          setProjects(options)
+          setControl(null)
+          if (options.length === 1) {
+            const option = options[0]
+            setSelectedProjectId(String(option.projectId))
+            const points = await getProjectControlEvidencePoints(
+              option.projectId,
+              option.projectControlId
+            )
+            if (!cancelled) setProjectEvidencePoints(points)
+          } else {
+            setSelectedProjectId("")
+            setProjectEvidencePoints([])
+          }
+        } else {
+          const data = await getControlById(controlId)
+          if (!cancelled) setControl(data)
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError.response?.data?.message || loadError.message || "Failed to load control evidence")
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    loadEvidence()
+    return () => { cancelled = true }
+  }, [open, controlId, projectScoped])
 
-  const evidencePoints = control?.evidencePoints ?? []
+  const selectedProject = projects.find(
+    (project) => String(project.projectId) === selectedProjectId
+  )
+  const evidencePoints = projectScoped
+    ? projectEvidencePoints
+    : control?.evidencePoints ?? []
   const primary = evidencePoints.filter((e) => (e.type || "").toUpperCase() !== "SUPPLEMENTARY")
   const supplementary = evidencePoints.filter((e) => (e.type || "").toUpperCase() === "SUPPLEMENTARY")
   const isUploadingAny = actionLoading != null && String(actionLoading).startsWith("upload-")
   const isDeletingAny = actionLoading != null && String(actionLoading).startsWith("delete-")
   const isBusyOverlay = isUploadingAny || isDeletingAny
+
+  const handleProjectChange = async (event) => {
+    const projectId = event.target.value
+    setSelectedProjectId(projectId)
+    setProjectEvidencePoints([])
+    const project = projects.find((item) => String(item.projectId) === projectId)
+    if (!project) return
+    setLoading(true)
+    setError(null)
+    try {
+      const points = await getProjectControlEvidencePoints(
+        project.projectId,
+        project.projectControlId
+      )
+      setProjectEvidencePoints(points)
+    } catch (loadError) {
+      setError(loadError.response?.data?.message || loadError.message || "Failed to load project evidence")
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleAttachClick = (evidenceId) => {
     setError(null)
@@ -87,15 +149,33 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
         setError(error)
         return
       }
-      await attachEvidenceFile(controlId, evidenceId, file,comment)
+      if (projectScoped && selectedProject) {
+        await attachProjectControlEvidenceFile(
+          selectedProject.projectId,
+          selectedProject.projectControlId,
+          evidenceId,
+          file,
+          comment
+        )
+      } else {
+        await attachEvidenceFile(controlId, evidenceId, file, comment)
+      }
       setComments((prev) => {
         const copy = { ...prev }
         delete copy[evidenceId]
         return copy
       })
 
-      const updated = await getControlById(controlId)
-      setControl(updated)
+      if (projectScoped && selectedProject) {
+        const points = await getProjectControlEvidencePoints(
+          selectedProject.projectId,
+          selectedProject.projectControlId
+        )
+        setProjectEvidencePoints(points)
+      } else {
+        const updated = await getControlById(controlId)
+        setControl(updated)
+      }
       onEvidenceUpdated?.()
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Upload failed")
@@ -108,7 +188,14 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     const key = fileId != null ? `view-${fileId}` : evidenceId
     setActionLoading(key)
     try {
-      const url = await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
+      const url = projectScoped && selectedProject
+        ? await getProjectControlEvidenceFileBlobUrl(
+            selectedProject.projectId,
+            selectedProject.projectControlId,
+            evidenceId,
+            fileId
+          )
+        : await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
       window.open(url, "_blank", "noopener,noreferrer")
       setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
@@ -121,9 +208,23 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const handleDeleteFile = async (evidenceId, fileId) => {
     setActionLoading(`delete-${fileId}`)
     try {
-      await deleteEvidenceFile(controlId, evidenceId, fileId)
-      const updated = await getControlById(controlId)
-      setControl(updated)
+      if (projectScoped && selectedProject) {
+        await deleteProjectControlEvidenceFile(
+          selectedProject.projectId,
+          selectedProject.projectControlId,
+          evidenceId,
+          fileId
+        )
+        const points = await getProjectControlEvidencePoints(
+          selectedProject.projectId,
+          selectedProject.projectControlId
+        )
+        setProjectEvidencePoints(points)
+      } else {
+        await deleteEvidenceFile(controlId, evidenceId, fileId)
+        const updated = await getControlById(controlId)
+        setControl(updated)
+      }
       onEvidenceUpdated?.()
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Failed to remove file")
@@ -185,7 +286,31 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
               {error}
             </div>
         )}
-        {!loading && control && (
+        {!loading && (projectScoped || control) && (
+            <>
+            {projectScoped && projects.length > 0 && (
+              <div className="manage-evidence-project-select">
+                <label htmlFor="manage-evidence-project">Project</label>
+                <select
+                  id="manage-evidence-project"
+                  value={selectedProjectId}
+                  onChange={handleProjectChange}
+                  aria-label="Select project for evidence"
+                >
+                  <option value="">Select a project</option>
+                  {projects.map((project) => (
+                    <option key={project.projectControlId} value={project.projectId}>
+                      {project.projectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {projectScoped && projects.length === 0 ? (
+              <p className="manage-evidence-project-empty">
+                This control is not assigned to a project available to your organization.
+              </p>
+            ) : (!projectScoped || selectedProject) && (
             <div className="manage-evidence-layout">
               {isBusyOverlay && (
                 <div className="manage-evidence-upload-overlay" aria-busy="true">
@@ -196,7 +321,7 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                     />
                   </div>
                 </div>
-              )}
+                )}
               <aside className="manage-evidence-guide">
                 <h3 className="manage-evidence-guide-title">GUIDE</h3>
                 <div className="manage-evidence-guide-box">
@@ -378,6 +503,8 @@ function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                 )}
               </div>
             </div>
+            )}
+            </>
         )}
       </Drawer>
 

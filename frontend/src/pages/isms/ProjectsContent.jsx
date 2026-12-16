@@ -63,9 +63,9 @@ export function ProjectsContent() {
 
   const [projects, setProjects] = useState([])
   const [organizations, setOrganizations] = useState([])
+  const [organizationSearchQuery, setOrganizationSearchQuery] = useState("")
   const [templates, setTemplates] = useState([])
   const [assignmentOptionsLoaded, setAssignmentOptionsLoaded] = useState(false)
-  const [organizationSearchQuery, setOrganizationSearchQuery] = useState("")
   const [organizationSearchLoading, setOrganizationSearchLoading] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)

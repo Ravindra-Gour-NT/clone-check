@@ -90,7 +90,7 @@ const SIDEBAR_ITEMS = [
     label: "My Tasks",
     path: "/isms/my-tasks",
     icon: "tasks",
-    hideFromPortalAdmin: true,
+    allowedRoles: ["EVIDENCE_COLLECTOR"],
   },
   {
     key: "review-queue",

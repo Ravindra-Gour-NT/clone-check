@@ -16,6 +16,7 @@ public class AuditConstants {
     public static final String ENTITY_PROJECT_CONTROL = "PROJECT_CONTROL";
     public static final String ENTITY_EVIDENCE = "EVIDENCE";
     public static final String ENTITY_EVIDENCE_FILE = "EVIDENCE_FILE";
+    public static final String ENTITY_PROJECT_CONTROL_EVIDENCE_FILE = "PROJECT_CONTROL_EVIDENCE_FILE";
     public static final String ACTION_UPDATE = "UPDATE";
     public static final String ACTION_CREATE = "CREATE";
     public static final String ACTION_DELETE = "DELETE";

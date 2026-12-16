@@ -3,6 +3,7 @@ import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
 import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
+import { DeleteConfirmationModal } from "../../components/delete-confirmation-modal/DeleteConfirmationModal.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
@@ -19,6 +20,7 @@ import {
 import {validateDescription, validateTitle} from "../../utils/validations.js"
 import { getAllPolicies } from "../../service/policyApi.js"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
+import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 
 const COLUMNS = [
   { id: "id", label: "ID" },
@@ -44,7 +46,7 @@ const COLUMNS = [
 ]
 
 const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdit: "" }
-const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
+const DELETE_FORM_EMPTY = { reasonForDeletion: "" }
 
 export function ControlFamiliesContent() {
   const claims = getAuthClaims()
@@ -92,7 +94,7 @@ export function ControlFamiliesContent() {
           getAllControlFamilies(),
           getAllPolicies(),
         ])
-        setFamiliesList(familyList.map((family) => ({
+        setFamiliesList(sortByCreatedAtDescending(familyList).map((family) => ({
           id: family.controlFamilyId,
           title: family.name,
           description: family.description,
@@ -123,7 +125,7 @@ export function ControlFamiliesContent() {
   const loadFamilies = async () => {
     const res = await getAllControlFamilies()
 
-    const mapped = res.map(f => ({
+    const mapped = sortByCreatedAtDescending(res).map(f => ({
       id: f.controlFamilyId,
       title: f.name,
       description: f.description,
@@ -268,14 +270,12 @@ export function ControlFamiliesContent() {
     if (deleteFormErrors[field]) setDeleteFormErrors((prev) => ({ ...prev, [field]: null }))
   }
 
-  const deleteVerificationMatch = itemToDelete && (deleteForm.confirmName.trim() === (itemToDelete.title || "").trim())
   const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
-  const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
+  const canConfirmDelete = deleteReasonFilled
 
   const validateDeleteForm = () => {
     const err = {}
     if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
-    if (!deleteVerificationMatch && (deleteForm.confirmName || "").trim()) err.confirmName = "Name must match exactly"
     setDeleteFormErrors(err)
     return Object.keys(err).length === 0
   }
@@ -474,73 +474,22 @@ export function ControlFamiliesContent() {
         )}
       </Drawer>
 
-      <Drawer
+      <DeleteConfirmationModal
         open={deleteDrawerOpen && canManageFamily(itemToDelete)}
         onClose={closeDeleteDrawer}
-        title="Delete Control Family"
-        variant="danger"
-        footer={
-          <>
-            <Button variant="ghost" onClick={closeDeleteDrawer}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={handleConfirmDelete} disabled={!canConfirmDelete}>
-              Delete
-            </Button>
-          </>
-        }
-      >
-        {itemToDelete && (
-          <>
-            <div className="drawer-danger-alert" role="alert">
-              {itemToDelete.mappedControlCount != null && itemToDelete.mappedControlCount > 0
-                ? `Deleting this Family will unmap ${itemToDelete.mappedControlCount} Control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}.`
-                : "Deleting this Family will remove it permanently."}
-            </div>
-
-            <div className="drawer-field-group-label">Type the family name to confirm</div>
-            <div className="drawer-field">
-              <input
-                type="text"
-                id="cf-delete-confirm"
-                className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
-                value={deleteForm.confirmName}
-                onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
-                placeholder="Type the family name exactly"
-                aria-invalid={!!deleteFormErrors.confirmName}
-                aria-describedby={deleteFormErrors.confirmName ? "cf-delete-confirm-error" : undefined}
-              />
-              {deleteFormErrors.confirmName && (
-                <span id="cf-delete-confirm-error" className="drawer-field-error">
-                  {deleteFormErrors.confirmName}
-                </span>
-              )}
-            </div>
-
-            <div className={`drawer-field ${deleteForm.reasonForDeletion ? "drawer-field--float" : ""}`}>
-              <label className="drawer-field-label" htmlFor="cf-delete-reason">
-                Reason for Deletion <span className="modal-required">*</span>
-              </label>
-              <textarea
-                id="cf-delete-reason"
-                className={`drawer-input drawer-textarea ${deleteFormErrors.reasonForDeletion ? "drawer-field--error" : ""}`}
-                value={deleteForm.reasonForDeletion}
-                onChange={(e) => handleDeleteFormChange("reasonForDeletion", e.target.value)}
-                placeholder=" "
-                rows={3}
-                aria-required="true"
-                aria-invalid={!!deleteFormErrors.reasonForDeletion}
-                aria-describedby={deleteFormErrors.reasonForDeletion ? "cf-delete-reason-error" : undefined}
-              />
-              {deleteFormErrors.reasonForDeletion && (
-                <span id="cf-delete-reason-error" className="drawer-field-error">
-                  {deleteFormErrors.reasonForDeletion}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-      </Drawer>
+        title={itemToDelete ? `Delete "${itemToDelete.title}"?` : "Delete Control Family"}
+        description={itemToDelete
+          ? itemToDelete.mappedControlCount != null && itemToDelete.mappedControlCount > 0
+            ? `Deleting "${itemToDelete.title}" will unmap ${itemToDelete.mappedControlCount} control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}.`
+            : `Deleting "${itemToDelete.title}" will remove it permanently.`
+          : ""}
+        reason={deleteForm.reasonForDeletion}
+        onReasonChange={(value) => handleDeleteFormChange("reasonForDeletion", value)}
+        reasonError={deleteFormErrors.reasonForDeletion}
+        reasonInputId="control-family-delete-reason"
+        onConfirm={handleConfirmDelete}
+        confirmDisabled={!canConfirmDelete}
+      />
 
       <Toast
         visible={toastVisible}

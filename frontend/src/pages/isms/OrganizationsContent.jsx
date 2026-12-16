@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { Link } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
@@ -201,6 +202,7 @@ function getOrganizationErrorDetails(error, row) {
 
 export function OrganizationsContent() {
   const dialog = useDialog()
+  const navigate = useNavigate()
   const [organizations, setOrganizations] = useState([])
   const [summary, setSummary] = useState({ total: 0, active: 0, inactive: 0 })
   const [pagination, setPagination] = useState({ totalElements: 0, totalPages: 1 })
@@ -210,8 +212,6 @@ export function OrganizationsContent() {
   const [page, setPage] = useState(1)
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const [detailsOpen, setDetailsOpen] = useState(false)
-  const [selected, setSelected] = useState(null)
   const [form, setForm] = useState({ ...EMPTY_FORM })
   const [errors, setErrors] = useState({})
   const [locationCountries, setLocationCountries] = useState([])
@@ -578,36 +578,9 @@ export function OrganizationsContent() {
     }
   }
 
-  // const handleView = async (row) => {
-  //   try {
-  //     setSelected(await getOrganizationById(row.id))
-  //     setDetailsOpen(true)
-  //   } catch (error) {
-  //     showToast(error?.response?.data?.message || error?.message || "Unable to load organization details.")
-  //   }
-  // }
-  const showErrorDialog = async (title, message) => {
-  if (typeof dialog.alert === "function") {
-    await dialog.alert({ title, message })
-  } else {
-    await dialog.confirm({
-      title,
-      message,
-      confirmText: "OK",
-      hideCancel: true, // remove if your DialogProvider doesn't support this prop
-    })
+  const handleView = (row) => {
+    navigate(`/isms/organizations/${row.id}`)
   }
-}
-
-const handleView = async (row) => {
-  try {
-    setSelected(await getOrganizationById(row.id))
-    setDetailsOpen(true)
-  } catch (error) {
-    const { title, message } = getOrganizationErrorDetails(error, row)
-    await showErrorDialog(title, message)
-  }
-}
 
   const handleStatusChange = async (row, isActive) => {
     const name = row.name ?? row.organization?.name ?? "this organization"
@@ -819,40 +792,6 @@ const handleView = async (row) => {
             <Field label="Last Name *" value={form.adminLastName} error={errors.adminLastName} onChange={(value) => updateField("adminLastName", value)} />
             <Field label="Org Admin Email *" type="email" value={form.adminEmail} error={errors.adminEmail} onChange={(value) => updateField("adminEmail", value)} />
           </div>
-        </div>}
-      </Drawer>
-
-      <Drawer open={detailsOpen} onClose={() => setDetailsOpen(false)} title={selected?.name || "Organization Details"} panelClassName="drawer-panel--wide" footer={<Button variant="primary" onClick={() => setDetailsOpen(false)}>Close</Button>}>
-        {selected && <div className="organizations-details">
-      {/* <div className="organizations-details-top"><StatusBadge status={selected.status} /><span>{selected.planType || selected.organization?.planType || "—"} plan</span><span>Organization ID: {selected.id}</span></div> */}
-          <section>
-            <Detail label="Name" value={selected.name ?? selected.organization?.name} />
-            <Detail label="Plan Type" value={selected.planType ?? selected.organization?.planType} />
-            <Detail label="Created At" value={formatOrganizationDate(selected.createdAt ?? selected.organization?.createdAt)} />
-            <Detail label="Updated At" value={formatOrganizationDate(selected.updatedAt ?? selected.organization?.updatedAt)} />
-          </section>
-          <section><h3>Organization Point of Contact Details</h3>
-            <Detail label="Name" value={selected.contact?.name ?? selected.contactName} />
-            <Detail label="Email" value={selected.contact?.email ?? selected.contactEmail} />
-            <Detail label="Phone" value={selected.contact?.phone ?? selected.contactPhone} />
-          </section>
-          <section><h3>Headquarters Address</h3>
-            <Detail label="Address Line" value={selected.address?.addressLine ?? selected.addressLine} />
-            <Detail label="City" value={selected.address?.city ?? selected.city} />
-            <Detail label="State" value={selected.address?.state ?? selected.state} />
-            <Detail label="Country" value={selected.address?.country ?? selected.country} />
-            <Detail label="ZIP/PIN Code" value={selected.address?.zipPinCode ?? selected.zipPinCode} />
-          </section>
-          <section><h3>Initial Org Admin</h3>
-            <Detail label="Name" value={[selected.orgAdmin?.firstName ?? selected.admin?.firstName, selected.orgAdmin?.middleName ?? selected.admin?.middleName, selected.orgAdmin?.lastName ?? selected.admin?.lastName].filter(Boolean).join(" ")} />
-            <Detail label="Email" value={selected.orgAdmin?.email ?? selected.admin?.email ?? selected.orgAdminEmail} />
-            <Detail label="Role" value={selected.orgAdmin?.role ?? selected.admin?.role ?? "ORG_ADMIN"} />
-            {/* <p className="organizations-password-note">Password is not displayed or retrieved after creation.</p> */}
-          </section>
-          <section><h3>Organization Statistics</h3>
-            <Detail label="Departments" value={selected.stats?.departments ?? selected.departmentCount ?? 0} />
-            <Detail label="Users" value={selected.stats?.users ?? selected.userCount ?? 0} />
-          </section>
         </div>}
       </Drawer>
 

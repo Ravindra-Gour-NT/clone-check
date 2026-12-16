@@ -151,4 +151,16 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
 
     @Query("SELECT pc FROM ProjectControl pc WHERE pc.project.id = :projectId AND pc.controlLibrary.id = :controlLibId")
     Optional<ProjectControl> findByProjectIdAndControlLibraryId(@Param("projectId") Long projectId, @Param("controlLibId") Long controlLibId);
+
+    @EntityGraph(attributePaths = {"project", "controlLibrary"})
+    @Query("""
+            SELECT pc FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.controlLibrary.code = :controlCode
+              AND pc.project.status <> 'ARCHIVED'
+            ORDER BY pc.project.createdAt DESC
+            """)
+    List<ProjectControl> findEvidenceProjectOptions(
+            @Param("organizationId") Long organizationId,
+            @Param("controlCode") String controlCode);
 }

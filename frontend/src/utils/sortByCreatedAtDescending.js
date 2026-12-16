@@ -1,7 +1,7 @@
 export function sortByCreatedAtDescending(items) {
   return [...items].sort((a, b) => {
-    const dateA = Date.parse(a?.createdAt ?? a?.organization?.createdAt ?? "")
-    const dateB = Date.parse(b?.createdAt ?? b?.organization?.createdAt ?? "")
+    const dateA = Date.parse(a?.createdAt ?? a?.createdDate ?? a?.organization?.createdAt ?? "")
+    const dateB = Date.parse(b?.createdAt ?? b?.createdDate ?? b?.organization?.createdAt ?? "")
     const hasDateA = Number.isFinite(dateA)
     const hasDateB = Number.isFinite(dateB)
 
