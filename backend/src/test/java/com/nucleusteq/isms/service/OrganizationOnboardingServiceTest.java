@@ -13,7 +13,10 @@ import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.model.UserRoleMapping;
 import com.nucleusteq.isms.repository.AddressRepository;
 import com.nucleusteq.isms.repository.ContactRepository;
+import com.nucleusteq.isms.repository.DepartmentRepository;
+import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
+import com.nucleusteq.isms.repository.ProjectRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
@@ -39,6 +42,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +54,15 @@ class OrganizationOnboardingServiceTest {
 
     @Mock
     private OrganizationRepository organizationRepository;
+
+    @Mock
+    private ProjectRepository projectRepository;
+
+    @Mock
+    private DepartmentRepository departmentRepository;
+
+    @Mock
+    private OrganizationDepartmentRepository organizationDepartmentRepository;
 
     @Mock
     private AddressRepository addressRepository;
@@ -72,6 +86,9 @@ class OrganizationOnboardingServiceTest {
     private PasswordResetService passwordResetService;
     @Mock
     private AuditService auditService;
+
+    @Mock
+    private ProjectAllocationService projectAllocationService;
 
     @InjectMocks
     private OrganizationOnboardingService service;
@@ -106,12 +123,62 @@ class OrganizationOnboardingServiceTest {
     }
 
     @Test
+    void onboardOrganization_withInitialProjectCreatesProjectBeforeAdminSetup() {
+        OrganizationOnboardingRequest request = onboardingRequestWithInitialProject();
+        Role orgAdminRole = Role.builder().name("ORG_ADMIN").build();
+        when(roleRepository.findByName("ORG_ADMIN")).thenReturn(Optional.of(orgAdminRole));
+        when(organizationRepository.save(any(Organization.class))).thenAnswer(invocation -> {
+            Organization organization = invocation.getArgument(0);
+            organization.setId(5L);
+            return organization;
+        });
+        when(departmentRepository.findByOrganizationIsNullOrderByNameAsc())
+                .thenReturn(List.of());
+        when(addressRepository.save(any(Address.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(contactRepository.save(any(Contact.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-initial-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User admin = invocation.getArgument(0);
+            admin.setUserId(15L);
+            return admin;
+        });
+        when(projectAllocationService.allotProject(
+                eq(5L),
+                any(com.nucleusteq.isms.dto.project.ProjectAllotRequest.class)
+        )).thenReturn(com.nucleusteq.isms.dto.project.ProjectResponse.builder()
+                .id(25L)
+                .name("Test Organization SOC 2")
+                .totalControls(3)
+                .build());
+
+        OrganizationOnboardingResponse response = service.onboardOrganization(request);
+
+        assertEquals("ACTIVE", response.getOrganization().getStatus());
+        assertNotNull(response.getAllottedProject());
+        assertEquals(25L, response.getAllottedProject().getId());
+        assertFalse(response.getAdmin().getIsActive());
+        verify(projectAllocationService).allotProject(5L, request.getInitialProject());
+        verify(passwordResetService).createAndSendResetToken(any(User.class), eq(true));
+    }
+
+    @Test
     void getOrganizationsPageReturnsCurrentPageAndUnfilteredStatusCounts() {
         Organization active = Organization.builder()
                 .id(1L)
                 .name("Acme")
                 .planType(com.nucleusteq.isms.enums.PlanType.STARTER)
                 .status(Status.ACTIVE)
+                .build();
+        User pendingAdmin = User.builder()
+                .userId(10L)
+                .firstName("Acme")
+                .lastName("Admin")
+                .email("admin@acme.example")
+                .role(UserRole.ORG_ADMIN)
+                .isActive(false)
+                .organization(active)
                 .build();
         Pageable pageable = PageRequest.of(0, 10);
         when(organizationRepository.findAll(
@@ -122,6 +189,12 @@ class OrganizationOnboardingServiceTest {
                 .thenReturn(List.<Object[]>of(
                         new Object[]{Status.ACTIVE, 3L},
                         new Object[]{Status.INACTIVE, 2L}));
+        when(projectRepository.findOrganizationIdsWithProjects(List.of(1L)))
+                .thenReturn(List.of(1L));
+        when(userRepository.findByOrganization_IdInAndRoleOrderByUserIdAsc(
+                List.of(1L),
+                UserRole.ORG_ADMIN
+        )).thenReturn(List.of(pendingAdmin));
 
         OrganizationPageResponse response =
                 service.getOrganizationsPage("", "ALL", 0, 10);
@@ -133,6 +206,11 @@ class OrganizationOnboardingServiceTest {
         assertEquals(3, response.getActiveCount());
         assertEquals(2, response.getInactiveCount());
         assertEquals(1, response.getTotalElements());
+        assertTrue(response.getContent().get(0).isHasProject());
+        assertEquals("Acme Admin", response.getContent().get(0).getAdminName());
+        assertEquals("admin@acme.example", response.getContent().get(0).getAdminEmail());
+        assertEquals("PASSWORD_PENDING",
+                response.getContent().get(0).getAdminOnboardingStatus());
     }
 
 
@@ -443,9 +521,12 @@ class OrganizationOnboardingServiceTest {
                 .status(Status.ACTIVE)
                 .planType(PlanType.STARTER)
                 .build();
+        User admin = User.builder().userId(10L).build();
 
         when(organizationRepository.findById(1L))
                 .thenReturn(Optional.of(organization));
+        when(userRepository.findByOrganization_IdAndRole(1L, UserRole.ORG_ADMIN))
+                .thenReturn(Optional.of(admin));
 
         when(organizationRepository.save(any(Organization.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -462,6 +543,42 @@ class OrganizationOnboardingServiceTest {
         );
 
         verify(organizationRepository).save(organization);
+        verify(passwordResetService).invalidateOutstandingTokensForUser(10L);
+    }
+
+    private OrganizationOnboardingRequest onboardingRequestWithInitialProject() {
+        OrganizationOnboardingRequest request = new OrganizationOnboardingRequest();
+        OrganizationOnboardingRequest.OrganizationDetails organization =
+                new OrganizationOnboardingRequest.OrganizationDetails();
+        organization.setName("Test Organization");
+        organization.setPlanType(PlanType.STARTER);
+        request.setOrganization(organization);
+
+        OrganizationOnboardingRequest.AddressDetails address =
+                new OrganizationOnboardingRequest.AddressDetails();
+        address.setAddressLine("1 Test Road");
+        address.setCity("Test City");
+        address.setCountry("India");
+        request.setAddress(address);
+
+        OrganizationOnboardingRequest.ContactDetails contact =
+                new OrganizationOnboardingRequest.ContactDetails();
+        contact.setName("Test Contact");
+        contact.setEmail("contact@example.com");
+        request.setContact(contact);
+
+        OrganizationOnboardingRequest.AdminDetails admin =
+                new OrganizationOnboardingRequest.AdminDetails();
+        admin.setFirstName("Test");
+        admin.setLastName("Admin");
+        admin.setEmail("admin@example.com");
+        request.setAdmin(admin);
+
+        request.setInitialProject(com.nucleusteq.isms.dto.project.ProjectAllotRequest.builder()
+                .templateId(3L)
+                .name("Test Organization SOC 2")
+                .build());
+        return request;
     }
 
 
