@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -43,6 +44,11 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     Optional<User> findByOrganization_IdAndRole(
             Long organizationId, UserRole role
+    );
+
+    List<User> findByOrganization_IdInAndRoleOrderByUserIdAsc(
+            Collection<Long> organizationIds,
+            UserRole role
     );
 
     @Query("SELECT CASE WHEN COUNT(u) > 0 THEN true ELSE false END "
