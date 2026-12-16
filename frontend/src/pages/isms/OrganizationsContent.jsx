@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Link } from "react-router-dom"
+import { createPortal } from "react-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import { Button } from "../../components/button/Button.jsx"
 import { useDialog } from "../../components/dialog/DialogProvider.jsx"
@@ -27,6 +28,7 @@ import {
   getCountryCities,
   getCountryStates,
 } from "../../service/locationApi.js"
+import { templateApi } from "../../service/templateApi.js"
 import "./organizations-content.css"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 
@@ -47,6 +49,9 @@ const EMPTY_FORM = {
   adminMiddleName: "",
   adminLastName: "",
   adminEmail: "",
+  initialTemplateId: "",
+  initialProjectName: "",
+  initialProjectDescription: "",
 }
 
 const PERSON_NAME_PATTERN = /^[\p{L}\p{M} .'-]+$/u
@@ -69,6 +74,8 @@ const ORGANIZATION_FIELD_PATHS = {
   "admin.middleName": "adminMiddleName",
   "admin.lastName": "adminLastName",
   "admin.email": "adminEmail",
+  "initialProject.name": "initialProjectName",
+  "initialProject.description": "initialProjectDescription",
 }
 
 const ORGANIZATION_FIELD_LABELS = {
@@ -85,6 +92,8 @@ const ORGANIZATION_FIELD_LABELS = {
   adminMiddleName: "Org Admin middle name",
   adminLastName: "Org Admin last name",
   adminEmail: "Org Admin email",
+  initialProjectName: "Project name",
+  initialProjectDescription: "Project description",
 }
 
 // function StatusBadge({ status }) {
@@ -230,8 +239,14 @@ export function OrganizationsContent() {
   const [toastMessage, setToastMessage] = useState("")
   const [toastType, setToastType] = useState("success")
   const [allotOrg, setAllotOrg] = useState(null)
+  const [activeTemplates, setActiveTemplates] = useState([])
+  const [templatesLoading, setTemplatesLoading] = useState(false)
+  const [templatesError, setTemplatesError] = useState("")
+  const [openActionMenu, setOpenActionMenu] = useState(null)
   const mockMode = organizationApiUsesMockData()
   const requestSequence = useRef(0)
+  const actionMenuRootRef = useRef(null)
+  const actionMenuRef = useRef(null)
 
   useEffect(() => {
     const timeout = window.setTimeout(
@@ -395,6 +410,60 @@ export function OrganizationsContent() {
 
   useEffect(() => { loadData() }, [loadData])
 
+  useEffect(() => {
+    if (!formOpen || editingId) return undefined
+
+    let active = true
+    setTemplatesLoading(true)
+    setTemplatesError("")
+    templateApi.getAllTemplates({ activeOnly: true })
+      .then((templates) => {
+        if (active) setActiveTemplates(Array.isArray(templates) ? templates : [])
+      })
+      .catch((error) => {
+        if (!active) return
+        setActiveTemplates([])
+        setTemplatesError(
+          error?.response?.data?.message ||
+            error?.message ||
+            "Could not load active project templates."
+        )
+      })
+      .finally(() => {
+        if (active) setTemplatesLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [formOpen, editingId])
+
+  useEffect(() => {
+    if (openActionMenu == null) return undefined
+
+    const closeOnOutsideClick = (event) => {
+      if (!actionMenuRootRef.current?.contains(event.target)
+          && !actionMenuRef.current?.contains(event.target)) {
+        setOpenActionMenu(null)
+      }
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setOpenActionMenu(null)
+    }
+    const closeOnScroll = () => {
+      setOpenActionMenu(null)
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsideClick)
+    document.addEventListener("keydown", closeOnEscape)
+    window.addEventListener("scroll", closeOnScroll, true)
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick)
+      document.removeEventListener("keydown", closeOnEscape)
+      window.removeEventListener("scroll", closeOnScroll, true)
+    }
+  }, [openActionMenu])
+
   const tableRows = organizations
 
   const changeSearch = (value) => {
@@ -525,6 +594,17 @@ export function OrganizationsContent() {
       } else if (!EMAIL_PATTERN.test(adminEmail)) {
         next.adminEmail = "Enter a valid Org Admin email (name@example.com); spaces are not allowed."
       }
+
+      if (form.initialTemplateId) {
+        const projectName = form.initialProjectName.trim() ||
+          `${form.name.trim()} Compliance Audit`
+        if (projectName.length < 2 || projectName.length > 255) {
+          next.initialProjectName = "Project name must be between 2 and 255 characters."
+        }
+        if (form.initialProjectDescription.trim().length > 2000) {
+          next.initialProjectDescription = "Project description must not exceed 2000 characters."
+        }
+      }
     }
     setErrors(next)
     if (Object.keys(next).length > 0) {
@@ -543,7 +623,15 @@ export function OrganizationsContent() {
         await updateOrganization(editingId, basePayload)
         showToast("Organization updated successfully.")
       } else {
-        await createOrganization({
+        const initialProject = form.initialTemplateId
+          ? {
+              templateId: Number(form.initialTemplateId),
+              name: form.initialProjectName.trim() ||
+                `${form.name.trim()} Compliance Audit`,
+              description: form.initialProjectDescription.trim() || null,
+            }
+          : undefined
+        const created = await createOrganization({
           ...basePayload,
           admin: {
             firstName: form.adminFirstName.trim(),
@@ -551,8 +639,13 @@ export function OrganizationsContent() {
             lastName: form.adminLastName.trim(),
             email: form.adminEmail.trim(),
           },
+          ...(initialProject ? { initialProject } : {}),
         })
-        showToast("Organization, POC, address, and initial Org Admin created.")
+        showToast(
+          created?.allottedProject
+            ? `Organization and project "${created.allottedProject.name}" created. The Org Admin can access it after setting up their account.`
+            : "Organization, POC, address, and initial Org Admin created."
+        )
       }
       setFormOpen(false)
       setForm({ ...EMPTY_FORM })
@@ -607,7 +700,6 @@ export function OrganizationsContent() {
   }
 
   const columns = [
-    { id: "id", label: "ID" },
     {
       id: "name",
       label: "Organization",
@@ -621,6 +713,24 @@ export function OrganizationsContent() {
       ),
     },
     { id: "planType", label: "Plan" },
+    {
+      id: "adminName",
+      label: "Admin Contact",
+      renderCell: (_, row) => {
+        const adminName = row.adminName ?? [
+          row.orgAdmin?.firstName,
+          row.orgAdmin?.middleName,
+          row.orgAdmin?.lastName,
+        ].filter(Boolean).join(" ")
+        const adminEmail = row.adminEmail ?? row.orgAdmin?.email
+        return (
+          <div className="organizations-admin-contact">
+            <strong>{adminName || "—"}</strong>
+            {adminEmail && <span>{adminEmail}</span>}
+          </div>
+        )
+      },
+    },
     {
       id: "status",
       label: "Status",
@@ -640,6 +750,36 @@ export function OrganizationsContent() {
         )
       },
     },
+    {
+      id: "adminOnboardingStatus",
+      label: "Admin Onboarding",
+      renderCell: (status, row) => {
+        const currentStatus = status ?? (
+          !row.orgAdmin
+            ? "NOT_INVITED"
+            : row.orgAdmin.isActive === false
+              ? "PASSWORD_PENDING"
+              : "PASSWORD_SET"
+        )
+        const passwordSet = currentStatus === "PASSWORD_SET"
+        const passwordPending = currentStatus === "PASSWORD_PENDING"
+        const label = passwordSet
+          ? "Password Set (Complete)"
+          : passwordPending
+            ? "Invite Sent (Pending Password)"
+            : "Invite Not Sent (No Admin)"
+        return (
+          <span
+            className={`organizations-onboarding-badge organizations-onboarding-badge--${
+              passwordSet ? "complete" : passwordPending ? "pending" : "unavailable"
+            }`}
+          >
+            <span aria-hidden="true">{passwordSet ? "✓" : passwordPending ? "◷" : "!"}</span>
+            {label}
+          </span>
+        )
+      },
+    },
     { id: "_action", label: "Actions", type: "action" },
   ]
 
@@ -656,7 +796,27 @@ export function OrganizationsContent() {
           <h2 className="tsc-title">Organizations</h2>
           <p className="organizations-subtitle">Create, view, update, and deactivate organizations.</p>
         </div>
-        <Button variant="primary" onClick={openCreate}>+ Add Organization</Button>
+        <div className="organizations-header-actions">
+          <Searchbar
+            placeholder="Search organizations..."
+            value={searchQuery}
+            onChange={changeSearch}
+            ariaLabel="Search organizations"
+          />
+          <label className="organizations-filter">
+            <span>Status:</span>
+            <select
+              value={statusFilter}
+              onChange={(event) => changeStatusFilter(event.target.value)}
+              aria-label="Filter organizations by status"
+            >
+              <option value="ALL">All</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+          </label>
+          <Button variant="primary" onClick={openCreate}>+ Add Organization</Button>
+        </div>
       </div>
 
       {mockMode && <div className="organizations-demo-note">Demo mode: changes are saved in this browser and are not sent to the backend.</div>}
@@ -669,35 +829,39 @@ export function OrganizationsContent() {
         ))}
       </div>
 
-      <div className="organizations-toolbar">
-        <Searchbar placeholder="Search organizations" value={searchQuery} onChange={changeSearch} ariaLabel="Search organizations" />
-        <label className="organizations-filter">Status
-          <select value={statusFilter} onChange={(event) => changeStatusFilter(event.target.value)}>
-            <option value="ALL">All</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
-          </select>
-        </label>
-      </div>
-
       {loading && organizations.length === 0 ? (
         <div className="organizations-state">
           <LoadingSpinner label="Loading organizations..." size="large" />
         </div>
       ) : tableRows.length ? (
-        <div className="organizations-table-wrap">
+        <div className="organizations-table-wrap" ref={actionMenuRootRef}>
         <Table columns={columns} data={tableRows} getRowId={(row) => row.id} totalLabel="Organizations" itemsPerPage={10} showPagination={false} renderActions={(row) => (
           <div className="organizations-row-actions">
-            <Button variant="icon" icon={iconEye} aria-label={`View ${row.name ?? "organization"}`} title="View" onClick={() => handleView(row)} />
-            <Button variant="icon" icon={iconPencil} aria-label={`Edit ${row.name ?? "organization"}`} title="Edit" onClick={() => openEdit(row)} />
-            {String(row.status || "").toUpperCase() === "ACTIVE" && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setAllotOrg(row)}
-                title="Assign Project Template"
-              >
-                Assign Project
-              </Button>
-            )}
+            <button
+              type="button"
+              className="organizations-actions-trigger"
+              aria-label={`Open actions for ${row.name ?? "organization"}`}
+              aria-haspopup="menu"
+              aria-expanded={openActionMenu?.row.id === row.id}
+              onClick={(event) => {
+                event.stopPropagation()
+                const rect = event.currentTarget.getBoundingClientRect()
+                setOpenActionMenu((current) => {
+                  if (current?.row.id === row.id) return null
+                  const menuHeight = 150
+                  const top = window.innerHeight - rect.bottom < menuHeight
+                    ? Math.max(8, rect.top - menuHeight - 4)
+                    : rect.bottom + 4
+                  const left = Math.max(
+                    8,
+                    Math.min(rect.right - 176, window.innerWidth - 184)
+                  )
+                  return { row, top, left }
+                })
+              }}
+            >
+              <span aria-hidden="true">⋯</span>
+            </button>
           </div>
         )} />
         <Pagination
@@ -709,6 +873,44 @@ export function OrganizationsContent() {
         />
         </div>
       ) : <div className="organizations-state"><strong>No organizations found.</strong><p>Try another search/status or add an organization.</p></div>}
+
+      {openActionMenu && createPortal(
+        <div
+          ref={actionMenuRef}
+          className="organizations-actions-menu"
+          role="menu"
+          aria-label={`${openActionMenu.row.name} actions`}
+          style={{ top: openActionMenu.top, left: openActionMenu.left }}
+        >
+          <button type="button" role="menuitem" onClick={() => {
+            const row = openActionMenu.row
+            setOpenActionMenu(null)
+            handleView(row)
+          }}>
+            <img src={iconEye} alt="" aria-hidden="true" />
+            View details
+          </button>
+          <button type="button" role="menuitem" onClick={() => {
+            const row = openActionMenu.row
+            setOpenActionMenu(null)
+            openEdit(row)
+          }}>
+            <img src={iconPencil} alt="" aria-hidden="true" />
+            Edit
+          </button>
+          {String(openActionMenu.row.status || "").toUpperCase() === "ACTIVE"
+            && !(openActionMenu.row.hasProject ?? Boolean(openActionMenu.row.allottedProject)) && (
+              <button type="button" role="menuitem" onClick={() => {
+                const row = openActionMenu.row
+                setOpenActionMenu(null)
+                setAllotOrg(row)
+              }}>
+                Assign project
+              </button>
+            )}
+        </div>,
+        document.body
+      )}
 
       <Drawer open={formOpen} onClose={() => setFormOpen(false)} title={editingId ? "Edit Organization" : "Add Organization"} panelClassName="drawer-panel--wide" footer={(
         <><Button variant="ghost" onClick={() => setFormOpen(false)} disabled={submitting}>Cancel</Button><Button variant="primary" loading={submitting} onClick={handleSave}>{editingId ? "Save Changes" : "Create Organization"}</Button></>
@@ -785,12 +987,66 @@ export function OrganizationsContent() {
 
         {!editingId && <div className="organizations-form-section">
           <h3>Initial Org Admin Details</h3>
-          <p>The Org Admin will receive an email link to set a password. The organization stays inactive until the Org Admin logs in.</p>
+          <p>The organization is active immediately. The Org Admin receives an email link and remains unable to sign in until they complete password setup.</p>
           <div className="organizations-form-grid">
             <Field label="First Name *" value={form.adminFirstName} error={errors.adminFirstName} onChange={(value) => updateField("adminFirstName", value)} />
             <Field label="Middle Name" value={form.adminMiddleName} error={errors.adminMiddleName} onChange={(value) => updateField("adminMiddleName", value)} />
             <Field label="Last Name *" value={form.adminLastName} error={errors.adminLastName} onChange={(value) => updateField("adminLastName", value)} />
             <Field label="Org Admin Email *" type="email" value={form.adminEmail} error={errors.adminEmail} onChange={(value) => updateField("adminEmail", value)} />
+          </div>
+        </div>}
+
+        {!editingId && <div className="organizations-form-section">
+          <h3>Initial Project (Optional)</h3>
+          <p>Select a template to create the project and copy its controls during onboarding. The Org Admin can access it after completing password setup.</p>
+          <div className="organizations-form-grid">
+            <label className="organizations-field">
+              <span>Project Template</span>
+              <select
+                value={form.initialTemplateId}
+                onChange={(event) => {
+                  updateField("initialTemplateId", event.target.value)
+                  updateField("initialProjectName", "")
+                  updateField("initialProjectDescription", "")
+                }}
+                disabled={templatesLoading}
+              >
+                <option value="">Create organization without a project</option>
+                {activeTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name} ({template.framework}) — {template.controlCount ?? 0} controls
+                  </option>
+                ))}
+              </select>
+              {templatesLoading && <span className="organizations-field-hint">Loading active templates...</span>}
+              {templatesError && <span className="organizations-field-error">{templatesError}</span>}
+              {!templatesLoading && !templatesError && activeTemplates.length === 0 && (
+                <span className="organizations-field-hint">No active templates are available. You can still create the organization without a project.</span>
+              )}
+            </label>
+            {form.initialTemplateId && (
+              <>
+                <Field
+                  label="Project Name"
+                  value={form.initialProjectName}
+                  error={errors.initialProjectName}
+                  hint={`${form.name.trim() || "Organization"} Compliance Audit will be used if left blank.`}
+                  onChange={(value) => updateField("initialProjectName", value)}
+                />
+                <label className="organizations-field">
+                  <span>Project Description</span>
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={form.initialProjectDescription}
+                    onChange={(event) => updateField("initialProjectDescription", event.target.value)}
+                  />
+                  {errors.initialProjectDescription && (
+                    <span className="organizations-field-error">{errors.initialProjectDescription}</span>
+                  )}
+                </label>
+              </>
+            )}
           </div>
         </div>}
       </Drawer>
@@ -800,8 +1056,13 @@ export function OrganizationsContent() {
         organization={allotOrg}
         onClose={() => setAllotOrg(null)}
         onSuccess={(created) => {
+          setOrganizations((current) => current.map((organization) =>
+            organization.id === allotOrg?.id
+              ? { ...organization, hasProject: true }
+              : organization
+          ))
           setToastMessage(
-            `Project "${created.name}" assigned with ${created.totalControls ?? 0} inherited controls!`
+            `Project "${created.name}" assigned with ${created.totalControls ?? 0} inherited controls.`
           )
           setToastVisible(true)
         }}
