@@ -118,7 +118,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const isOrgAdmin = hasAnyRole(claims, "ORG_ADMIN") && !isPortalAdmin
   const isDepartmentHead =
     hasAnyRole(claims, "DEPT_HEAD") && !isPortalAdmin && !isOrgAdmin
-  const canManageEvidence = isOrgAdmin || isDepartmentHead
+  const canManageEvidence = isPortalAdmin || isOrgAdmin || isDepartmentHead
   const ui = {
     controlNotFound: "Control not found",
     backToControls: "Back to Controls",
@@ -839,7 +839,16 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
             onClose={() => setEvidencesDrawerOpen(false)}
             controlId={control.id}
             controlCode={control.controlCode ?? control.id}
-            projectScoped
+            projectScoped={Boolean(control.projectNames?.length)}
+          />
+        )}
+
+        {isPortalAdmin && (
+          <ManageEvidenceDrawer
+            open={evidencesDrawerOpen}
+            onClose={() => setEvidencesDrawerOpen(false)}
+            controlId={control.id}
+            controlCode={control.controlCode ?? control.id}
           />
         )}
 

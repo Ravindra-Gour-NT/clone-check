@@ -72,11 +72,17 @@ export function AddControlModal({
   allowIndependentMappings = false,
   onSubmit,
   useDrawer = false,
+  organizationCopyMode = false,
+  organizationCopyExists = false,
 }) {
   const isEdit = mode === "edit"
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
   const [loadingEdit, setLoadingEdit] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const closeForm = () => {
+    if (!submitting) onClose()
+  }
   const availableFamilies = allowIndependentMappings
     ? families
     : families.filter((family) => String(family.policyId) === String(form.policyId))
@@ -252,7 +258,8 @@ export function AddControlModal({
   const reasonForEditFilled = !isEdit || (form.reasonForEdit || "").trim().length > 0
   const canSubmit = basicRequiredFilled && allNineSectionsFilled && reasonForEditFilled
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (submitting) return
     const { valid, err } = validate()
     if (!valid) {
       const firstErrorField = Object.keys(err)[0]
@@ -287,8 +294,8 @@ export function AddControlModal({
             return parts.join("\n\n")
           })()
 
-    if (isEdit) {
-      const payload = {
+    const payload = isEdit
+      ? {
         controlStatement: (form.controlStatement || "").trim(),
         controlFamilyId: Number(form.controlFamilyId),
         trustServicesCriteriaId: form.trustServicesCriteriaId ? Number(form.trustServicesCriteriaId) : null,
@@ -306,9 +313,7 @@ export function AddControlModal({
         evidenceExamples: evidenceExamplesBlob,
         evidencePoints
       }
-      onSubmit(payload)
-    } else {
-      const payload = {
+      : {
         controlCode: (form.controlCode || "").trim(),
         controlStatement: (form.controlStatement || "").trim(),
         controlFamilyId: Number(form.controlFamilyId),
@@ -326,7 +331,24 @@ export function AddControlModal({
         pitfalls: (form.pitfalls || "").trim() || undefined,
         isActive: form.isActive,
       }
-      onSubmit(payload)
+
+    setSubmitting(true)
+    setErrors((previous) => ({ ...previous, submit: null }))
+    try {
+      const saved = await onSubmit(payload)
+      if (saved === false) {
+        setErrors((previous) => ({
+          ...previous,
+          submit: "The control could not be saved. Review the error message and try again.",
+        }))
+      }
+    } catch (error) {
+      setErrors((previous) => ({
+        ...previous,
+        submit: error?.response?.data?.message || error?.message || "The control could not be saved.",
+      }))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -334,7 +356,7 @@ export function AddControlModal({
 
   if (isEdit && loadingEdit && useDrawer) {
     return (
-      <Drawer open={open} onClose={onClose} title="Edit Control" panelClassName="drawer-panel--wide" footer={null}>
+      <Drawer open={open} onClose={closeForm} title="Edit Control" panelClassName="drawer-panel--wide" footer={null}>
         <div className="add-control-modal-body" style={{ padding: "2rem", textAlign: "center" }}>
           <LoadingSpinner label="Loading control..." size="large" />
         </div>
@@ -344,7 +366,7 @@ export function AddControlModal({
 
   if (isEdit && errors.fetch && useDrawer) {
     return (
-      <Drawer open={open} onClose={onClose} title="Edit Control" panelClassName="drawer-panel--wide" footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
+      <Drawer open={open} onClose={closeForm} title="Edit Control" panelClassName="drawer-panel--wide" footer={<Button variant="ghost" onClick={closeForm}>Close</Button>}>
         <div className="add-control-modal-body" style={{ padding: "2rem", color: "var(--color-danger, #c00)" }}>{errors.fetch}</div>
       </Drawer>
     )
@@ -352,11 +374,11 @@ export function AddControlModal({
 
   const footerContent = (
     <>
-      <Button variant="ghost" onClick={onClose}>
+      <Button variant="ghost" onClick={closeForm} disabled={submitting}>
         Cancel
       </Button>
-      <Button variant="primary" onClick={handleSubmit} disabled={loadingEdit}>
-        {isEdit ? "Save Changes" : "Add Control"}
+      <Button variant="primary" onClick={handleSubmit} loading={loadingEdit || submitting}>
+        {submitting ? "Saving..." : isEdit ? "Save Changes" : "Add Control"}
       </Button>
     </>
   )
@@ -391,6 +413,21 @@ export function AddControlModal({
           </nav>
 
           <div className="add-control-modal-content add-control-contents-scroll">
+            {organizationCopyMode && (
+              <div className="add-control-scope-notice" role="note">
+                <strong>Organization-specific changes</strong>
+                <span>
+                  {organizationCopyExists
+                    ? "Changes apply only to your organization’s customized control. The original Portal Admin control and other organizations’ controls remain unchanged."
+                    : "Saving creates or updates your organization’s private copy. The original Portal Admin control and other organizations’ controls remain unchanged."}
+                </span>
+              </div>
+            )}
+            {errors.submit && (
+              <div className="add-control-submit-error" role="alert">
+                {errors.submit}
+              </div>
+            )}
             <div className="add-control-content-block" id="section-basics">
               <h3 className="add-control-block-title">0. Control Basics</h3>
               <div className="add-control-general-fields">
@@ -427,7 +464,7 @@ export function AddControlModal({
                     className={`add-control-input ${errors.controlStatement ? "add-control-input--error" : ""}`}
                     value={form.controlStatement}
                     maxLength={200}
-                    onChange={(e) => handleChange("controlStatement", e.target.value.replace(/[^a-zA-Z0-9 ._-]/g, ""))}
+                    onChange={(e) => handleChange("controlStatement", e.target.value)}
                     placeholder="e.g. SaaS solutions are configured to generate error messages..."
                     aria-required="true"
                     aria-invalid={!!errors.controlStatement}
@@ -686,8 +723,8 @@ export function AddControlModal({
     return (
       <Drawer
         open={open}
-        onClose={onClose}
-        title={isEdit ? "Edit Control" : "ADD NEW CONTROL"}
+        onClose={closeForm}
+        title={isEdit ? "Edit Control" : "Add New Control"}
         panelClassName="drawer-panel--wide"
         footer={footerContent}
       >
@@ -699,7 +736,7 @@ export function AddControlModal({
   return (
     <div
       className="add-control-modal-overlay"
-      onClick={onClose}
+      onClick={closeForm}
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-control-modal-title"
@@ -707,12 +744,12 @@ export function AddControlModal({
       <div className="add-control-modal" onClick={(e) => e.stopPropagation()}>
         <div className="add-control-modal-header">
           <h2 id="add-control-modal-title" className="add-control-modal-title">
-            {isEdit ? "Edit Control" : "ADD NEW CONTROL"}
+            {isEdit ? "Edit Control" : "Add New Control"}
           </h2>
           <button
             type="button"
             className="add-control-modal-close"
-            onClick={onClose}
+            onClick={closeForm}
             aria-label="Close"
           >
             ×

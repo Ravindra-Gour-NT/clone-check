@@ -4,81 +4,258 @@
 
 .controls-content {
   font-family: var(--font-family-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
+/* Header & title */
 .controls-content .tsc-header-row {
-  align-items: center;
-  gap: var(--space-16);
-  margin-bottom: var(--space-24);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin-bottom: 0;
 }
 
 .controls-content .tsc-header-row > div:first-child {
-  min-width: 12rem;
+  flex: 1 1 16rem;
+  min-width: 0;
 }
 
+.controls-content .tsc-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--color-primary-110, #991b1b);
+}
+
+.controls-content .tsc-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+/* Actions / header button */
 .controls-content .tsc-header-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  flex: 1 1 42rem;
+  flex: 0 1 auto;
   min-width: 0;
-  gap: var(--space-12);
+  gap: 0.625rem;
 }
 
-.controls-content .tsc-header-actions .searchbar {
-  flex: 0 1 18rem;
-  width: 18rem;
-  min-width: 0;
-  max-width: 18rem;
+.controls-content .tsc-header-actions > .btn {
+  flex-shrink: 0;
+  min-height: 2.5rem;
+  white-space: nowrap;
 }
 
-.controls-content .tsc-header-actions .searchbar__input {
+/* Summary KPI strip */
+.controls-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.controls-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 7.5rem;
+  padding: 0.75rem 1rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.controls-summary-card__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.controls-summary-card__value {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls-summary-card__value--active {
+  color: #166534;
+}
+
+.controls-summary-card__value--inactive {
+  color: #64748b;
+}
+
+/* Filter toolbar card */
+.controls-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.controls-toolbar .searchbar {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+  max-width: 24rem;
+}
+
+.controls-toolbar .searchbar__input {
+  width: 100%;
   min-width: 0;
+  min-height: 2.5rem;
   box-sizing: border-box;
+  font-size: 0.875rem;
+}
+
+.controls-toolbar__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-left: auto;
 }
 
 .controls-status-filter {
-  min-height: 2.75rem;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-xl);
+  min-height: 2.5rem;
+  padding: 0.5rem 2rem 0.5rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   font-family: var(--font-family-primary);
-  background: var(--color-white);
-  color: var(--color-text-primary);
+  background-color: #ffffff;
+  color: #1e293b;
   cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  max-width: 14rem;
 }
 
-.controls-status-filter:focus {
+.controls-status-filter:hover {
+  border-color: #94a3b8;
+}
+
+.controls-status-filter:focus,
+.controls-status-filter:focus-visible {
   outline: none;
-  border-color: var(--color-primary-110);
+  border-color: var(--color-primary-110, #991b1b);
+  box-shadow: 0 0 0 3px rgb(153 27 27 / 12%);
 }
 
-.controls-content .controls-table-wrap {
-  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+.controls-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+  color: #334155;
+  font-family: var(--font-family-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.controls-clear-btn:hover,
+.controls-clear-btn:focus-visible {
+  background: var(--color-primary-05, #fef2f2);
+  border-color: var(--color-primary-110, #991b1b);
+  color: var(--color-primary-110, #991b1b);
+  outline: none;
+}
+
+.controls-results-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+  color: #64748b;
+  padding: 0 0.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Error state */
+.controls-error-state {
+  padding: 2rem 1.5rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.75rem;
+  background: #fef2f2;
+  color: #7f1d1d;
+  text-align: center;
+}
+
+.controls-error-state strong {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 1rem;
+}
+
+.controls-error-state p {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  color: #991b1b;
 }
 
 @media (max-width: 768px) {
+  .controls-content .tsc-header-row {
+    align-items: stretch;
+  }
+
   .controls-content .tsc-header-actions {
-    flex: 1 1 100%;
+    width: 100%;
     justify-content: stretch;
   }
 
-  .controls-content .tsc-header-row > div:first-child {
-    min-width: 0;
-  }
-
-  .controls-content .tsc-header-actions .searchbar {
-    flex: 1 1 100%;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .controls-content .tsc-header-actions .searchbar__input,
-  .controls-content .controls-status-filter,
   .controls-content .tsc-header-actions > .btn {
+    width: 100%;
+  }
+
+  .controls-summary-card {
+    flex: 1 1 calc(50% - 0.375rem);
+    min-width: 0;
+  }
+
+  .controls-toolbar .searchbar {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .controls-toolbar__filters {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .controls-status-filter,
+  .controls-clear-btn {
+    flex: 1 1 auto;
+    max-width: 100%;
     width: 100%;
   }
 }

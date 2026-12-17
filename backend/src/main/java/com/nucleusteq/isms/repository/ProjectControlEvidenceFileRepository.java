@@ -16,10 +16,19 @@ public interface ProjectControlEvidenceFileRepository
             Long projectControlId,
             Long controlEvidenceId);
 
+    List<ProjectControlEvidenceFile> findByProjectControlIdAndControlEvidenceIdInOrderByCreatedAtDesc(
+            Long projectControlId,
+            Collection<Long> controlEvidenceIds);
+
     Optional<ProjectControlEvidenceFile> findByIdAndProjectControlIdAndControlEvidenceId(
             Long id,
             Long projectControlId,
             Long controlEvidenceId);
+
+    Optional<ProjectControlEvidenceFile> findByIdAndProjectControlIdAndControlEvidenceIdIn(
+            Long id,
+            Long projectControlId,
+            Collection<Long> controlEvidenceIds);
 
     @Query("""
             SELECT COUNT(DISTINCT file.controlEvidence.id)

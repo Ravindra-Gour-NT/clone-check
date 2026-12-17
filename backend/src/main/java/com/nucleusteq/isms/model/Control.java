@@ -18,7 +18,7 @@ public class Control {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name="control_id")
+    @Column(name = "control_id")
     private Long controlId;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -26,14 +26,25 @@ public class Control {
     private Policy policy;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
+    @Column(name = "ownership_scope", nullable = false, length = 30)
+    private String ownershipScope = "GLOBAL";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_control_id")
+    private Control sourceControl;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "trust_services_criteria_id")
     private TrustServicesCriteria trustServicesCriteria;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "control_family_id",nullable = false)
+    @JoinColumn(name = "control_family_id", nullable = false)
     private ControlFamilies controlFamilies;
 
-    @Column(name = "control_code", nullable = false, length = 50, unique = true)
+    @Column(name = "control_code", nullable = false, length = 50)
     private String controlCode; // e.g., "CC1.1.1"
 
     @Column(name = "control_statement", columnDefinition = "TEXT", nullable = false)
@@ -72,6 +83,9 @@ public class Control {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    @Column(name = "is_deleted", nullable = false)
+    private Boolean isDeleted = false;
+
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
@@ -83,7 +97,7 @@ public class Control {
     @Column(name = "created_at", updatable = false, nullable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at",nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -104,22 +118,21 @@ public class Control {
     @Column(name = "status_reason", columnDefinition = "TEXT")
     private String statusReason;
 
-    public enum ControlStatus{
-
+    public enum ControlStatus {
         NOT_STARTED,
         IN_PROGRESS,
         AUDIT_READY,
         APPROVED
-
     }
 
     @PrePersist
     public void onCreate() {
-
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
-        if(status == null)
+        if (status == null) {
             status = ControlStatus.NOT_STARTED;
+        }
+        ownershipScope = organization == null ? "GLOBAL" : "ORGANIZATION";
 
         // Safety fallback (if service forgets)
         if (updatedBy == null) {
@@ -129,12 +142,11 @@ public class Control {
 
     @PreUpdate
     public void onUpdate() {
-
         updatedAt = LocalDateTime.now();
+        ownershipScope = organization == null ? "GLOBAL" : "ORGANIZATION";
 
         if (updatedBy == null) {
             updatedBy = createdBy;
         }
     }
-
 }

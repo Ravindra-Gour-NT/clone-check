@@ -15,6 +15,28 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
 
     Optional<Control> findByControlCode(String controlCode);
 
+    Optional<Control> findByControlCodeAndOrganization_Id(String controlCode, Long organizationId);
+
+    @Query("""
+        SELECT DISTINCT c FROM Control c
+        LEFT JOIN FETCH c.policy
+        LEFT JOIN FETCH c.controlFamilies
+        LEFT JOIN FETCH c.trustServicesCriteria
+        WHERE c.controlCode IN :codes
+          AND c.organization.id = :organizationId
+          AND c.isDeleted = false
+        """)
+    List<Control> findByControlCodesAndOrganizationIdWithAssociations(
+            @Param("codes") Collection<String> codes,
+            @Param("organizationId") Long organizationId);
+
+    Optional<Control> findByControlCodeAndOrganizationIsNull(String controlCode);
+
+    Optional<Control> findBySourceControl_ControlIdAndOrganization_Id(
+            Long sourceControlId, Long organizationId);
+
+    boolean existsByControlCodeAndSourceControlIsNull(String controlCode);
+
     List<Control> findByStatus(Control.ControlStatus status);
 
     List<Control> findByPolicyPolicyId(Long policyId);
@@ -22,7 +44,7 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
     @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria WHERE c.policy.policyId = :policyId")
     List<Control> findByPolicyPolicyIdWithAssociations(@Param("policyId") Long policyId);
 
-    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes WHERE c.policy.policyId IN :policyIds")
+    @Query("SELECT DISTINCT c FROM Control c LEFT JOIN FETCH c.policy LEFT JOIN FETCH c.controlFamilies LEFT JOIN FETCH c.trustServicesCriteria LEFT JOIN FETCH c.departmentScopes WHERE c.policy.policyId IN :policyIds AND c.isDeleted = false")
     List<Control> findByPolicyIdsWithAssociations(@Param("policyIds") Collection<Long> policyIds);
 
     @Query("""
@@ -33,6 +55,7 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         LEFT JOIN FETCH c.createdBy
         JOIN FETCH c.departmentScopes scopedDepartment
         WHERE scopedDepartment.id IN :departmentIds
+          AND c.isDeleted = false
         """)
     List<Control> findByDepartmentScopesWithAssociations(
             @Param("departmentIds") Collection<Long> departmentIds);
@@ -47,6 +70,7 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         WHERE c.createdBy.organization.id = :organizationId
         AND c.policy.policyId IN :policyIds
         AND c.departmentScopes IS EMPTY
+        AND c.isDeleted = false
         """)
     List<Control> findOrganizationCreatedControlsByPolicyIdsWithAssociations(
             @Param("organizationId") Long organizationId,
@@ -126,6 +150,7 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         LEFT JOIN c.controlFamilies family
         LEFT JOIN c.trustServicesCriteria criteria
         WHERE c.departmentScopes IS EMPTY
+          AND c.isDeleted = false
           AND c.createdBy.organization IS NULL
           AND (p IS NULL OR (p.organization IS NULL AND p.createdBy.organization IS NULL))
         """)
@@ -145,6 +170,7 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         LEFT JOIN c.trustServicesCriteria criteria
         WHERE p.policyId IN :policyIds
           AND c.departmentScopes IS EMPTY
+          AND c.isDeleted = false
         """)
     List<DashboardControlProjection> findDashboardRowsByPolicyIds(
             @Param("policyIds") Collection<Long> policyIds);
@@ -163,6 +189,7 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         LEFT JOIN c.trustServicesCriteria criteria
         WHERE c.controlCode IN :codes
           AND c.departmentScopes IS EMPTY
+          AND c.isDeleted = false
         """)
     List<DashboardControlProjection> findDashboardRowsByControlCodes(
             @Param("codes") Collection<String> codes);
@@ -179,8 +206,37 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         LEFT JOIN c.policy p
         LEFT JOIN c.controlFamilies family
         LEFT JOIN c.trustServicesCriteria criteria
+        WHERE c.controlCode IN :codes
+          AND c.departmentScopes IS EMPTY
+          AND c.isDeleted = false
+          AND (c.organization.id = :organizationId
+               OR (c.organization IS NULL AND NOT EXISTS (
+                    SELECT override.controlId FROM Control override
+                    WHERE override.controlCode = c.controlCode
+                      AND override.organization.id = :organizationId
+                      AND override.sourceControl IS NOT NULL
+                      AND override.isDeleted = false
+               )))
+        """)
+    List<DashboardControlProjection> findDashboardRowsByOrganizationAndControlCodes(
+            @Param("organizationId") Long organizationId,
+            @Param("codes") Collection<String> codes);
+
+    @Query("""
+        SELECT DISTINCT
+            c.controlId AS controlId,
+            c.controlCode AS controlCode,
+            c.isActive AS isActive,
+            p.policyId AS policyId,
+            family.controlFamilyId AS familyId,
+            criteria.trustServicesCriteriaId AS criteriaId
+        FROM Control c
+        LEFT JOIN c.policy p
+        LEFT JOIN c.controlFamilies family
+        LEFT JOIN c.trustServicesCriteria criteria
         JOIN c.departmentScopes scopedDepartment
         WHERE scopedDepartment.id IN :departmentIds
+          AND c.isDeleted = false
         """)
     List<DashboardControlProjection> findDashboardRowsByDepartmentIds(
             @Param("departmentIds") Collection<Long> departmentIds);
@@ -200,6 +256,8 @@ public interface ControlRepository extends JpaRepository<Control, Long> {
         WHERE c.createdBy.organization.id = :organizationId
           AND p.policyId IN :policyIds
           AND c.departmentScopes IS EMPTY
+          AND c.isDeleted = false
+          AND c.sourceControl IS NULL
         """)
     List<DashboardControlProjection> findOrganizationDashboardRows(
             @Param("organizationId") Long organizationId,
