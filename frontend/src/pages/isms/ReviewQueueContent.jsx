@@ -145,12 +145,12 @@ export function ReviewQueueContent() {
 
   return (
     <div className="tsc-content">
-      <div className="tsc-header-row">
-        <div>
+      <div className="tsc-header-row cw-review-header-row">
+        <div className="cw-review-heading">
           <h2 className="tsc-title">Review Queue</h2>
           <p className="tsc-subtitle">{stage?.help}</p>
         </div>
-        <div className="tsc-header-actions">
+        <div className="tsc-header-actions cw-review-header-actions">
           {needsPicker && (
             <label className="cw-field">
               <span>Organization</span>
@@ -161,7 +161,7 @@ export function ReviewQueueContent() {
               </select>
             </label>
           )}
-          <Button variant="ghost" onClick={loadQueue}>Refresh</Button>
+          <Button variant="ghost" className="cw-review-refresh" onClick={loadQueue}>Refresh</Button>
         </div>
       </div>
 
@@ -190,16 +190,24 @@ export function ReviewQueueContent() {
       ) : queue.length === 0 ? (
         <div className="cw-empty">Nothing is waiting in this queue.</div>
       ) : (
-        <div className="cw-table-wrapper">
-          <table className="controls-table">
+        <div className="cw-table-wrapper cw-review-table-wrapper">
+          <table className="cw-review-table">
+            <colgroup>
+              <col className="cw-review-col-control" />
+              <col className="cw-review-col-project" />
+              <col className="cw-review-col-department" />
+              <col className="cw-review-col-collector" />
+              <col className="cw-review-col-status" />
+              <col className="cw-review-col-actions" />
+            </colgroup>
             <thead>
               <tr>
-                <th>Control</th>
-                <th>Project</th>
-                <th>Department</th>
-                <th>Collector</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th scope="col">Control</th>
+                <th scope="col">Project</th>
+                <th scope="col">Department</th>
+                <th scope="col">Collector</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -214,21 +222,25 @@ export function ReviewQueueContent() {
                   <td>{control.assignedUserName || <span className="cw-muted">Not assigned</span>}</td>
                   <td><StatusPill status={control.currentStatus} /></td>
                   <td>
-                    <div className="cw-actions">
-                      <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
-                        {stageKey === "ASSIGNMENT" ? "History" : "Evidence & History"}
-                      </Button>
-                      {canAct && stageKey === "ASSIGNMENT" && (
-                        <Button variant="primary" onClick={() => setAssignTarget(control)}>
-                          {control.assignedUserId ? "Reassign" : "Assign Collector"}
+                    <div className={`cw-actions ${stageKey === "ASSIGNMENT" ? "cw-review-actions--assignment" : "cw-review-actions"}`}>
+                      <div className="cw-review-action-details">
+                        <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
+                          {stageKey === "ASSIGNMENT" ? "History" : "Evidence & History"}
                         </Button>
-                      )}
-                      {canAct && stageKey !== "ASSIGNMENT" &&
-                        actionsFor(control).map((key) => (
-                          <Button key={key} variant={ACTIONS[key].variant} onClick={() => setPending({ control, actionKey: key })}>
-                            {ACTIONS[key].label}
+                      </div>
+                      <div className="cw-review-action-decisions">
+                        {canAct && stageKey === "ASSIGNMENT" && (
+                          <Button variant="primary" onClick={() => setAssignTarget(control)}>
+                            {control.assignedUserId ? "Reassign" : "Assign Collector"}
                           </Button>
-                        ))}
+                        )}
+                        {canAct && stageKey !== "ASSIGNMENT" &&
+                          actionsFor(control).map((key) => (
+                            <Button key={key} variant={ACTIONS[key].variant} onClick={() => setPending({ control, actionKey: key })}>
+                              {ACTIONS[key].label}
+                            </Button>
+                          ))}
+                      </div>
                     </div>
                   </td>
                 </tr>

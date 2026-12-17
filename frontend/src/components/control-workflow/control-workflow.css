@@ -76,6 +76,134 @@
 .cw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cw-actions button { white-space: nowrap; }
 .cw-control-name { color: #64748b; font-size: 12px; max-width: 360px; }
+
+.cw-review-table-wrapper {
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
+}
+
+.cw-review-table {
+  width: 100%;
+  min-width: 1100px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #334155;
+  font-size: 0.875rem;
+}
+
+.cw-review-col-control { width: 23%; }
+.cw-review-col-project { width: 20%; }
+.cw-review-col-department { width: 12%; }
+.cw-review-col-collector { width: 13%; }
+.cw-review-col-status { width: 10%; }
+.cw-review-col-actions { width: 22%; }
+
+.cw-review-header-row {
+  align-items: flex-start;
+}
+
+.cw-review-heading {
+  min-width: 0;
+}
+
+.cw-review-heading .tsc-title {
+  margin-bottom: 0;
+}
+
+.cw-review-header-actions {
+  flex: 0 0 auto;
+  align-items: flex-start;
+  margin-left: auto;
+}
+
+.cw-review-refresh {
+  margin-top: 0;
+}
+
+.cw-review-table th,
+.cw-review-table td {
+  padding: 0.875rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: middle;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.cw-review-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.cw-review-table tbody tr:nth-child(even) td {
+  background: #fcfcfd;
+}
+
+.cw-review-table tbody tr:hover td {
+  background: #fef7f7;
+}
+
+.cw-review-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cw-review-table .cw-control-name {
+  max-width: none;
+  margin-top: 0.2rem;
+  line-height: 1.45;
+}
+
+.cw-review-table .cw-actions {
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cw-review-table .cw-review-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.cw-review-action-details {
+  align-self: flex-start;
+}
+
+.cw-review-action-details button {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+.cw-review-action-decisions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cw-review-table .cw-review-actions--assignment {
+  align-items: flex-start;
+}
+
+.cw-review-table .cw-actions button {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  .cw-review-table {
+    min-width: 1000px;
+  }
+}
 .cw-select-all-header label {
   display: inline-flex;
   align-items: center;
