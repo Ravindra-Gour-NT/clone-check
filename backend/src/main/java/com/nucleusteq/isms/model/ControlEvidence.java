@@ -21,6 +21,10 @@ public class ControlEvidence {
     @JoinColumn(name = "control_id", nullable = false)
     private Control control;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_evidence_id")
+    private ControlEvidence sourceEvidence;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false, length = 20)
     private EvidenceType type;

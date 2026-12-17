@@ -174,4 +174,39 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
     List<ProjectControl> findEvidenceProjectOptions(
             @Param("organizationId") Long organizationId,
             @Param("controlCode") String controlCode);
+
+    @Query("""
+            SELECT DISTINCT pc.controlLibrary.code, pc.project.name
+            FROM ProjectControl pc
+            WHERE pc.controlLibrary.code IN :controlCodes
+              AND pc.project.status <> 'ARCHIVED'
+            """)
+    List<Object[]> findProjectNamesByControlCodes(
+            @Param("controlCodes") Collection<String> controlCodes);
+
+    @Query("""
+            SELECT DISTINCT pc.controlLibrary.code, pc.project.name
+            FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.controlLibrary.code IN :controlCodes
+              AND pc.project.status <> 'ARCHIVED'
+            """)
+    List<Object[]> findProjectNamesByOrganizationAndControlCodes(
+            @Param("organizationId") Long organizationId,
+            @Param("controlCodes") Collection<String> controlCodes);
+
+    @Query("""
+            SELECT DISTINCT pc.controlLibrary.code, pc.project.name
+            FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.assignedDept.id IN :departmentIds
+              AND pc.controlLibrary.code IN :controlCodes
+              AND pc.project.status <> 'ARCHIVED'
+            """)
+    List<Object[]> findProjectNamesByDepartmentAndControlCodes(
+            @Param("organizationId") Long organizationId,
+            @Param("departmentIds") Collection<Long> departmentIds,
+            @Param("controlCodes") Collection<String> controlCodes);
 }

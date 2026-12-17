@@ -3,6 +3,7 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
 import com.nucleusteq.isms.enums.ProjectControlStatus;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
+import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.Project;
 import com.nucleusteq.isms.model.ProjectControl;
 import com.nucleusteq.isms.model.StatusHistory;
@@ -30,6 +31,7 @@ public class ProjectControlHelper {
     private final EvidenceRepository evidenceRepository;
     private final UserRepository userRepository;
     private final AuthorizationService authorizationService;
+    private final ControlRepository controlRepository;
 
     public Project loadProjectAndValidateAccess(Long projectId) {
         Project project = projectRepository.findById(projectId)
@@ -97,12 +99,38 @@ public class ProjectControlHelper {
             evidenceCounts.put(((Number) count[0]).longValue(), ((Number) count[1]).longValue());
         }
 
+        List<String> controlCodes = controls.stream()
+                .map(control -> control.getControlLibrary().getCode())
+                .distinct()
+                .toList();
+        Map<String, Control> organizationControls = controlRepository
+                .findByControlCodesAndOrganizationIdWithAssociations(
+                        controlCodes, controls.get(0).getOrganization().getId())
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        Control::getControlCode, control -> control, (first, ignored) -> first));
+
         return controls.stream()
-                .map(control -> mapToDto(control, evidenceCounts.getOrDefault(control.getId(), 0L)))
+                .map(control -> mapToDto(
+                        control,
+                        evidenceCounts.getOrDefault(control.getId(), 0L),
+                        organizationControls.get(control.getControlLibrary().getCode())))
                 .toList();
     }
 
     private ProjectControlDto mapToDto(ProjectControl pc, long evidenceCount) {
+        Control organizationControl = controlRepository
+                .findByControlCodesAndOrganizationIdWithAssociations(
+                        List.of(pc.getControlLibrary().getCode()), pc.getOrganization().getId())
+                .stream()
+                .findFirst()
+                .orElse(null);
+        return mapToDto(pc, evidenceCount, organizationControl);
+    }
+
+    private ProjectControlDto mapToDto(
+            ProjectControl pc, long evidenceCount, Control organizationControl
+    ) {
         return ProjectControlDto.builder()
                 .id(pc.getId())
                 .projectId(pc.getProject().getId())
@@ -110,10 +138,18 @@ public class ProjectControlHelper {
                 .organizationId(pc.getOrganization().getId())
                 .controlLibraryId(pc.getControlLibrary().getId())
                 .controlCode(pc.getControlLibrary().getCode())
-                .controlName(pc.getControlLibrary().getName())
+                .controlName(organizationControl != null
+                        ? organizationControl.getControlStatement()
+                        : pc.getControlLibrary().getName())
                 .framework(pc.getControlLibrary().getFramework())
-                .category(pc.getControlLibrary().getCategory())
-                .controlDescription(pc.getControlLibrary().getDescription())
+                .category(organizationControl != null
+                        && organizationControl.getControlFamilies() != null
+                        ? organizationControl.getControlFamilies().getName()
+                        : pc.getControlLibrary().getCategory())
+                .controlDescription(organizationControl != null
+                        && organizationControl.getControlDefinition() != null
+                        ? organizationControl.getControlDefinition()
+                        : pc.getControlLibrary().getDescription())
                 .policyId(pc.getPolicy() != null ? pc.getPolicy().getPolicyId() : null)
                 .policyName(pc.getPolicy() != null ? pc.getPolicy().getName() : null)
                 .currentStatus(pc.getCurrentStatus())

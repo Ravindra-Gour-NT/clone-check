@@ -176,7 +176,8 @@ class OrganizationCatalogScopeServiceTest {
                 dashboardControlRow(102L, 41L, 31L, 20L);
         when(controlRepository.findDashboardRowsByPolicyIds(Set.of(10L)))
                 .thenReturn(List.of(customControl));
-        when(controlRepository.findDashboardRowsByControlCodes(Set.of("GLOBAL-1")))
+        when(controlRepository.findDashboardRowsByOrganizationAndControlCodes(
+                1L, Set.of("GLOBAL-1")))
                 .thenReturn(List.of(assignedControl));
         when(controlRepository.findOrganizationDashboardRows(1L, Set.of(10L, 20L)))
                 .thenReturn(List.of());
@@ -222,7 +223,8 @@ class OrganizationCatalogScopeServiceTest {
 
         DashboardControlProjection assigned = dashboardControlRow(501L, 50L, 60L, 42L);
         DashboardControlProjection departmentScoped = dashboardControlRow(502L, 51L, 61L, 42L);
-        when(controlRepository.findDashboardRowsByControlCodes(Set.of("DEPT-C-1")))
+        when(controlRepository.findDashboardRowsByOrganizationAndControlCodes(
+                1L, Set.of("DEPT-C-1")))
                 .thenReturn(List.of(assigned));
         when(controlRepository.findDashboardRowsByDepartmentIds(Set.of(20L)))
                 .thenReturn(List.of(departmentScoped));
@@ -289,7 +291,7 @@ class OrganizationCatalogScopeServiceTest {
     }
 
     @Test
-    void departmentHeadCanCreateAndManageControlScopedToTheirDepartment() {
+    void departmentHeadCanViewButCannotManageControlScopedToTheirDepartment() {
         setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
         Department department = Department.builder().id(20L).build();
         Organization organization = Organization.builder().id(1L).build();
@@ -323,7 +325,7 @@ class OrganizationCatalogScopeServiceTest {
 
         assertTrue(scopeService.canUsePolicyForCustomControl(assignedPolicy));
         assertTrue(scopeService.visibleControls().contains(departmentControl));
-        assertTrue(scopeService.canManageControl(departmentControl));
+        assertFalse(scopeService.canManageControl(departmentControl));
         assertTrue(scopeService.visibleCriteria().contains(ownedCriteria));
         assertTrue(scopeService.canManageCriteria(ownedCriteria));
         assertTrue(scopeService.visibleFamilies().contains(ownedFamily));
@@ -470,6 +472,96 @@ class OrganizationCatalogScopeServiceTest {
         assertTrue(scopeService.canManageControl(customControl));
         assertTrue(scopeService.visibleLibraryControls().contains(customLibraryControl));
         assertTrue(scopeService.canUseLibraryControl(customLibraryControl));
+    }
+
+    @Test
+    void organizationAdminCanCustomizeAssignedOriginalWithoutManagingItDirectly() {
+        setContext(UserRoleType.ORG_ADMIN, 10L, 1L, Set.of());
+        ControlsLibrary libraryControl = ControlsLibrary.builder()
+                .id(100L)
+                .code("CC1.1")
+                .build();
+        ProjectControl projectControl = ProjectControl.builder()
+                .controlLibrary(libraryControl)
+                .build();
+        Control original = new Control();
+        original.setControlId(500L);
+        original.setControlCode("CC1.1");
+        when(projectControlRepository.findCatalogScopeForOrganization(1L))
+                .thenReturn(List.of(projectControl));
+        when(policyRepository.findByOrganization_Id(1L)).thenReturn(List.of());
+        when(controlRepository.findByControlCodesWithAssociations(Set.of("CC1.1")))
+                .thenReturn(List.of(original));
+
+        assertTrue(scopeService.canViewControl(original));
+        assertFalse(scopeService.canManageControl(original));
+        assertTrue(scopeService.canCreateOrganizationCopy(original));
+
+        Control organizationCopy = new Control();
+        organizationCopy.setControlId(501L);
+        organizationCopy.setControlCode("CC1.1");
+        organizationCopy.setOrganization(Organization.builder().id(1L).build());
+        organizationCopy.setSourceControl(original);
+        assertTrue(scopeService.canManageControl(organizationCopy));
+
+        Control otherOrganizationCopy = new Control();
+        otherOrganizationCopy.setOrganization(Organization.builder().id(2L).build());
+        otherOrganizationCopy.setSourceControl(original);
+        assertFalse(scopeService.canManageControl(otherOrganizationCopy));
+    }
+
+    @Test
+    void organizationAndAssignedDepartmentsSeeTheOrganizationCopyInsteadOfTheOriginal() {
+        setContext(UserRoleType.ORG_ADMIN, 10L, 1L, Set.of());
+        ControlsLibrary libraryControl = ControlsLibrary.builder()
+                .id(100L)
+                .code("CC1.1")
+                .build();
+        ProjectControl projectControl = ProjectControl.builder()
+                .controlLibrary(libraryControl)
+                .build();
+        Control original = new Control();
+        original.setControlId(500L);
+        original.setControlCode("CC1.1");
+        Control copy = new Control();
+        copy.setControlId(501L);
+        copy.setControlCode("CC1.1");
+        copy.setOrganization(Organization.builder().id(1L).build());
+        copy.setSourceControl(original);
+        when(projectControlRepository.findCatalogScopeForOrganization(1L))
+                .thenReturn(List.of(projectControl));
+        when(policyRepository.findByOrganization_Id(1L)).thenReturn(List.of());
+        when(controlRepository.findByControlCodesWithAssociations(Set.of("CC1.1")))
+                .thenReturn(List.of(original, copy));
+
+        assertEquals(List.of(copy), scopeService.visibleControls());
+    }
+
+    @Test
+    void departmentSeesTheOrganizationCopyFromItsAssignedProject() {
+        setContext(UserRoleType.DEPT_HEAD, 11L, 1L, Set.of(20L));
+        ControlsLibrary libraryControl = ControlsLibrary.builder()
+                .id(100L)
+                .code("CC1.1")
+                .build();
+        ProjectControl projectControl = ProjectControl.builder()
+                .controlLibrary(libraryControl)
+                .build();
+        Control original = new Control();
+        original.setControlId(500L);
+        original.setControlCode("CC1.1");
+        Control copy = new Control();
+        copy.setControlId(501L);
+        copy.setControlCode("CC1.1");
+        copy.setOrganization(Organization.builder().id(1L).build());
+        copy.setSourceControl(original);
+        when(projectControlRepository.findCatalogScopeForDepartments(1L, Set.of(20L)))
+                .thenReturn(List.of(projectControl));
+        when(controlRepository.findByControlCodesWithAssociations(Set.of("CC1.1")))
+                .thenReturn(List.of(original, copy));
+
+        assertEquals(List.of(copy), scopeService.visibleControls());
+        assertFalse(scopeService.canManageControl(copy));
     }
 
     @Test

@@ -77,7 +77,7 @@ public class ProjectControlEvidenceService {
                         point.getType() != null ? point.getType().name() : null,
                         point.getDescription(),
                         point.getSortOrder(),
-                        getAttachments(scoped.projectControl().getId(), point.getId())))
+                        getAttachments(scoped.projectControl().getId(), point)))
                 .toList();
     }
 
@@ -142,10 +142,10 @@ public class ProjectControlEvidenceService {
             Long fileId
     ) {
         ScopedControl scoped = loadScopedControl(projectId, projectControlId);
-        loadEvidencePoint(scoped.control(), evidenceId);
+        ControlEvidence evidence = loadEvidencePoint(scoped.control(), evidenceId);
         return projectEvidenceFileRepository
-                .findByIdAndProjectControlIdAndControlEvidenceId(
-                        fileId, projectControlId, evidenceId)
+                .findByIdAndProjectControlIdAndControlEvidenceIdIn(
+                        fileId, projectControlId, evidenceIdsFor(evidence))
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence file not found"));
     }
 
@@ -157,10 +157,10 @@ public class ProjectControlEvidenceService {
             Long fileId
     ) {
         ScopedControl scoped = loadScopedControl(projectId, projectControlId);
-        loadEvidencePoint(scoped.control(), evidenceId);
+        ControlEvidence evidence = loadEvidencePoint(scoped.control(), evidenceId);
         ProjectControlEvidenceFile attachment = projectEvidenceFileRepository
-                .findByIdAndProjectControlIdAndControlEvidenceId(
-                        fileId, projectControlId, evidenceId)
+                .findByIdAndProjectControlIdAndControlEvidenceIdIn(
+                        fileId, projectControlId, evidenceIdsFor(evidence))
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence file not found"));
         auditService.record(
                 AuditConstants.ENTITY_PROJECT_CONTROL_EVIDENCE_FILE,
@@ -181,13 +181,22 @@ public class ProjectControlEvidenceService {
         return fileStorageService.getEvidenceFileResource(storageKey);
     }
 
-    private List<ProjectEvidenceFileDto> getAttachments(Long projectControlId, Long evidenceId) {
+    private List<ProjectEvidenceFileDto> getAttachments(
+            Long projectControlId, ControlEvidence evidence
+    ) {
         return projectEvidenceFileRepository
-                .findByProjectControlIdAndControlEvidenceIdOrderByCreatedAtDesc(
-                        projectControlId, evidenceId)
+                .findByProjectControlIdAndControlEvidenceIdInOrderByCreatedAtDesc(
+                        projectControlId, evidenceIdsFor(evidence))
                 .stream()
                 .map(this::toDto)
                 .toList();
+    }
+
+    private List<Long> evidenceIdsFor(ControlEvidence evidence) {
+        if (evidence.getSourceEvidence() == null) {
+            return List.of(evidence.getId());
+        }
+        return List.of(evidence.getId(), evidence.getSourceEvidence().getId());
     }
 
     private ScopedControl loadScopedControl(Long projectId, Long projectControlId) {
@@ -199,7 +208,11 @@ public class ProjectControlEvidenceService {
         if ("ARCHIVED".equalsIgnoreCase(projectControl.getProject().getStatus())) {
             throw new AccessDeniedException("Archived project evidence cannot be managed");
         }
-        Control control = controlRepository.findByControlCode(projectControl.getControlLibrary().getCode())
+        Control control = controlRepository.findByControlCodeAndOrganization_Id(
+                        projectControl.getControlLibrary().getCode(),
+                        projectControl.getOrganization().getId())
+                .or(() -> controlRepository.findByControlCodeAndOrganizationIsNull(
+                        projectControl.getControlLibrary().getCode()))
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found for project control"));
         return new ScopedControl(projectControl, control);
     }

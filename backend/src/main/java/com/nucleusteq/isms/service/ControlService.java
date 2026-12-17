@@ -91,6 +91,11 @@ public class ControlService {
 
     private List<ControlDTO> mapControls(List<Control> controls) {
         EvidenceCountMaps maps = getEvidenceCountAndAttachmentMaps(controls.stream().map(Control::getControlId).collect(Collectors.toList()));
+        Map<String, List<String>> projectNames = catalogScope.projectNamesByControlCodes(
+                controls.stream()
+                        .map(Control::getControlCode)
+                        .filter(java.util.Objects::nonNull)
+                        .collect(Collectors.toCollection(java.util.LinkedHashSet::new)));
         return controls.stream()
                 .map(control -> {
                     long withFile = maps.withFile.getOrDefault(control.getControlId(), 0L);
@@ -99,13 +104,16 @@ public class ControlService {
                         withFile = organizationId == null
                                 ? 0L
                                 : projectControlEvidenceFileRepository.countDistinctEvidencePointsWithFiles(
-                                        organizationId, control.getControlCode());
+                                organizationId, control.getControlCode());
                     }
-                    return convertToDTO(
+                    ControlDTO dto = convertToDTO(
                             control,
                             false,
                             maps.total.getOrDefault(control.getControlId(), 0L),
                             withFile);
+                    dto.setProjectNames(projectNames.getOrDefault(
+                            control.getControlCode(), List.of()));
+                    return dto;
                 })
                 .collect(Collectors.toList());
     }
@@ -126,9 +134,9 @@ public class ControlService {
         return mapControls(catalogScope.visibleControls().stream()
                 .filter(control -> query.isEmpty()
                         || (control.getControlCode() != null
-                            && control.getControlCode().toLowerCase(java.util.Locale.ROOT).contains(query))
+                        && control.getControlCode().toLowerCase(java.util.Locale.ROOT).contains(query))
                         || (control.getControlStatement() != null
-                            && control.getControlStatement().toLowerCase(java.util.Locale.ROOT).contains(query)))
+                        && control.getControlStatement().toLowerCase(java.util.Locale.ROOT).contains(query)))
                 .toList());
     }
 
@@ -165,12 +173,16 @@ public class ControlService {
             throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
                     "You cannot access this control");
         }
-        return convertToDTO(control, true);
+        ControlDTO dto = convertToDTO(control, true);
+        dto.setProjectNames(catalogScope.projectNamesByControlCodes(
+                        java.util.Set.of(control.getControlCode()))
+                .getOrDefault(control.getControlCode(), List.of()));
+        return dto;
     }
 
     // CREATE CONTROL
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public ControlDTO createControl(ControlCreateRequest request) {
         catalogScope.requireCanCreateCustomRecord();
 
@@ -180,7 +192,7 @@ public class ControlService {
         if (request.getControlStatement() == null || request.getControlStatement().isEmpty())
             throw new ResourceNotFoundException("Control statement required");
 
-        if (controlRepository.findByControlCode(request.getControlCode()).isPresent())
+        if (controlRepository.existsByControlCodeAndSourceControlIsNull(request.getControlCode()))
             throw new ResourceNotFoundException("Control code already exists");
 
         Policy policy = null;
@@ -216,6 +228,16 @@ public class ControlService {
         control.setRelationshipToOtherControls(request.getRelationshipToOtherControls());
         control.setCreatedBy(user);
         control.setUpdatedBy(user);
+        if (!catalogScope.isPortalAdmin()) {
+            if (user.getOrganization() == null
+                    || !java.util.Objects.equals(
+                    catalogScope.currentOrganizationId(),
+                    user.getOrganization().getId())) {
+                throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                        "Your account is not associated with this organization");
+            }
+            control.setOrganization(user.getOrganization());
+        }
         if (catalogScope.isDepartmentHeadOnly()) {
             java.util.Set<Long> departmentIds = catalogScope.currentDepartmentIds();
             if (departmentIds.isEmpty()) {
@@ -241,9 +263,7 @@ public class ControlService {
         control.setPitfalls(request.getPitfalls());
         control.setIsActive(request.getIsActive());
 
-
         if (request.getTrustServicesCriteriaId() != null) {
-
             TrustServicesCriteria tsc =
                     trustServicesCriteriaRepository
                             .findById(request.getTrustServicesCriteriaId())
@@ -255,7 +275,6 @@ public class ControlService {
                 }
             }
             control.setTrustServicesCriteria(tsc);
-
         }
 
         control = controlRepository.save(control);
@@ -291,21 +310,20 @@ public class ControlService {
                 )
         );
         return convertToDTO(control);
-
     }
 
     // UPDATE CONTROL
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public ControlDTO updateControl(Long id, ControlUpdateRequest request) {
 
-        Control control = controlRepository.findById(id)
+        Control requestedControl = controlRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
-        catalogScope.requireManageControl(control);
+        Control control = resolveEditableControl(requestedControl);
 
         String oldName = control.getControlStatement();
         String oldDescription = control.getControlDefinition();
-        String oldStatus = String.valueOf(control.getIsActive());
+        Boolean oldIsActive = control.getIsActive();
         Long oldPolicyId = control.getPolicy() != null ? control.getPolicy().getPolicyId() : null;
         Long oldTscId = control.getTrustServicesCriteria() != null
                 ? control.getTrustServicesCriteria().getTrustServicesCriteriaId()
@@ -332,7 +350,6 @@ public class ControlService {
         }
 
         if (request.getTrustServicesCriteriaId() != null) {
-
             TrustServicesCriteria tsc =
                     trustServicesCriteriaRepository
                             .findById(request.getTrustServicesCriteriaId())
@@ -343,13 +360,10 @@ public class ControlService {
                             "You cannot associate this criterion with your custom control");
                 }
             }
-
             control.setTrustServicesCriteria(tsc);
-
         }
 
         if (request.getControlFamilyId() != null) {
-
             ControlFamilies family =
                     controlFamiliesRepository
                             .findById(request.getControlFamilyId())
@@ -360,9 +374,7 @@ public class ControlService {
                             "You cannot associate this control family with your custom control");
                 }
             }
-
             control.setControlFamilies(family);
-
         }
 
         if (request.getControlStatement() != null)
@@ -402,13 +414,14 @@ public class ControlService {
             control.setStatusReason(request.getReasonForChange().trim());
 
         if (request.getEvidencePoints() != null) {
-            controlEvidenceRepository.deleteByControlControlId(id);
-            saveEvidencePoints(control, request.getEvidencePoints());
+            replaceEvidencePoints(control, request.getEvidencePoints());
         }
 
         control = controlRepository.save(control);
-        controlsLibraryService.syncFromControl(control);
-        Long userId = user.getUserId();
+
+        if (control.getSourceControl() == null) {
+            controlsLibraryService.syncFromControl(control);
+        }
 
         auditService.record(
                 AuditConstants.ENTITY_CONTROL,
@@ -419,7 +432,7 @@ public class ControlService {
                 AuditService.values(
                         "controlStatement", oldName,
                         "controlDefinition", oldDescription,
-                        "isActive", oldStatus,
+                        "isActive", oldIsActive,
                         "policyId", oldPolicyId,
                         "trustServicesCriteriaId", oldTscId,
                         "controlFamilyId", oldFamilyId
@@ -437,8 +450,209 @@ public class ControlService {
                                 : null
                 )
         );
-        return convertToDTO(control);
+
+        ControlDTO dto = convertToDTO(control);
+        if (control.getControlCode() != null) {
+            dto.setProjectNames(catalogScope.projectNamesByControlCodes(
+                            java.util.Set.of(control.getControlCode()))
+                    .getOrDefault(control.getControlCode(), List.of()));
+        }
+        return dto;
     }
+
+    private Control resolveEditableControl(Control control) {
+        if (catalogScope.isOrganizationAdmin()
+                && !catalogScope.isPortalAdmin()
+                && control.getOrganization() == null
+                && control.getSourceControl() == null) {
+            Long organizationId = catalogScope.currentOrganizationId();
+            if (organizationId != null) {
+                Optional<Control> existingCopy = controlRepository
+                        .findBySourceControl_ControlIdAndOrganization_Id(
+                                control.getControlId(), organizationId);
+                if (existingCopy.isPresent()) {
+                    Control copy = existingCopy.get();
+                    if (Boolean.TRUE.equals(copy.getIsDeleted())) {
+                        copy.setIsDeleted(false);
+                        copy = controlRepository.save(copy);
+                    }
+                    return copy;
+                }
+            }
+            if (catalogScope.canCreateOrganizationCopy(control)) {
+                return createOrganizationCopy(control);
+            }
+        }
+        catalogScope.requireManageControl(control);
+        return control;
+    }
+
+    private Control createOrganizationCopy(Control source) {
+        String email = SecurityUtils.getCurrentUserEmail();
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.getOrganization() == null
+                || !java.util.Objects.equals(
+                catalogScope.currentOrganizationId(),
+                user.getOrganization().getId())) {
+            throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
+                    "Your account is not associated with this organization");
+        }
+
+        Control copy = new Control();
+        copy.setPolicy(source.getPolicy());
+        copy.setOrganization(user.getOrganization());
+        copy.setSourceControl(source);
+        copy.setTrustServicesCriteria(source.getTrustServicesCriteria());
+        copy.setControlFamilies(source.getControlFamilies());
+        copy.setControlCode(source.getControlCode());
+        copy.setControlStatement(source.getControlStatement());
+        copy.setControlDefinition(source.getControlDefinition());
+        copy.setControlPurpose(source.getControlPurpose());
+        copy.setKeyComponents(source.getKeyComponents());
+        copy.setImplementation(source.getImplementation());
+        copy.setFaq(source.getFaq());
+        copy.setChecklist(source.getChecklist());
+        copy.setPitfalls(source.getPitfalls());
+        copy.setEvidenceExamples(source.getEvidenceExamples());
+        copy.setRelationshipToOtherControls(source.getRelationshipToOtherControls());
+        copy.setControlObjective(source.getControlObjective());
+        copy.setIsActive(source.getIsActive());
+        copy.setStatus(source.getStatus());
+        copy.setStatusReason(source.getStatusReason());
+        copy.setCreatedBy(user);
+        copy.setUpdatedBy(user);
+        copy = controlRepository.save(copy);
+        auditService.record(
+                AuditConstants.ENTITY_CONTROL,
+                copy.getControlId(),
+                user.getOrganization().getId(),
+                AuditConstants.ACTION_CREATE,
+                "Organization-specific copy of control " + source.getControlCode(),
+                null,
+                AuditService.values(
+                        "controlCode", copy.getControlCode(),
+                        "sourceControlId", source.getControlId(),
+                        "organizationId", user.getOrganization().getId())
+        );
+
+        List<ControlEvidence> sourcePoints =
+                controlEvidenceRepository.findByControlControlIdOrderByTypeAscSortOrderAsc(
+                        source.getControlId());
+        List<ControlEvidence> copiedPoints = new ArrayList<>(sourcePoints.size());
+        for (ControlEvidence sourcePoint : sourcePoints) {
+            ControlEvidence copiedPoint = new ControlEvidence();
+            copiedPoint.setControl(copy);
+            copiedPoint.setSourceEvidence(sourcePoint);
+            copiedPoint.setType(sourcePoint.getType());
+            copiedPoint.setDescription(sourcePoint.getDescription());
+            copiedPoint.setSortOrder(sourcePoint.getSortOrder());
+            copiedPoints.add(copiedPoint);
+        }
+        if (!copiedPoints.isEmpty()) {
+            controlEvidenceRepository.saveAll(copiedPoints);
+        }
+        return copy;
+    }
+
+    /**
+     * Updates control_evidence rows in place for all controls (portal, org-owned, and override copies)
+     * so existing IDs referenced by evidence / evidence_files / source_evidence_id are preserved.
+     */
+    private void replaceEvidencePoints(
+            Control control, List<ControlEvidenceItemRequest> requestedPoints
+    ) {
+        List<ControlEvidence> existingPoints =
+                controlEvidenceRepository.findByControlControlIdOrderByTypeAscSortOrderAsc(
+                        control.getControlId());
+
+        List<ControlEvidenceItemRequest> validRequested = new ArrayList<>();
+        for (ControlEvidenceItemRequest requested : requestedPoints) {
+            if (requested == null
+                    || requested.getDescription() == null
+                    || requested.getDescription().trim().isEmpty()) {
+                continue;
+            }
+            validRequested.add(requested);
+        }
+
+        java.util.Set<Long> retainedIds = new java.util.LinkedHashSet<>();
+        ControlEvidence[] matched = new ControlEvidence[validRequested.size()];
+
+        // Pass 1: exact match on (type, trimmed description)
+        for (int i = 0; i < validRequested.size(); i++) {
+            ControlEvidenceItemRequest requested = validRequested.get(i);
+            ControlEvidence.EvidenceType type = parseEvidenceType(requested.getType());
+            String description = requested.getDescription().trim();
+            Optional<ControlEvidence> exactDesc = existingPoints.stream()
+                    .filter(existing -> !retainedIds.contains(existing.getId()))
+                    .filter(existing -> existing.getType() == type
+                            && existing.getDescription() != null
+                            && existing.getDescription().trim().equalsIgnoreCase(description))
+                    .findFirst();
+            if (exactDesc.isPresent()) {
+                matched[i] = exactDesc.get();
+                retainedIds.add(exactDesc.get().getId());
+            }
+        }
+
+        // Pass 2: exact match on (type, sortOrder) for edited descriptions
+        for (int i = 0; i < validRequested.size(); i++) {
+            if (matched[i] != null) continue;
+            ControlEvidenceItemRequest requested = validRequested.get(i);
+            ControlEvidence.EvidenceType type = parseEvidenceType(requested.getType());
+            int sortOrder = requested.getSortOrder() != null ? requested.getSortOrder() : i;
+            Optional<ControlEvidence> exactSlot = existingPoints.stream()
+                    .filter(existing -> !retainedIds.contains(existing.getId()))
+                    .filter(existing -> existing.getType() == type
+                            && java.util.Objects.equals(existing.getSortOrder(), sortOrder))
+                    .findFirst();
+            if (exactSlot.isPresent()) {
+                matched[i] = exactSlot.get();
+                retainedIds.add(exactSlot.get().getId());
+            }
+        }
+
+        // Pass 3: match remaining by same type, then any remaining unretained row, else create new
+        for (int i = 0; i < validRequested.size(); i++) {
+            if (matched[i] != null) continue;
+            ControlEvidence.EvidenceType type = parseEvidenceType(validRequested.get(i).getType());
+            Optional<ControlEvidence> fallback = existingPoints.stream()
+                    .filter(existing -> !retainedIds.contains(existing.getId()))
+                    .filter(existing -> existing.getType() == type)
+                    .findFirst()
+                    .or(() -> existingPoints.stream()
+                            .filter(existing -> !retainedIds.contains(existing.getId()))
+                            .findFirst());
+            ControlEvidence point = fallback.orElseGet(ControlEvidence::new);
+            if (point.getId() != null) {
+                retainedIds.add(point.getId());
+            }
+            matched[i] = point;
+        }
+
+        List<ControlEvidence> replacements = new ArrayList<>(validRequested.size());
+        for (int i = 0; i < validRequested.size(); i++) {
+            ControlEvidenceItemRequest requested = validRequested.get(i);
+            ControlEvidence point = matched[i];
+            point.setControl(control);
+            point.setType(parseEvidenceType(requested.getType()));
+            point.setDescription(requested.getDescription().trim());
+            point.setSortOrder(requested.getSortOrder() != null ? requested.getSortOrder() : i);
+            replacements.add(point);
+        }
+
+        List<ControlEvidence> removedPoints = existingPoints.stream()
+                .filter(point -> !retainedIds.contains(point.getId()))
+                .toList();
+        if (!removedPoints.isEmpty()) {
+            controlEvidenceRepository.deleteAll(removedPoints);
+        }
+        if (!replacements.isEmpty()) {
+            controlEvidenceRepository.saveAll(replacements);
+        }
+    }
+
     // Control Filters
     @Transactional(readOnly = true)
     public List<ControlDTO> getControlsWithFilters(
@@ -460,7 +674,7 @@ public class ControlService {
                         && familyId.equals(control.getControlFamilies().getControlFamilyId())))
                 .filter(control -> criteriaId == null || (control.getTrustServicesCriteria() != null
                         && criteriaId.equals(control.getTrustServicesCriteria()
-                                .getTrustServicesCriteriaId())))
+                        .getTrustServicesCriteriaId())))
                 .filter(control -> enumStatus == null || enumStatus == control.getStatus())
                 .filter(control -> isActive == null || isActive.equals(control.getIsActive()))
                 .toList());
@@ -468,7 +682,7 @@ public class ControlService {
 
     // DELETE
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public void deleteControl(Long id, String reason) {
         Control control = controlRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
@@ -501,17 +715,22 @@ public class ControlService {
                 ),
                 null
         );
-        controlRepository.delete(control);
+        if (control.getOrganization() != null) {
+            control.setIsDeleted(true);
+            controlRepository.save(control);
+        } else {
+            controlRepository.delete(control);
+        }
     }
 
     // STATUS UPDATE
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public ControlDTO updateStatus(Long id, ControlStatusUpdateRequest request) {
 
-        Control control = controlRepository.findById(id)
+        Control requestedControl = controlRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Control not found"));
-        catalogScope.requireManageControl(control);
+        Control control = resolveEditableControl(requestedControl);
 
         String oldStatus = control.getStatus().name();
 
@@ -542,10 +761,9 @@ public class ControlService {
         return convertToDTO(control);
     }
 
-
     // CSV UPLOAD
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public List<ControlDTO> uploadControlsFromCSV(
             MultipartFile file,
             Long policyId) {
@@ -582,13 +800,10 @@ public class ControlService {
                     continue;
                 }
                 try {
-                    // Validate column count safely
                     if (row.length < 4) {
-
                         errorList.add(
                                 "Row " + rowNumber +
                                         ": insufficient columns");
-
                         continue;
                     }
 
@@ -607,9 +822,8 @@ public class ControlService {
                                     .orElseThrow(() ->
                                             new ResourceNotFoundException("TSC not found: " + tscId));
 
-                    if (controlRepository.findByControlCode(code).isPresent())
+                    if (controlRepository.existsByControlCodeAndSourceControlIsNull(code))
                         throw new ResourceNotFoundException("Duplicate code");
-
 
                     Control control = new Control();
 
@@ -650,13 +864,12 @@ public class ControlService {
                             "Row " + rowNumber + ": " + ex.getMessage()
                     );
                 }
-
             }
         } catch (Exception ex) {
-            throw new ResourceNotFoundException("CSV upload failed:"+ex.getMessage());
+            throw new ResourceNotFoundException("CSV upload failed:" + ex.getMessage());
         }
 
-        if(successList.isEmpty()) {
+        if (successList.isEmpty()) {
             throw new ResourceNotFoundException("No controls uploaded. Errors: " + errorList);
         }
 
@@ -721,6 +934,10 @@ public class ControlService {
         dto.setCreatedByOrganizationId(control.getCreatedBy() != null
                 && control.getCreatedBy().getOrganization() != null
                 ? control.getCreatedBy().getOrganization().getId() : null);
+        dto.setOrganizationId(control.getOrganization() != null
+                ? control.getOrganization().getId() : null);
+        dto.setSourceControlId(control.getSourceControl() != null
+                ? control.getSourceControl().getControlId() : null);
         dto.setCreatedAt(control.getCreatedAt());
         dto.setUpdatedAt(control.getUpdatedAt());
 
@@ -730,19 +947,15 @@ public class ControlService {
         }
 
         if (control.getTrustServicesCriteria() != null) {
-
             dto.setTrustServicesCriteriaId(
                     control.getTrustServicesCriteria().getTrustServicesCriteriaId());
-
             dto.setTrustServicesCriteriaName(
                     control.getTrustServicesCriteria().getName());
         }
 
         if (control.getControlFamilies() != null) {
-
             dto.setControlFamilyId(
                     control.getControlFamilies().getControlFamilyId());
-
             dto.setControlFamilyName(
                     control.getControlFamilies().getName());
         }
@@ -821,9 +1034,11 @@ public class ControlService {
         }
     }
 
-    /** Attach a file to an evidence point. Evidence must belong to the given control. Stores in evidence_files and syncs control_evidence.attachment_file_key. */
+    /**
+     * Attach a file to an evidence point. Evidence must belong to the given control. Stores in evidence_files and syncs control_evidence.attachment_file_key.
+     */
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public void attachEvidenceFile(Long controlId, Long evidenceId, MultipartFile file, String comment) throws IOException {
         requireControlManagementAccess(controlId);
         if (comment == null || comment.trim().isEmpty()) {
@@ -885,9 +1100,11 @@ public class ControlService {
         }
     }
 
-    /** Clear the attachment from an evidence point. Deletes files from Supabase Storage or local disk, then removes evidence_files rows and clears control_evidence.attachment_file_key. */
+    /**
+     * Clear the attachment from an evidence point. Deletes files from Supabase Storage or local disk, then removes evidence_files rows and clears control_evidence.attachment_file_key.
+     */
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public void clearEvidenceAttachment(Long controlId, Long evidenceId) {
         requireControlManagementAccess(controlId);
         ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
@@ -919,7 +1136,9 @@ public class ControlService {
         log.info("Cleared attachment for evidence id={} control id={} (deleted {} file(s) from storage)", evidenceId, controlId, files.size());
     }
 
-    /** Return the attachment file path/key for an evidence point, if any (for serving the file). Prefers evidence_files, then control_evidence.attachment_file_key. */
+    /**
+     * Return the attachment file path/key for an evidence point, if any (for serving the file). Prefers evidence_files, then control_evidence.attachment_file_key.
+     */
     @Transactional(readOnly = true)
     public Optional<String> getEvidenceAttachmentPath(Long controlId, Long evidenceId) {
         requireControlEvidenceFileAccess(controlId);
@@ -934,7 +1153,9 @@ public class ControlService {
         return (legacy != null && !legacy.trim().isEmpty()) ? Optional.of(legacy) : Optional.empty();
     }
 
-    /** Return the content type for the evidence attachment, if known (for Content-Type header when serving the file). */
+    /**
+     * Return the content type for the evidence attachment, if known (for Content-Type header when serving the file).
+     */
     @Transactional(readOnly = true)
     public Optional<String> getEvidenceFileContentType(Long controlId, Long evidenceId) {
         requireControlEvidenceFileAccess(controlId);
@@ -946,7 +1167,9 @@ public class ControlService {
                 .filter(ct -> ct != null && !ct.trim().isEmpty());
     }
 
-    /** Load evidence file as Resource by key (local path or Supabase object path). */
+    /**
+     * Load evidence file as Resource by key (local path or Supabase object path).
+     */
     public Resource getEvidenceFileResource(String key) throws IOException {
         return fileStorageService.getEvidenceFileResource(key);
     }
@@ -958,8 +1181,8 @@ public class ControlService {
         dto.setType(e.getType() != null ? e.getType().name() : null);
         dto.setDescription(e.getDescription());
         dto.setSortOrder(e.getSortOrder());
-        boolean canReadCatalogAttachments = !catalogScope.isPortalAdmin()
-                && catalogScope.canManageControl(e.getControl());
+        boolean canReadCatalogAttachments = catalogScope.isPortalAdmin()
+                || catalogScope.canManageControl(e.getControl());
         dto.setAttachmentFileKey(
                 canReadCatalogAttachments ? e.getAttachmentFileKey() : null);
         List<EvidenceFile> files = canReadCatalogAttachments
@@ -971,14 +1194,16 @@ public class ControlService {
                     .ifPresent(dto::setAttachmentCreatedAt);
         }
         dto.setAttachments(files.stream()
-                .map(f -> new EvidenceFileItemDTO(f.getId(), f.getFileName(), f.getStorageKey(), f.getContentType(),f.getComment(), f.getCreatedAt()))
+                .map(f -> new EvidenceFileItemDTO(f.getId(), f.getFileName(), f.getStorageKey(), f.getContentType(), f.getComment(), f.getCreatedAt()))
                 .collect(Collectors.toList()));
         return dto;
     }
 
-    /** Delete a single evidence file by id. Verifies it belongs to the given control and evidence. */
+    /**
+     * Delete a single evidence file by id. Verifies it belongs to the given control and evidence.
+     */
     @Transactional
-    @CacheEvict(cacheNames = { CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL }, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_CONTROLS, CacheConfig.CACHE_CONTROL}, allEntries = true)
     public void deleteEvidenceFile(Long controlId, Long evidenceId, Long fileId) {
         requireControlManagementAccess(controlId);
         ControlEvidence evidence = controlEvidenceRepository.findById(evidenceId)
@@ -1011,7 +1236,9 @@ public class ControlService {
         log.info("Deleted evidence file id={} for evidence id={} control id={}", fileId, evidenceId, controlId);
     }
 
-    /** Get storage key and content type for a specific evidence file by id (for download). */
+    /**
+     * Get storage key and content type for a specific evidence file by id (for download).
+     */
     @Transactional(readOnly = true)
     public Optional<EvidenceFile> getEvidenceFileById(Long controlId, Long evidenceId, Long fileId) {
         requireControlEvidenceFileAccess(controlId);
@@ -1024,7 +1251,7 @@ public class ControlService {
     private void requireControlEvidenceFileAccess(Long controlId) {
         Control control = controlRepository.findByIdWithAssociations(controlId)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
-        if (catalogScope.isPortalAdmin() || !catalogScope.canManageControl(control)) {
+        if (!catalogScope.canManageControl(control)) {
             throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
                     "You cannot access evidence files for this control");
         }

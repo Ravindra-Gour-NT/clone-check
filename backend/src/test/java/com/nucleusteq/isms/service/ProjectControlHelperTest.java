@@ -2,10 +2,12 @@ package com.nucleusteq.isms.service;
 
 import com.nucleusteq.isms.dto.scoping.ProjectControlDto;
 import com.nucleusteq.isms.model.ControlsLibrary;
+import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.Organization;
 import com.nucleusteq.isms.model.Project;
 import com.nucleusteq.isms.model.ProjectControl;
 import com.nucleusteq.isms.repository.EvidenceRepository;
+import com.nucleusteq.isms.repository.ControlRepository;
 import com.nucleusteq.isms.repository.ProjectControlRepository;
 import com.nucleusteq.isms.repository.ProjectRepository;
 import com.nucleusteq.isms.repository.StatusHistoryRepository;
@@ -30,6 +32,7 @@ class ProjectControlHelperTest {
     @Mock private EvidenceRepository evidenceRepository;
     @Mock private UserRepository userRepository;
     @Mock private AuthorizationService authorizationService;
+    @Mock private ControlRepository controlRepository;
 
     @InjectMocks
     private ProjectControlHelper helper;
@@ -57,6 +60,26 @@ class ProjectControlHelperTest {
     void mapToDtosForEmptyPageDoesNotQueryEvidence() {
         assertThat(helper.mapToDtos(List.of())).isEmpty();
         verifyNoInteractions(evidenceRepository);
+    }
+
+    @Test
+    void projectControlDtoUsesOrganizationSpecificControlStatement() {
+        Organization organization = Organization.builder().id(1L).name("Acme").build();
+        Project project = Project.builder().id(10L).organization(organization).name("SOC2").build();
+        ProjectControl projectControl = control(50L, project, organization, 200L, "CC1.1");
+        Control override = new Control();
+        override.setControlCode("CC1.1");
+        override.setControlStatement("Acme-specific statement");
+        when(evidenceRepository.countByProjectControlIds(List.of(50L)))
+                .thenReturn(List.of());
+        when(controlRepository.findByControlCodesAndOrganizationIdWithAssociations(
+                List.of("CC1.1"), 1L))
+                .thenReturn(List.of(override));
+
+        List<ProjectControlDto> results = helper.mapToDtos(List.of(projectControl));
+
+        assertThat(results).extracting(ProjectControlDto::getControlName)
+                .containsExactly("Acme-specific statement");
     }
 
     private ProjectControl control(

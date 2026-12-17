@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -142,6 +143,7 @@ public class OrganizationCatalogScopeService {
         if (!assignedControlCodes.isEmpty()) {
             controlRepository.findByControlCodesWithAssociations(assignedControlCodes)
                     .stream()
+                    .filter(control -> !Boolean.TRUE.equals(control.getIsDeleted()))
                     .filter(control -> control.getDepartmentScopes() == null
                             || control.getDepartmentScopes().isEmpty())
                     .map(Control::getPolicy)
@@ -221,7 +223,8 @@ public class OrganizationCatalogScopeService {
         }
         if (!controlCodes.isEmpty()) {
             addDashboardControls(
-                    controls, controlRepository.findDashboardRowsByControlCodes(controlCodes));
+                    controls, controlRepository.findDashboardRowsByOrganizationAndControlCodes(
+                            organizationId, controlCodes));
         }
         if (isDepartmentHeadOnly() && !departmentIds.isEmpty()) {
             addDashboardControls(
@@ -434,14 +437,26 @@ public class OrganizationCatalogScopeService {
         if (!customIds.isEmpty()) {
             controlRepository.findByPolicyIdsWithAssociations(customIds)
                     .stream()
+                    .filter(control -> control.getSourceControl() == null)
                     .filter(control -> control.getDepartmentScopes() == null
                             || control.getDepartmentScopes().isEmpty())
                     .filter(this::isCurrentCreatorRecord)
                     .forEach(control -> visible.put(control.getControlId(), control));
         }
         if (!projectControlCodes.isEmpty()) {
-            controlRepository.findByControlCodesWithAssociations(projectControlCodes)
-                    .stream()
+            Map<String, Control> assignedCatalog = new LinkedHashMap<>();
+            List<Control> matchingControls =
+                    controlRepository.findByControlCodesWithAssociations(projectControlCodes);
+            matchingControls.stream()
+                    .filter(control -> isOwnedByCurrentOrganization(control))
+                    .filter(control -> !Boolean.TRUE.equals(control.getIsDeleted()))
+                    .forEach(control -> assignedCatalog.put(control.getControlCode(), control));
+            matchingControls.stream()
+                    .filter(control -> control.getOrganization() == null)
+                    .filter(control -> !Boolean.TRUE.equals(control.getIsDeleted()))
+                    .filter(control -> !assignedCatalog.containsKey(control.getControlCode()))
+                    .forEach(control -> assignedCatalog.put(control.getControlCode(), control));
+            assignedCatalog.values().stream()
                     .filter(control -> control.getDepartmentScopes() == null
                             || control.getDepartmentScopes().isEmpty())
                     .forEach(control -> visible.put(control.getControlId(), control));
@@ -449,12 +464,18 @@ public class OrganizationCatalogScopeService {
         Set<Long> departmentIds = currentDepartmentIds();
         if (isDepartmentHeadOnly() && !departmentIds.isEmpty()) {
             controlRepository.findByDepartmentScopesWithAssociations(departmentIds)
+                    .stream()
+                    .filter(control -> control.getOrganization() == null
+                            || isOwnedByCurrentOrganization(control))
+                    .filter(control -> !Boolean.TRUE.equals(control.getIsDeleted()))
                     .forEach(control -> visible.put(control.getControlId(), control));
         }
         if (isOrganizationAdmin() && currentOrganizationId() != null
                 && !visiblePolicies.isEmpty()) {
             controlRepository.findOrganizationCreatedControlsByPolicyIdsWithAssociations(
                             currentOrganizationId(), visiblePolicies)
+                    .stream()
+                    .filter(control -> control.getSourceControl() == null)
                     .forEach(control -> visible.put(control.getControlId(), control));
         }
         return new ArrayList<>(visible.values());
@@ -462,6 +483,8 @@ public class OrganizationCatalogScopeService {
 
     private boolean isPortalVisibleControl(Control control) {
         return control != null
+                && !Boolean.TRUE.equals(control.getIsDeleted())
+                && control.getOrganization() == null
                 && (control.getPolicy() == null
                     || isPortalVisiblePolicy(control.getPolicy()))
                 && (control.getDepartmentScopes() == null
@@ -495,13 +518,14 @@ public class OrganizationCatalogScopeService {
         if (control == null) {
             return false;
         }
+        if (Boolean.TRUE.equals(control.getIsDeleted())) {
+            return false;
+        }
         if (isDepartmentHeadOnly()) {
-            return control.getCreatedBy() != null
-                    && currentUserId().equals(control.getCreatedBy().getUserId())
-                    && control.getDepartmentScopes() != null
-                    && control.getDepartmentScopes().stream()
-                        .anyMatch(department ->
-                                currentDepartmentIds().contains(department.getId()));
+            return false;
+        }
+        if (isOrganizationAdmin() && isOwnedByCurrentOrganization(control)) {
+            return true;
         }
         if (canManagePolicy(control.getPolicy())) {
             return true;
@@ -518,11 +542,65 @@ public class OrganizationCatalogScopeService {
         return true;
     }
 
+    public boolean canCreateOrganizationCopy(Control control) {
+        requireCatalogRole();
+        return isOrganizationAdmin()
+                && !isPortalAdmin()
+                && control != null
+                && control.getOrganization() == null
+                && control.getSourceControl() == null
+                && canViewControl(control);
+    }
+
     public void requireManageControl(Control control) {
         if (!canManageControl(control)) {
             throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
-                    "Only organization-owned custom controls can be managed");
+                    "You cannot manage this control");
         }
+    }
+
+    private boolean isOwnedByCurrentOrganization(Control control) {
+        return control != null
+                && control.getOrganization() != null
+                && java.util.Objects.equals(
+                        currentOrganizationId(), control.getOrganization().getId());
+    }
+
+    public Map<String, List<String>> projectNamesByControlCodes(
+            Collection<String> controlCodes
+    ) {
+        if (controlCodes == null || controlCodes.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Object[]> rows;
+        if (isPortalAdmin()) {
+            rows = projectControlRepository.findProjectNamesByControlCodes(controlCodes);
+        } else if (isDepartmentHeadOnly()) {
+            Set<Long> departments = currentDepartmentIds();
+            if (departments.isEmpty() || currentOrganizationId() == null) {
+                return Map.of();
+            }
+            rows = projectControlRepository.findProjectNamesByDepartmentAndControlCodes(
+                    currentOrganizationId(), departments, controlCodes);
+        } else if (currentOrganizationId() != null) {
+            rows = projectControlRepository.findProjectNamesByOrganizationAndControlCodes(
+                    currentOrganizationId(), controlCodes);
+        } else {
+            return Map.of();
+        }
+
+        Map<String, Set<String>> namesByCode = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            if (row[0] != null && row[1] != null) {
+                namesByCode.computeIfAbsent(
+                        row[0].toString(), ignored -> new LinkedHashSet<>())
+                        .add(row[1].toString());
+            }
+        }
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        namesByCode.forEach((code, names) -> result.put(code, List.copyOf(names)));
+        return result;
     }
 
     public List<TrustServicesCriteria> visibleCriteria() {
@@ -749,7 +827,8 @@ public class OrganizationCatalogScopeService {
     }
 
     public void requireCanCreateCustomRecord() {
-        requireCatalogRole();
+        authorizationService.validateAnyRole(
+                UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
         if (currentOrganizationId() == null && !isPortalAdmin()) {
             throw new com.nucleusteq.isms.exceptionhandler.AccessDeniedException(
                     "An organization is required to create custom catalog records");

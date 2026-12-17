@@ -6,9 +6,10 @@ import com.nucleusteq.isms.model.AuditLog;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.AuditLogRepository;
 import com.nucleusteq.isms.repository.UserRepository;
+import com.nucleusteq.isms.security.AuthorizationContextHolder;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +17,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import com.nucleusteq.isms.security.AuthorizationContextHolder;
 
 @Service
 @RequiredArgsConstructor
@@ -61,13 +61,17 @@ public class AuditService {
         log.setOrganizationId(event.organizationId() != null
                 ? event.organizationId()
                 : actor != null && actor.getOrganization() != null
-                        ? actor.getOrganization().getId()
-                        : null);
+                  ? actor.getOrganization().getId()
+                  : null);
         log.setAction(event.action());
         log.setReason(event.reason());
         log.setPerformedBy(actor);
         log.setOldValues(event.oldValues());
         log.setNewValues(event.newValues());
+
+        // Flush pending entity changes before inserting the audit row so entity-level
+        // DataIntegrityViolationExceptions are not masked as AuditLogWriteException (500).
+        repository.flush();
         try {
             repository.saveAndFlush(log);
         } catch (DataAccessException exception) {
@@ -102,8 +106,8 @@ public class AuditService {
 
             String oldStatus,
             String newStatus
-    ){
-        if(entityType == null || entityId == null || action == null){
+    ) {
+        if (entityType == null || entityId == null || action == null) {
             throw new IllegalArgumentException("Invalid audit log data");
         }
 

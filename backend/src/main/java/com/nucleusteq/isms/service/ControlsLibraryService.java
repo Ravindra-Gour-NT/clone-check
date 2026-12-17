@@ -38,6 +38,9 @@ public class ControlsLibraryService {
      */
     @Transactional
     public void syncFromControl(Control control) {
+        if (control.getSourceControl() != null) {
+            return;
+        }
         if (control.getDepartmentScopes() != null && !control.getDepartmentScopes().isEmpty()) {
             return;
         }
@@ -60,9 +63,12 @@ public class ControlsLibraryService {
         } else if (!java.util.Objects.equals(
                 entry.getOrganization() != null ? entry.getOrganization().getId() : null,
                 owner != null ? owner.getId() : null)) {
-            throw new IllegalArgumentException(
-                    "Control code is already used by a different catalog owner: "
-                            + control.getControlCode());
+            log.info(
+                    "Skipping controls-library sync for control id={} code={} because the code is owned by a different catalog scope",
+                    control.getControlId(),
+                    control.getControlCode()
+            );
+            return;
         }
 
         String statement = control.getControlStatement();
