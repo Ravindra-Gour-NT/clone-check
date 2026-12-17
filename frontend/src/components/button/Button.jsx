@@ -1,4 +1,5 @@
 import React from "react"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import "./button.css"
 
 /**
@@ -7,14 +8,18 @@ import "./button.css"
  * @param {boolean} [active] - For variant="page", active state (current page)
  * @param {string} [className]
  * @param {React.ReactNode} [children]
+ * @param {boolean} [loading] - Show a spinner and disable the button
+ * @param {string} [label] - Button text when children are not provided
  */
 export function Button({
   variant = "primary",
   icon,
   active = false,
   disabled,
+  loading = false,
   className = "",
   children,
+  label,
   ...rest
 }) {
   const base = "btn"
@@ -22,7 +27,7 @@ export function Button({
   const activeClass = variant === "page" && active ? "btn--active" : ""
   const combined = [base, variantClass, activeClass, className].filter(Boolean).join(" ")
 
-  if (variant === "icon" && icon != null) {
+  if (variant === "icon" && icon != null && !loading) {
     return (
       <button type="button" className={combined} disabled={disabled} {...rest}>
         <img src={icon} alt="" className="btn__icon" aria-hidden="true" />
@@ -31,8 +36,15 @@ export function Button({
   }
 
   return (
-    <button type="button" className={combined} disabled={disabled} {...rest}>
-      {children}
+    <button
+      type="button"
+      className={combined}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...rest}
+    >
+      {loading && <LoadingSpinner size="small" />}
+      {children ?? label}
     </button>
   )
 }

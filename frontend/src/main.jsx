@@ -4,6 +4,7 @@ import { Provider } from "react-redux"
 import { Toaster } from "react-hot-toast"
 import { store } from "./store/appStore.js"
 import { AppRouter } from "./router/AppRouter.jsx"
+import { DialogProvider } from "./components/dialog/DialogProvider.jsx"
 import "./theme.css"
 import "./index.css"
 import "./assets/css/custom-css/LoginForm.css"
@@ -32,8 +33,10 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <ErrorBoundary>
       <Provider store={store}>
-        <AppRouter />
-        <Toaster position="top-right" />
+        <DialogProvider>
+          <AppRouter />
+          <Toaster position="top-right" />
+        </DialogProvider>
       </Provider>
     </ErrorBoundary>
   </StrictMode>

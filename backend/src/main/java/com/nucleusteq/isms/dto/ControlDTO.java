@@ -1,6 +1,7 @@
 package com.nucleusteq.isms.dto;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Builder
 public class ControlDTO {
     private Long id;
     private String controlCode;
@@ -34,6 +36,8 @@ public class ControlDTO {
     private String controlFamilyName;
     private Long assignedToUserId;
     private String assignedToUserName;
+    private Long createdByUserId;
+    private Long createdByOrganizationId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<ControlEvidenceDTO> evidencePoints;

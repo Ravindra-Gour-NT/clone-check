@@ -5,9 +5,11 @@ import { DefaultRedirect } from "./DefaultRedirect.jsx"
 import Login from "../pages/login/Login.jsx"
 import Dashboard from "../pages/dashboard/Dashboard.jsx"
 import ForgetPassword from "../pages/forget-password/ForgetPassword.jsx"
+import UpdatePassword from "../pages/update-password/UpdatePassword.jsx"
 import Account from "../pages/account/Account.jsx"
 import ISMS from "../pages/isms/ISMS.jsx"
 import Users from "../pages/users/Users.jsx"
+import Profile from "../pages/profile/Profile.jsx"
 
 export function AppRouter() {
   return (
@@ -15,9 +17,10 @@ export function AppRouter() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/forget-password" element={<ForgetPassword />} />
-
+        <Route path="/update-password" element={<UpdatePassword />} />
+        <Route path="/reset-password" element={<UpdatePassword />} />
         <Route
-          path="/dashboard"
+          path="/isms/dashboard"
           element={
             <ProtectedRoute>
               <Dashboard />
@@ -26,10 +29,32 @@ export function AppRouter() {
         />
 
         <Route
-          path="/account"
+          path="/isms/account"
           element={
             <ProtectedRoute>
               <Account />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/isms/users/*"
+          element={
+            <ProtectedRoute>
+              <Users />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="/dashboard" element={<Navigate to="/isms/dashboard" replace />} />
+        <Route path="/account" element={<Navigate to="/isms/account" replace />} />
+        <Route path="/users/*" element={<Navigate to="/isms/users" replace />} />
+
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
             </ProtectedRoute>
           }
         />
@@ -44,14 +69,6 @@ export function AppRouter() {
           element={
             <ProtectedRoute>
               <ISMS />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/users/*"
-          element={
-            <ProtectedRoute>
-              <Users />
             </ProtectedRoute>
           }
         />

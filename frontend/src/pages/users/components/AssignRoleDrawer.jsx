@@ -3,13 +3,11 @@
  * Pure presentational — all state & handlers come from useUsersPage via props.
  *
  * Business rules enforced:
- *  - Only Dept Head users are selectable as targets
+ *  - Org Admins select Dept Head users; Department Heads select users in their managed departments
  *  - ORG_ADMIN can assign:
  *      1) DEPT_HEAD (to a new department the user is NOT already part of)
  *      2) ORG_INTERNAL_AUDITOR (to a department the user is ALREADY part of)
- *  - DEPT_HEAD can ONLY assign:
- *      1) ORG_INTERNAL_AUDITOR (to a department the user is ALREADY part of)
- *      (Dept Heads cannot assign DEPT_HEAD to themselves or anyone else)
+ *  - DEPT_HEAD can assign EVIDENCE_COLLECTOR within a department they manage.
  *  - Existing roles and departments are preserved (strictly additive).
  */
 import React from "react"
@@ -29,6 +27,7 @@ import { ROLE_LABELS } from "../constants/usersConstants.js"
  * @param {object|null} props.selectedAssignUser              - The user object matching targetUserId
  * @param {object[]}    props.availableAssignDepartments      - Departments target is NOT part of (for DEPT_HEAD)
  * @param {object[]}    props.selectedUserCurrentDepartments  - Departments target ALREADY belongs to (for ORG_INTERNAL_AUDITOR)
+ * @param {object[]}    props.collectorAssignableDepartments  - Departments the current Department Head manages
  * @param {object[]}    props.departments                     - Full departments list
  * @param {Function}    props.onClose                         - () => void
  * @param {Function}    props.onChange                        - (field, value) => void
@@ -44,6 +43,7 @@ export function AssignRoleDrawer({
   selectedAssignUser,
   availableAssignDepartments,
   selectedUserCurrentDepartments = [],
+  collectorAssignableDepartments = [],
   departments,
   onClose,
   onChange,
@@ -52,6 +52,7 @@ export function AssignRoleDrawer({
   const isOrgAdmin = currentRole === "ORG_ADMIN"
   const isDeptHeadRoleSelected = form.roleName === "DEPT_HEAD"
   const isAuditorRoleSelected = form.roleName === "ORG_INTERNAL_AUDITOR"
+  const isCollectorRoleSelected = currentRole === "DEPT_HEAD"
 
   return (
     <Drawer
@@ -63,16 +64,17 @@ export function AssignRoleDrawer({
           <Button variant="ghost" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onSubmit} disabled={loading}>
-            {loading ? "Assigning…" : "Assign Role"}
+          <Button variant="primary" onClick={onSubmit} loading={loading}>
+            Assign Role
           </Button>
         </>
       }
     >
-      {/* Step 1 — Select the Dept Head user */}
+      {/* Step 1 — Select a user who can receive the role */}
       <div className="drawer-field drawer-field--select">
         <label className="drawer-field-label drawer-field-select-label" htmlFor="assign-target-user">
-          Select Dept Head User <span className="modal-required">*</span>
+          {isOrgAdmin ? "Select Dept Head User" : "Select Department User"}{" "}
+          <span className="modal-required">*</span>
         </label>
         <select
           id="assign-target-user"
@@ -80,7 +82,9 @@ export function AssignRoleDrawer({
           value={form.targetUserId}
           onChange={(e) => onChange("targetUserId", e.target.value)}
         >
-          <option value="">Select a Dept Head user…</option>
+          <option value="">
+            {isOrgAdmin ? "Select a Dept Head user…" : "Select a department user…"}
+          </option>
           {deptHeadUsers.map((u) => (
             <option key={u.userId} value={u.userId}>
               {u.firstName} {u.lastName} ({u.email})
@@ -129,8 +133,12 @@ export function AssignRoleDrawer({
               {isOrgAdmin && (
                 <option value="DEPT_HEAD">Dept Head (Head of another Department)</option>
               )}
-              {/* Both Org Admin and Dept Head can assign ORG_INTERNAL_AUDITOR */}
-              <option value="ORG_INTERNAL_AUDITOR">Org Internal Auditor</option>
+              {isOrgAdmin && (
+                <option value="ORG_INTERNAL_AUDITOR">Org Internal Auditor</option>
+              )}
+              {!isOrgAdmin && (
+                <option value="EVIDENCE_COLLECTOR">Evidence Collector</option>
+              )}
             </select>
             {errors.roleName && (
               <span className="drawer-field-error">{errors.roleName}</span>
@@ -199,6 +207,33 @@ export function AssignRoleDrawer({
               >
                 Note: An Internal Auditor must be associated with a department this Dept Head is already part of.
               </div>
+            </div>
+          )}
+
+          {isCollectorRoleSelected && (
+            <div className="drawer-field drawer-field--select">
+              <label
+                className="drawer-field-label drawer-field-select-label"
+                htmlFor="assign-collector-dept-select"
+              >
+                Department <span className="modal-required">*</span>
+              </label>
+              <select
+                id="assign-collector-dept-select"
+                className={`drawer-select ${errors.departmentId ? "drawer-field--error" : ""}`}
+                value={form.departmentId}
+                onChange={(e) => onChange("departmentId", e.target.value)}
+              >
+                <option value="">Select a department you manage…</option>
+                {collectorAssignableDepartments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+              {errors.departmentId && (
+                <span className="drawer-field-error">{errors.departmentId}</span>
+              )}
             </div>
           )}
 

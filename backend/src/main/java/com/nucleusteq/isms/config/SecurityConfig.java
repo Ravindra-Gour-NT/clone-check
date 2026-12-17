@@ -82,22 +82,66 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
-                        // Public endpoints
-                        .requestMatchers("/auth/**").permitAll()
+
+                        .requestMatchers("/auth/**", "/api/v1/auth/**").permitAll()
+
                         .requestMatchers("/api/health").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
-                        // Protected endpoints - Portal Admin only
-                        .requestMatchers("/api/policies/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/controls/create").hasRole("PORTAL_ADMIN")
-                        .requestMatchers("/api/template/**").hasRole("PORTAL_ADMIN")
+                        // Control evidence attachments are managed by organization and department roles.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/controls/*/evidence/*/attach")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE,
+                                "/api/controls/*/evidence/*/attachment",
+                                "/api/controls/*/evidence/*/files/*")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/api/controls/*/evidence/*/file",
+                                "/api/controls/*/evidence/*/files/*")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers("/api/v1/project-control-evidence/**")
+                                .hasRole("ORG_ADMIN")
+
+                        // Catalog endpoints enforce role and record ownership in their services.
+                        .requestMatchers("/api/controls/**", "/api/policies/**",
+                                "/api/trust-services-criteria/**", "/api/control-families/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/templates/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        .requestMatchers("/api/v1/templates/**").hasRole("PORTAL_ADMIN")
+                        .requestMatchers("/api/v1/controls-library/**")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
                         .requestMatchers("/api/organizations/create").hasRole("PORTAL_ADMIN")
 
-                        // Organization Admin endpoints
-                        .requestMatchers("/api/organizations/*/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
-                        .requestMatchers("/api/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
-                        .requestMatchers("/api/projects/*/scope-controls").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        // MVP2 Project allocation — Portal Admin allots templates to orgs
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/organizations/*/projects/allot")
+                                .hasRole("PORTAL_ADMIN")
+                        // MVP2 Custom projects — Org Admin or Portal Admin
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/organizations/*/projects/custom")
+                                .hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+                        // MVP2 Archive — Portal Admin only
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/organizations/*/projects/*")
+                                .hasRole("PORTAL_ADMIN")
+                        // MVP2 Project read/update — Org Admin and Portal Admin
+                        .requestMatchers("/api/v1/organizations/*/projects/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN")
+
+                        // MVP2 Scoping (Org Admin only) & FSM Workflow (BE-2)
+                        .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/projects/*/controls/*/disable", "/api/v1/projects/*/controls/*/enable")
+                                .hasRole("ORG_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/supplemental", "/api/v1/projects/*/controls/assign-departments")
+                                .hasRole("ORG_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/org-review/**")
+                                .hasAnyRole("ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/projects/*/controls/*/external-review/**")
+                                .hasAnyRole("EXTERNAL_AUDITOR", "PORTAL_ADMIN")
+                        .requestMatchers("/api/v1/projects/*/controls/**").authenticated()
+                        .requestMatchers("/api/v1/workflow/queue").authenticated()
+                        .requestMatchers("/api/v1/tasks/my").hasRole("EVIDENCE_COLLECTOR")
+
+                        // Organization, Department & User Management (v1)
+                        .requestMatchers("/api/v1/departments/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
+                        .requestMatchers("/api/v1/organizations/*/users/**").hasAnyRole("PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
 
 
                         // All other authenticated endpoints

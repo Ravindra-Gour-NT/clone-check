@@ -1,5 +1,8 @@
 
 import api from "./service.js"
+import { getCached, invalidatePrefix } from "./apiCache.js"
+
+const CACHE_PREFIX_ORGS = "organizations"
 
 const USE_MOCK_DATA =
   import.meta.env.VITE_USE_MOCK_ORGANIZATIONS === "true"
@@ -75,9 +78,9 @@ function unwrapResponse(data) {
 }
 
 function normalizeStatus(status) {
-  return String(status || "ACTIVE").toUpperCase() === "INACTIVE"
-    ? "INACTIVE"
-    : "ACTIVE"
+  return String(status || "").toUpperCase() === "ACTIVE"
+    ? "ACTIVE"
+    : "INACTIVE"
 }
 
 function readMockOrganizations() {
@@ -144,16 +147,19 @@ export async function getOrganizations(params = {}) {
   const status = params.status ?? "ALL"
 
   if (!USE_MOCK_DATA) {
-    const { data } = await api.get("/api/organizations", {
-      params: {
-        page,
-        size,
-        ...(search ? { search } : {}),
-        ...(status !== "ALL" ? { status } : {}),
-      },
-    })
+    const key = `${CACHE_PREFIX_ORGS}_list:p${page}:s${size}:st${status}:q${search}`
+    return getCached(key, async () => {
+      const { data } = await api.get("/api/organizations", {
+        params: {
+          page,
+          size,
+          ...(search ? { search } : {}),
+          ...(status !== "ALL" ? { status } : {}),
+        },
+      })
 
-    return normalizePage(unwrapResponse(data), page, size)
+      return normalizePage(unwrapResponse(data), page, size)
+    })
   }
 
   await delay()
@@ -205,34 +211,90 @@ export async function getOrganizations(params = {}) {
   }
 }
 
+export async function getOrganizationsPage(params = {}) {
+  const page = Math.max(0, Number(params.page ?? 0))
+  const size = Math.max(1, Math.min(100, Number(params.size ?? 10)))
+  const search = String(params.search ?? "").trim()
+  const status = params.status ?? "ALL"
+
+  if (!USE_MOCK_DATA) {
+    const key = `${CACHE_PREFIX_ORGS}_page:p${page}:s${size}:st${status}:q${search}`
+    return getCached(key, async () => {
+      const { data } = await api.get("/api/organizations/page", {
+        params: {
+          page,
+          size,
+          search,
+          status,
+        },
+      })
+      const result = unwrapResponse(data)
+      return {
+        ...normalizePage(result, page, size),
+        organizationCount: Number(result?.organizationCount ?? 0),
+        activeCount: Number(result?.activeCount ?? 0),
+        inactiveCount: Number(result?.inactiveCount ?? 0),
+      }
+    })
+  }
+
+  await delay()
+  const organizations = readMockOrganizations()
+  const query = search.toLowerCase()
+  const filtered = organizations.filter((org) => {
+    const matchesStatus =
+      status === "ALL" || normalizeStatus(org.status) === status
+    const adminName = [
+      org.orgAdmin?.firstName,
+      org.orgAdmin?.middleName,
+      org.orgAdmin?.lastName,
+    ].filter(Boolean).join(" ")
+    const searchable = [
+      org.id,
+      org.name,
+      org.planType,
+      org.status,
+      org.contact?.name,
+      org.contact?.email,
+      org.address?.city,
+      org.address?.country,
+      org.orgAdmin?.email,
+      adminName,
+    ]
+    return matchesStatus && (
+      !query || searchable.some((value) =>
+        String(value ?? "").toLowerCase().includes(query)
+      )
+    )
+  })
+  const start = page * size
+  const summary = organizations.reduce((counts, org) => {
+    counts.organizationCount += 1
+    if (normalizeStatus(org.status) === "ACTIVE") counts.activeCount += 1
+    else counts.inactiveCount += 1
+    return counts
+  }, { organizationCount: 0, activeCount: 0, inactiveCount: 0 })
+
+  return {
+    content: filtered.slice(start, start + size),
+    page,
+    size,
+    totalElements: filtered.length,
+    totalPages: Math.max(1, Math.ceil(filtered.length / size)),
+    ...summary,
+  }
+}
+
 /**
  * READ: Summary counts.
  */
 export async function getOrganizationSummary() {
-  const organizations = USE_MOCK_DATA
-    ? readMockOrganizations()
-    : (
-        await getOrganizations({
-          page: 0,
-          size: 10000,
-          status: "ALL",
-        })
-      ).content
-
-  return organizations.reduce(
-    (summary, org) => {
-      summary.total += 1
-
-      if (normalizeStatus(org.status) === "ACTIVE") {
-        summary.active += 1
-      } else {
-        summary.inactive += 1
-      }
-
-      return summary
-    },
-    { total: 0, active: 0, inactive: 0 }
-  )
+  const page = await getOrganizationsPage({ page: 0, size: 1 })
+  return {
+    total: page.organizationCount,
+    active: page.activeCount,
+    inactive: page.inactiveCount,
+  }
 }
 
 /**
@@ -240,8 +302,10 @@ export async function getOrganizationSummary() {
  */
 export async function getOrganizationById(id) {
   if (!USE_MOCK_DATA) {
-    const { data } = await api.get(`/api/organizations/${id}`)
-    return unwrapResponse(data)
+    return getCached(`${CACHE_PREFIX_ORGS}_id:${id}`, async () => {
+      const { data } = await api.get(`/api/organizations/${id}`)
+      return unwrapResponse(data)
+    })
   }
 
   await delay()
@@ -271,11 +335,13 @@ export async function getOrganizationById(id) {
  *   organization: { name, planType },
  *   address: { addressLine, city, state, country, zipPinCode },
  *   contact: { name, email, phone },
- *   admin: { firstName, middleName, lastName, email, password }
+ *   admin: { firstName, middleName, lastName, email },
+ *   initialProject?: { templateId, name, description }
  * }
  */
 export async function createOrganization(payload) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const { data } = await api.post("/api/organizations/onboard", payload)
     return unwrapResponse(data)
   }
@@ -308,10 +374,6 @@ export async function createOrganization(payload) {
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
     throw new Error("Enter a valid Org Admin email.")
-  }
-
-  if (String(admin.password ?? "").length < 8) {
-    throw new Error("Org Admin password must be at least 8 characters.")
   }
 
   const organizations = readMockOrganizations()
@@ -362,15 +424,22 @@ export async function createOrganization(payload) {
       lastName: admin.lastName.trim(),
       email: adminEmail,
       role: "ORG_ADMIN",
+      isActive: false,
     },
 
     userCount: 0,
     departmentCount: 0,
+    allottedProject: payload.initialProject
+      ? {
+          id: `mock-project-${id}`,
+          name: String(payload.initialProject.name ?? "").trim(),
+          totalControls: 0,
+        }
+      : null,
     createdAt: now,
     updatedAt: now,
   }
 
-  // Never persist admin.password in browser storage.
   organizations.push(created)
   writeMockOrganizations(organizations)
 
@@ -385,6 +454,7 @@ export async function createOrganization(payload) {
  */
 export async function updateOrganization(id, payload) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const backendPayload = {
       name: payload.organization.name,
       planType: payload.organization.planType,
@@ -450,6 +520,7 @@ export async function updateOrganization(id, payload) {
  */
 export async function deactivateOrganization(id) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const { data } = await api.patch(
       `/api/organizations/${id}/status`,
       '"INACTIVE"',
@@ -473,6 +544,7 @@ export async function deactivateOrganization(id) {
 
 export async function activateOrganization(id) {
   if (!USE_MOCK_DATA) {
+    invalidatePrefix(CACHE_PREFIX_ORGS)
     const { data } = await api.patch(
       `/api/organizations/${id}/status`,
       '"ACTIVE"',

@@ -6,6 +6,15 @@
 
 export { validateName, validateEmail } from "../../../utility/validators/InputValidator.js"
 
+export function normalizeRoleName(roleName) {
+  const normalized = String(roleName ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/^ROLE_/, "")
+
+  return normalized === "DEPARTMENT_HEAD" ? "DEPT_HEAD" : normalized
+}
+
 /**
  * Returns two-letter initials for a user's avatar.
  * @param {string} firstName
@@ -23,19 +32,19 @@ export function getInitials(firstName = "", lastName = "") {
  * @returns {string[]}
  */
 export function getUserRoles(user) {
+  let roles = []
+
   if (Array.isArray(user?.roles) && user.roles.length > 0) {
-    return user.roles
+    roles = user.roles
+  } else if (Array.isArray(user?.role?.roleName)) {
+    roles = user.role.roleName
+  } else if (typeof user?.role?.roleName === "string" && user.role.roleName) {
+    roles = [user.role.roleName]
+  } else if (typeof user?.roleName === "string" && user.roleName) {
+    roles = [user.roleName]
   }
-  if (Array.isArray(user?.role?.roleName)) {
-    return user.role.roleName
-  }
-  if (typeof user?.role?.roleName === "string" && user.role.roleName) {
-    return [user.role.roleName]
-  }
-  if (typeof user?.roleName === "string" && user.roleName) {
-    return [user.roleName]
-  }
-  return []
+
+  return roles.map(normalizeRoleName)
 }
 
 /**

@@ -14,7 +14,7 @@ import { ROLE_LABELS } from "../constants/usersConstants.js"
  * @param {object}   props.form                       - { firstName, lastName, email, roleName, departmentId }
  * @param {object}   props.errors                     - Matching error strings
  * @param {boolean}  props.loading                    - Submit in progress?
- * @param {string[]} props.creatableRoles             - Role names this user can create
+ * @param {object[]} props.creatableRoles             - Backend roles this user can create
  * @param {object[]} props.availableDepartments       - Departments this user can onboard to
  * @param {Function} props.onClose                    - () => void
  * @param {Function} props.onChange                   - (field, value) => void
@@ -41,8 +41,8 @@ export function OnboardUserDrawer({
           <Button variant="ghost" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onSubmit} disabled={loading}>
-            {loading ? "Onboarding…" : "Onboard User"}
+          <Button variant="primary" onClick={onSubmit} loading={loading}>
+            Onboard User
           </Button>
         </>
       }
@@ -135,8 +135,8 @@ export function OnboardUserDrawer({
         >
           <option value="">Select a role…</option>
           {creatableRoles.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r] ?? r}
+            <option key={r.id} value={r.name}>
+              {ROLE_LABELS[r.name] ?? r.name}
             </option>
           ))}
         </select>
@@ -161,12 +161,10 @@ export function OnboardUserDrawer({
           aria-invalid={!!errors.departmentId}
           aria-describedby={errors.departmentId ? "ob-dept-error" : undefined}
         >
-          {availableDepartments.length > 1 && (
-            <option value="">Select a department…</option>
-          )}
+          <option value="">Select a department…</option>
           {availableDepartments.map((dept) => (
             <option key={dept.id} value={dept.id}>
-              {dept.name}
+              {dept.name}{dept.global ? " (Portal default)" : " (Organization)"}
             </option>
           ))}
         </select>

@@ -43,6 +43,11 @@
   background: var(--color-primary-110);
 }
 
+.toggle:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .toggle--success .toggle__track {
   background: var(--color-border-muted);
 }

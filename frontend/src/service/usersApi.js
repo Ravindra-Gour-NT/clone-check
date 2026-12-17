@@ -41,6 +41,14 @@ export const getOrganizationUser = async (orgId, userId) => {
   return res.data
 }
 
+export const getOrganizationRoles = async (orgId) => {
+  const key = `org-roles:${orgId}`
+  return getCached(key, async () => {
+    const res = await api.get(`/api/v1/organizations/${orgId}/users/roles`)
+    return res.data
+  })
+}
+
 export const getUsersByRole = async (orgId, roleId, params = {}) => {
   const res = await api.get(
     `/api/v1/organizations/${orgId}/users/by-role/${roleId}`,
@@ -65,19 +73,6 @@ export const filterOrganizationUsers = async (orgId, filters = {}) => {
 }
 
 /**
- * Fetch all departments for an organization.
- * @param {number} orgId
- * @returns {Promise<Array<{ id: number, name: string }>>}
- */
-export const getOrganizationDepartments = async (orgId) => {
-  const key = `org-departments:${orgId}`
-  return getCached(key, async () => {
-    const res = await api.get(`/api/v1/organizations/${orgId}/departments`)
-    return res.data
-  })
-}
-
-/**
  * Onboard (create) a new user in the organization.
  * @param {number} orgId
  * @param {{ email: string, firstName: string, lastName: string, roleName: string, departmentId?: number }} data
@@ -93,9 +88,13 @@ export const onboardUser = async (orgId, data) => {
  * @param {number} orgId
  * @param {number} userId
  * @param {"ACTIVE" | "INACTIVE"} status
+ * @param {string} [reason] - Required by the backend when reactivating an account
  */
-export const updateUserStatus = async (orgId, userId, status) => {
-  const res = await api.patch(`/api/v1/organizations/${orgId}/users/${userId}/status`, { status })
+export const updateUserStatus = async (orgId, userId, status, reason) => {
+  const res = await api.patch(`/api/v1/organizations/${orgId}/users/${userId}/status`, {
+    status,
+    ...(reason ? { reason } : {}),
+  })
   invalidatePrefix(CACHE_KEY_USERS)
   return res.data
 }

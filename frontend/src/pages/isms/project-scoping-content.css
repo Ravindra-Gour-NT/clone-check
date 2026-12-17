@@ -1,24 +1,17 @@
-/* ====================================
-   Project Scoping tab (Org Admin)
-   ==================================== */
-
-.project-scoping-content .tsc-subtitle {
-  max-width: 40rem;
-}
-
-.scoping-table-td-toggle {
+.project-scoping-content .scoping-table-td-toggle {
   display: flex;
   align-items: center;
   gap: var(--space-8);
 }
 
-.scoping-toggle-label {
-  font-size: var(--font-size-lg);
-  color: var(--color-text-muted);
+.project-scoping-content .scoping-toggle-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xl);
 }
 
-.scoping-reason-hint {
-  font-size: var(--font-size-lg);
-  color: var(--color-text-muted);
-  margin: 0 0 var(--space-12);
+.project-scoping-content .scoping-add-hint {
+  margin: 0 0 var(--space-16);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-2xl);
+  line-height: 1.5;
 }

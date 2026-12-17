@@ -2,8 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "../../components/button/Button.jsx"
 import { DateDisplay } from "../../components/date-display/DateDisplay.jsx"
+import { useDialog } from "../../components/dialog/DialogProvider.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
+import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import iconEye from "../../assets/icons/eye.svg"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js";
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
@@ -108,6 +112,13 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   const { controlId: controlIdParam } = useParams()
   const controlId = controlIdProp ?? controlIdParam
   const navigate = useNavigate()
+  const dialog = useDialog()
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isOrgAdmin = hasAnyRole(claims, "ORG_ADMIN") && !isPortalAdmin
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") && !isPortalAdmin && !isOrgAdmin
+  const canManageEvidence = isOrgAdmin || isDepartmentHead
   const ui = {
     controlNotFound: "Control not found",
     backToControls: "Back to Controls",
@@ -425,7 +436,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
   if (loading) {
     return (
         <div className="control-detail-view control-detail-view--loading">
-          <p>Loading control…</p>
+          <LoadingSpinner label="Loading control..." size="large" />
         </div>
     )
   }
@@ -481,14 +492,26 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
               {isActive ? "Active" : "Inactive"}
             </span>
             </div>
+            <div className="control-detail-view__audit-meta" aria-label="Control dates">
+              <div className="control-detail-view__audit-meta-item">
+                <span className="control-detail-view__audit-meta-label">Created</span>
+                <DateDisplay value={control.createdAt} />
+              </div>
+              <div className="control-detail-view__audit-meta-item">
+                <span className="control-detail-view__audit-meta-label">Last updated</span>
+                <DateDisplay value={control.updatedAt} />
+              </div>
+            </div>
           </div>
-          <Button
-              variant="primary"
-              className="control-detail-view__header-evidences-btn"
-              onClick={() => setEvidencesDrawerOpen(true)}
-          >
-            Evidences
-          </Button>
+          {canManageEvidence && (
+            <Button
+                variant="primary"
+                className="control-detail-view__header-evidences-btn"
+                onClick={() => setEvidencesDrawerOpen(true)}
+            >
+              Evidences
+            </Button>
+          )}
         </div>
 
         <div className="control-detail-view__layout">
@@ -674,6 +697,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           </main>
         </div>
 
+        {isDepartmentHead && (
         <Drawer
             open={evidencesDrawerOpen}
             onClose={() => setEvidencesDrawerOpen(false)}
@@ -687,40 +711,49 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
               multiple
               aria-label="Attach evidence files"
               onChange={async (e) => {
-                const files = e.target.files
+                const fileInput = e.currentTarget
+                const files = Array.from(fileInput.files ?? [])
                 if (!files?.length) return
                 try {
                   const evidencePoints = control?.evidencePoints || []
 
                   if (!evidencePoints.length) {
-                    alert("No evidence points available for this control.")
+                    await dialog.alert({
+                      title: "Evidence unavailable",
+                      message: "No evidence points available for this control.",
+                    })
                     return
                   }
                   const evidenceId = pendingEvidenceId || evidencePoints[0].id
                   setUploadingEvidenceId(evidenceId)
                   for (const file of files) {
-                    const comment = prompt("Enter comment for this evidence")
+                    const comment = await dialog.prompt({
+                      title: "Add evidence comment",
+                      message: "Enter comment for this evidence",
+                      inputLabel: "Comment",
+                    })
 
                     if (comment === null) {
-                      setUploadingEvidenceId(null)
                       return
                     }
 
                     if (!comment.trim()) {
-                      alert("Comment is required")
-                      setUploadingEvidenceId(null)
+                      await dialog.alert({
+                        title: "Comment required",
+                        message: "Comment is required",
+                      })
                       return
                     }
 
-                    await attachEvidenceFile(control.id, evidenceId, file,comment)
+                    await attachEvidenceFile(control.id, evidenceId, file, comment)
                   }
-                  setUploadingEvidenceId(null)
                   await reloadControl(control.id)
-                } catch(e) {
-                  console.error("Evidence upload failed", e)
+                } catch (error) {
+                  console.error("Evidence upload failed", error)
+                } finally {
                   setUploadingEvidenceId(null)
+                  fileInput.value = ""
                 }
-                e.target.value = ""
               }}
           />
           {control?.evidencePoints && control.evidencePoints.length > 0 ? (
@@ -752,8 +785,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                   <div className="control-detail-view__attached-file-actions">
                                     <Button
                                         variant="icon"
-                                        icon={iconEye}
-                                        aria-label={isDownloading ? "Opening…" : "View"}
+                                        icon={isDownloading ? undefined : iconEye}
+                                        loading={isDownloading}
+                                        aria-label="View"
                                         title="View"
                                         className="control-detail-view__attached-action-btn"
                                         onClick={() => handleViewEvidenceFile(ev.id, att.id)}
@@ -764,7 +798,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                         className="control-detail-view__attached-remove"
                                         onClick={() => handleDeleteEvidenceFile(ev.id, att.id)}
                                         disabled={isBusy}
+                                        aria-busy={isRemoving || undefined}
                                     >
+                                      {isRemoving && <LoadingSpinner size="small" />}
                                       {isRemoving ? "Removing…" : "Remove"}
                                     </button>
                                   </div>
@@ -780,7 +816,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                                   evidenceFileInputRef.current?.click()
                                 }}
                                 disabled={isUploading}
+                                aria-busy={isUploading || undefined}
                             >
+                              {isUploading && <LoadingSpinner size="small" />}
                               {isUploading ? "Uploading…" : "Attach file"}
                             </button>
                           </div>
@@ -793,6 +831,17 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
               <p className="control-detail-view__attached-empty">No evidence points defined for this control.</p>
           )}
         </Drawer>
+        )}
+
+        {isOrgAdmin && (
+          <ManageEvidenceDrawer
+            open={evidencesDrawerOpen}
+            onClose={() => setEvidencesDrawerOpen(false)}
+            controlId={control.id}
+            controlCode={control.controlCode ?? control.id}
+            projectScoped
+          />
+        )}
 
         <Drawer
             open={viewerOpen}

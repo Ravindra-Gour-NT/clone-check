@@ -6,7 +6,7 @@ import lombok.Data;
 import java.util.List;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 public class UserResponse {
 
     private Long userId;
@@ -19,6 +19,8 @@ public class UserResponse {
     private Long organizationId;
     private Boolean isActive;
     private String status;
+    private Boolean statusChangeAllowed;
+    private Boolean roleAssignmentAllowed;
     private List<String> roles;
     private List<UserAssignmentResponse> assignments;
     private List<RoleAssignmentResponse> roleAssignments;

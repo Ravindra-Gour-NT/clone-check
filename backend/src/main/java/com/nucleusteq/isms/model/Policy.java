@@ -1,12 +1,12 @@
 package com.nucleusteq.isms.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 @Entity
 @Table(name = "policies",
@@ -38,17 +38,19 @@ public class Policy {
     @Column(name = "file_path")
     private String filePath;
 
-    // Replace lines 40-46 in Policy.java with this:
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "created_by", nullable = false)
-    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "password", "department", "organization", "roles"})
     private User createdBy;
 
     @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "updated_by", nullable = false)
-    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "password", "department", "organization", "roles"})
     private User updatedBy;
 
     @Column(name = "created_at", updatable = false, nullable = false)
@@ -64,6 +66,16 @@ public class Policy {
     public enum Status {
         ACTIVE,
         INACTIVE
+    }
+
+    @JsonProperty("organizationId")
+    public Long getOrganizationId() {
+        return organization != null ? organization.getId() : null;
+    }
+
+    @JsonProperty("createdByUserId")
+    public Long getCreatedByUserId() {
+        return createdBy != null ? createdBy.getUserId() : null;
     }
 
     @PrePersist

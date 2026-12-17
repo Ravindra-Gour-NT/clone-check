@@ -63,6 +63,7 @@ export function UsersContent() {
 
     // status toggle
     handleToggleStatus,
+    canToggleUserStatus,
 
     // assign role drawer
     assignOpen,
@@ -70,9 +71,11 @@ export function UsersContent() {
     assignErrors,
     assignLoading,
     deptHeadUsers,
+    assignableCollectorUsers,
     selectedAssignUser,
     availableAssignDepartments,
     selectedUserCurrentDepartments,
+    collectorAssignableDepartments,
     openTopAssignDrawer,
     closeAssignDrawer,
     handleAssignChange,
@@ -125,9 +128,9 @@ export function UsersContent() {
           </form>
 
           {/* Assign Role button */}
-          {canManageUsers && (
+          {(currentRole === "ORG_ADMIN" || currentRole === "DEPT_HEAD") && (
             <Button variant="primary" onClick={openTopAssignDrawer}>
-              Assign Role
+              {currentRole === "DEPT_HEAD" ? "Assign Evidence Collector" : "Assign Role"}
             </Button>
           )}
 
@@ -147,9 +150,11 @@ export function UsersContent() {
         loading={loading}
         searchQuery={searchQuery}
         canManageUsers={canManageUsers}
+        canToggleUserStatus={canToggleUserStatus}
         page={page}
         pageSize={pageSize}
         onToggleStatus={handleToggleStatus}
+        canReactivateUsers={currentRole === "ORG_ADMIN"}
         onRowDoubleClick={openProfileModal}
       />
 
@@ -184,9 +189,10 @@ export function UsersContent() {
         form={assignForm}
         errors={assignErrors}
         loading={assignLoading}
-        deptHeadUsers={deptHeadUsers}
+        deptHeadUsers={currentRole === "DEPT_HEAD" ? assignableCollectorUsers : deptHeadUsers}
         selectedAssignUser={selectedAssignUser}
         availableAssignDepartments={availableAssignDepartments}
+        collectorAssignableDepartments={collectorAssignableDepartments}
         selectedUserCurrentDepartments={selectedUserCurrentDepartments}
         departments={departments}
         onClose={closeAssignDrawer}

@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.dto;
 import com.nucleusteq.isms.enums.PlanType;
+import com.nucleusteq.isms.dto.project.ProjectAllotRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -7,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+
 @Data
 public class OrganizationOnboardingRequest {
     @NotNull(message = "Organization details are required")
@@ -24,6 +26,9 @@ public class OrganizationOnboardingRequest {
     @NotNull(message = "Admin details are required")
     @Valid
     private AdminDetails admin;
+
+    @Valid
+    private ProjectAllotRequest initialProject;
 
     // Organization Details
     @Data
@@ -114,16 +119,5 @@ public class OrganizationOnboardingRequest {
                 message = "Admin email cannot contain spaces"
         )
         private String email;
-        @NotBlank(message = "Admin password is required")
-        @Size(
-                min = 8,
-                max = 72,
-                message = "Password must be between 8 and 72 characters"
-        )
-        @Pattern(
-                regexp = "^\\S+$",
-                message = "Password cannot contain spaces"
-        )
-        private String password;
     }
 }

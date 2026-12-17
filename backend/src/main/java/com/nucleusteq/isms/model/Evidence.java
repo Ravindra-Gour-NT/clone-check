@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.model;
 
+import com.nucleusteq.isms.enums.EvidenceStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,10 +28,14 @@ public class Evidence {
     private ProjectControl projectControl;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "evidence_point_id")
+    private ControlEvidence evidencePoint;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
-    @Column(name = "file_url", nullable = false, length = 255)
+    @Column(name = "file_url", nullable = false, length = 512)
     private String fileUrl;
 
     @Column(name = "file_name", length = 255)
@@ -38,6 +43,11 @@ public class Evidence {
 
     @Column(name = "description", nullable = false, columnDefinition = "TEXT")
     private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "evidence_status", nullable = false, length = 20)
+    @Builder.Default
+    private EvidenceStatus evidenceStatus = EvidenceStatus.SUBMITTED;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "uploaded_by", nullable = false)

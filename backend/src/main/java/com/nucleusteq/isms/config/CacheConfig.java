@@ -19,6 +19,8 @@ public class CacheConfig {
     public static final String CACHE_POLICY = "policy";
     public static final String CACHE_CRITERIA = "criteria";
     public static final String CACHE_CRITERION = "criterion";
+    public static final String CACHE_LOCATION_CATALOG = "locationCatalog";
+    public static final String CACHE_LOCATION_CITIES = "locationCities";
 
     private static final int TTL_MINUTES = 5;
 
@@ -27,7 +29,8 @@ public class CacheConfig {
         CaffeineCacheManager manager = new CaffeineCacheManager(
                 CACHE_CONTROLS, CACHE_CONTROL,
                 CACHE_POLICIES, CACHE_POLICY,
-                CACHE_CRITERIA, CACHE_CRITERION
+                CACHE_CRITERIA, CACHE_CRITERION,
+                CACHE_LOCATION_CATALOG, CACHE_LOCATION_CITIES
         );
         manager.setCaffeine(Caffeine.newBuilder()
                 .expireAfterWrite(TTL_MINUTES, TimeUnit.MINUTES)

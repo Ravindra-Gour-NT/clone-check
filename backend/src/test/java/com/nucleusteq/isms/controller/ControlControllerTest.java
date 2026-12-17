@@ -5,7 +5,6 @@ import com.nucleusteq.isms.dto.ControlDTO;
 import com.nucleusteq.isms.service.ControlService;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
-import com.nucleusteq.isms.utils.JwtTokenProvider;
 
 import com.nucleusteq.isms.model.Control.ControlStatus;
 import org.springframework.core.io.ByteArrayResource;
@@ -40,16 +39,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = ControlController.class)
 @AutoConfigureMockMvc(addFilters = false)
-class ControlControllerTest {
+class ControlControllerTest extends WebMvcSecurityMocks {
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockBean
     private ControlService service;
-
-    @MockBean
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private ObjectMapper objectMapper;

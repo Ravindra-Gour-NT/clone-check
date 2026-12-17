@@ -25,16 +25,20 @@ public class ProjectTemplate {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "name", nullable = false, unique = true, length = 255)
+    @Column(name = "name", nullable = false, length = 255)
     private String name;
 
     @Column(name = "framework", nullable = false, length = 255)
     private String framework;
 
-    @Column(name = "version", length = 50)
+    @Column(name = "version", nullable = false, length = 50)
     private String version;
 
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
     @Column(name = "is_active", nullable = false)
+    @Builder.Default
     private Boolean isActive = true;
 
     @CreationTimestamp
@@ -46,5 +50,6 @@ public class ProjectTemplate {
     private OffsetDateTime updatedAt;
 
     @OneToMany(mappedBy = "template", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<TemplateControl> templateControls = new ArrayList<>();
 }

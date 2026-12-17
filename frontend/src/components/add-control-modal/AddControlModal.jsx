@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Toggle } from "../toggle/Toggle.jsx"
 import { getControlById } from "../../service/controlApi.js"
@@ -68,6 +69,7 @@ export function AddControlModal({
   families = [],
   criteria = [],
   policies = [],
+  allowIndependentMappings = false,
   onSubmit,
   useDrawer = false,
 }) {
@@ -75,6 +77,12 @@ export function AddControlModal({
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
   const [loadingEdit, setLoadingEdit] = useState(false)
+  const availableFamilies = allowIndependentMappings
+    ? families
+    : families.filter((family) => String(family.policyId) === String(form.policyId))
+  const availableCriteria = allowIndependentMappings
+    ? criteria
+    : criteria.filter((criterion) => String(criterion.policyId) === String(form.policyId))
 
   useEffect(() => {
     if (!open) return
@@ -108,13 +116,38 @@ export function AddControlModal({
         .catch(() => setErrors({ fetch: "Failed to load control" }))
         .finally(() => setLoadingEdit(false))
     } else {
-      setForm({ ...EMPTY_FORM, reasonForEdit: "" })
+      const firstSelectablePolicy = policies.find((policy) => policy.canSelect !== false)
+      setForm({
+        ...EMPTY_FORM,
+        policyId: firstSelectablePolicy?.id ?? "",
+        reasonForEdit: "",
+      })
       setErrors({})
     }
   }, [open, isEdit, controlId])
 
   const handleChange = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => {
+      if (field !== "policyId" || allowIndependentMappings) {
+        return { ...prev, [field]: value }
+      }
+      const familyMatches = families.some(
+        (family) =>
+          String(family.id) === String(prev.controlFamilyId) &&
+          String(family.policyId) === String(value)
+      )
+      const criteriaMatches = criteria.some(
+        (criterion) =>
+          String(criterion.id) === String(prev.trustServicesCriteriaId) &&
+          String(criterion.policyId) === String(value)
+      )
+      return {
+        ...prev,
+        policyId: value,
+        controlFamilyId: familyMatches ? prev.controlFamilyId : "",
+        trustServicesCriteriaId: criteriaMatches ? prev.trustServicesCriteriaId : "",
+      }
+    })
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }))
   }
 
@@ -302,7 +335,9 @@ export function AddControlModal({
   if (isEdit && loadingEdit && useDrawer) {
     return (
       <Drawer open={open} onClose={onClose} title="Edit Control" panelClassName="drawer-panel--wide" footer={null}>
-        <div className="add-control-modal-body" style={{ padding: "2rem", textAlign: "center" }}>Loading control...</div>
+        <div className="add-control-modal-body" style={{ padding: "2rem", textAlign: "center" }}>
+          <LoadingSpinner label="Loading control..." size="large" />
+        </div>
       </Drawer>
     )
   }
@@ -405,20 +440,58 @@ export function AddControlModal({
                   )}
                 </div>
                 <div className="add-control-field">
+                  <label htmlFor="control-policy">Control Policy <span className="required">*</span></label>
+                  <select
+                    id="control-policy"
+                    className={`add-control-select ${errors.policyId ? "add-control-input--error" : ""}`}
+                    value={form.policyId}
+                    onChange={(e) => handleChange("policyId", e.target.value)}
+                    aria-required="true"
+                    aria-invalid={!!errors.policyId}
+                    aria-describedby={errors.policyId ? "control-policy-error" : undefined}
+                  >
+                    <option value="">{policies.length ? "Select a Policy" : "No policies loaded"}</option>
+                    {policies.map((p) => (
+                      <option key={p.id} value={p.id} disabled={p.canSelect === false}>
+                        {p.name}{p.labelSuffix ?? ""}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.policyId && (
+                    <span id="control-policy-error" className="add-control-field-error" role="alert">
+                      {errors.policyId}
+                    </span>
+                  )}
+                  {!errors.policyId && (
+                    <span className="add-control-field-hint">
+                      Policy, Control Family, and Trust Service Criteria are independent mappings; their source Policies can differ.
+                    </span>
+                  )}
+                </div>
+                <div className="add-control-field">
                   <label htmlFor="control-family">Control Family <span className="required">*</span></label>
                   <select
                     id="control-family"
                     className={`add-control-select ${errors.controlFamilyId ? "add-control-input--error" : ""}`}
                     value={form.controlFamilyId}
                     onChange={(e) => handleChange("controlFamilyId", e.target.value)}
+                    disabled={!allowIndependentMappings && !form.policyId}
                     aria-required="true"
                     aria-invalid={!!errors.controlFamilyId}
                     aria-describedby={errors.controlFamilyId ? "control-family-error" : undefined}
                   >
-                    <option value="">NA</option>
-                    {families.map((f) => (
+                    <option value="">
+                      {!form.policyId && !allowIndependentMappings
+                        ? "Select Policy first"
+                        : availableFamilies.length
+                          ? "Select Control Family"
+                          : allowIndependentMappings
+                            ? "No control families available"
+                            : "No families for this Policy"}
+                    </option>
+                    {availableFamilies.map((f) => (
                       <option key={f.id} value={f.id}>
-                        {f.title ?? f.name}
+                        {f.title ?? f.name}{f.policyName ? ` (Policy: ${f.policyName})` : ""}
                       </option>
                     ))}
                   </select>
@@ -435,44 +508,29 @@ export function AddControlModal({
                     className={`add-control-select ${errors.trustServicesCriteriaId ? "add-control-input--error" : ""}`}
                     value={form.trustServicesCriteriaId}
                     onChange={(e) => handleChange("trustServicesCriteriaId", e.target.value)}
+                    disabled={!allowIndependentMappings && !form.policyId}
                     aria-required="true"
                     aria-invalid={!!errors.trustServicesCriteriaId}
                     aria-describedby={errors.trustServicesCriteriaId ? "control-tsc-error" : undefined}
                   >
-                    <option value="">NA</option>
-                    {criteria.map((c) => (
+                    <option value="">
+                      {!form.policyId && !allowIndependentMappings
+                        ? "Select Policy first"
+                        : availableCriteria.length
+                          ? "Select Trust Service Criteria"
+                          : allowIndependentMappings
+                            ? "No Trust Service Criteria available"
+                            : "No criteria for this Policy"}
+                    </option>
+                    {availableCriteria.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.title ?? c.name}
+                        {c.title ?? c.name}{c.policyName ? ` (Policy: ${c.policyName})` : ""}
                       </option>
                     ))}
                   </select>
                   {errors.trustServicesCriteriaId && (
                     <span id="control-tsc-error" className="add-control-field-error" role="alert">
                       {errors.trustServicesCriteriaId}
-                    </span>
-                  )}
-                </div>
-                <div className="add-control-field">
-                  <label htmlFor="control-policy">Policy Mapping <span className="required">*</span></label>
-                  <select
-                    id="control-policy"
-                    className={`add-control-select ${errors.policyId ? "add-control-input--error" : ""}`}
-                    value={form.policyId}
-                    onChange={(e) => handleChange("policyId", e.target.value)}
-                    aria-required="true"
-                    aria-invalid={!!errors.policyId}
-                    aria-describedby={errors.policyId ? "control-policy-error" : undefined}
-                  >
-                    <option value="">NA</option>
-                    {policies.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.policyId && (
-                    <span id="control-policy-error" className="add-control-field-error" role="alert">
-                      {errors.policyId}
                     </span>
                   )}
                 </div>

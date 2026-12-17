@@ -1,6 +1,5 @@
 package com.nucleusteq.isms.controller;
 
-import com.nucleusteq.isms.utils.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.service.FileStorageService;
@@ -12,11 +11,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.core.io.Resource;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import org.springframework.mock.web.MockMultipartFile;
 import static org.mockito.ArgumentMatchers.eq;
@@ -26,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = PolicyController.class)
 @AutoConfigureMockMvc(addFilters = false)
-class PolicyControllerTest {
+class PolicyControllerTest extends WebMvcSecurityMocks {
     @Autowired
     private MockMvc mockMvc;
 
@@ -38,9 +37,6 @@ class PolicyControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @MockBean
-    private JwtTokenProvider tokenProvider;
 
     @Test
     @DisplayName("Should return all policies")
@@ -58,13 +54,15 @@ class PolicyControllerTest {
 
     @Test
     void getPolicyFile() throws Exception {
-        Path tempFile = Files.createTempFile("policy", ".pdf");
-
         Policy policy = new Policy();
         policy.setPolicyId(1L);
-        policy.setFilePath(tempFile.toString());
+        policy.setFilePath("uploads/policies/policy.pdf");
+        Resource resource = mock(Resource.class);
+        when(resource.getFilename()).thenReturn("policy.pdf");
 
         when(service.getById(1L)).thenReturn(policy);
+        when(fileStorageService.getPolicyFileResource(policy.getFilePath()))
+                .thenReturn(resource);
 
         mockMvc.perform(get("/api/policies/1/file"))
                 .andExpect(status().isOk());
@@ -151,10 +149,10 @@ class PolicyControllerTest {
         policy.setPolicyId(1L);
 
         when(fileStorageService.savePolicyFile(any()))
-                .thenReturn("path");
+                .thenReturn("uploads/policies/policy.pdf");
 
         when(service.getById(1L)).thenReturn(policy);
-        when(service.update(eq(1L),any())).thenReturn(policy);
+        when(service.updateFilePath(eq(1L), any())).thenReturn(policy);
 
         mockMvc.perform(multipart("/api/policies/1/upload")
                         .file(file))

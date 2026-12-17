@@ -50,6 +50,72 @@
   width: var(--logo-width-desktop);
 }
 
+.logo-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.logo-organization-name {
+  display: inline-flex;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.85); /* Slightly muted white */
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  margin-top: 2px;
+  
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+
+.logo-organization-name:hover {
+  color: #ffffff; /* Brightens on hover */
+}
+
+.logo-organization-name:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px); /* Slight lift effect */
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  border-radius: 6px;
+  padding: 3px 8px; /* Slightly increased padding on hover */
+}
+
+/* Create the custom line just below the text */
+.logo-organization-name::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%; /* Matches the exact length of the text */
+  height: 1.5px; /* Thickness of the line */
+  background-color: var(--color-white);
+  
+  /* Interactive Animation setup */
+  opacity: 0.7; /* Slightly faded by default */
+  transform-origin: left;
+  transition: all 0.3s ease; /* Smooth transition for hover effects */
+}
+
+/* HOVER EFFECTS (Interactivity) */
+.logo-organization-name:hover {
+  opacity: 1; /* Text reaches full brightness */
+}
+
+.logo-organization-name:hover::after {
+  opacity: 1; /* Line brightens up */
+  height: 2.5px; /* Line gets slightly thicker */
+  box-shadow: 0px 2px 4px rgba(255, 255, 255, 0.3); /* Subtle glow effect */
+}
 .logo-icon {
   display: flex;
   align-items: center;
@@ -437,6 +503,62 @@
 .ham-menus li {
   padding: 0;
 }
+
+.ham-menus--account {
+  min-width: 17rem;
+  max-width: min(22rem, calc(100vw - 2rem));
+}
+
+.profile-menu-link {
+  align-items: center;
+  gap: var(--space-12);
+  font-size: var(--font-size-md);
+}
+
+.profile-menu-avatar {
+  display: grid;
+  flex: 0 0 3rem;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border-radius: var(--radius-full, 50%);
+  background: var(--gradient-primary);
+  color: var(--color-white);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 4px 12px var(--shadow-primary);
+}
+
+.header-back-icon {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--color-text-primary);
+}
+
+.profile-menu-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.profile-menu-name,
+.profile-menu-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-menu-name {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.profile-menu-email {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 .ham-menus::before {
   content: "";
   position: absolute;
@@ -471,7 +593,7 @@
   color: var(--color-primary-110);
   background: white;
   border-radius: var(--space-12);
-  width: var(--space-100);
+  width: 100%;
   height: var(--space-44);
   margin-top: var(--space-8);
 }

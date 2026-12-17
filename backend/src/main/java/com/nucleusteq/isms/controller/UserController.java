@@ -2,6 +2,7 @@ package com.nucleusteq.isms.controller;
 
 import com.nucleusteq.isms.dto.users.AssignUserRoleRequest;
 import com.nucleusteq.isms.dto.users.CreateUserRequest;
+import com.nucleusteq.isms.dto.users.RoleResponse;
 import com.nucleusteq.isms.dto.users.UpdateUserRequest;
 import com.nucleusteq.isms.dto.users.UpdateUserStatusRequest;
 import com.nucleusteq.isms.dto.users.UserResponse;
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/organizations/{organizationId}/users")
 @RequiredArgsConstructor
@@ -36,6 +39,11 @@ public class UserController {
                 .body(userService.createUser(organizationId, request));
     }
 
+    @GetMapping("/roles")
+    public List<RoleResponse> getRoles(@PathVariable Long organizationId) {
+        return userService.getRoles(organizationId);
+    }
+
     @GetMapping
     public Page<UserResponse> getUsers(
             @PathVariable Long organizationId,
@@ -43,7 +51,7 @@ public class UserController {
         return userService.getUsers(organizationId, null, null, pageable);
     }
 
-    @GetMapping("/{userId}")
+    @GetMapping("/{userId:\\d+}")
     public UserResponse getUser(
             @PathVariable Long organizationId,
             @PathVariable Long userId) {

@@ -21,5 +21,13 @@ public class OrganizationSummaryResponse {
 
     private String status;
 
+    private String adminName;
+
+    private String adminEmail;
+
+    private String adminOnboardingStatus;
+
+    private boolean hasProject;
+
     private OffsetDateTime createdAt;
 }

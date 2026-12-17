@@ -7,7 +7,7 @@ const CACHE_KEY_CRITERION = "criterion:"
 export const getAllCriteria = async () => {
     return getCached(CACHE_KEY_CRITERIA, async () => {
         const res = await api.get("/api/trust-services-criteria")
-        return res.data.data
+        return res.data?.data ?? res.data
     })
 }
 

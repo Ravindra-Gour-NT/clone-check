@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react"
 import "../../assets/css/custom-css/trust-services.css"
+import "../../assets/css/custom-css/controls.css"
 import { Button } from "../../components/button/Button.jsx"
 import { CreateEntityDrawer } from "../../components/create-entity-drawer/CreateEntityDrawer.jsx"
+import { DeleteConfirmationModal } from "../../components/delete-confirmation-modal/DeleteConfirmationModal.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Table } from "../../components/table/Table.jsx"
@@ -12,9 +14,11 @@ import iconTrash from "../../assets/icons/trash.svg"
 import { getAllPolicies } from "../../service/policyApi.js"
 import {getAllCriteria, createCriteria,updateCriteria,deleteCriteria} from "../../service/trustCriteriaApi.js";
 import { validateTitle, validateDescription } from "../../utils/validations.js"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
+import { getApiErrorMessage } from "../../utils/apiError.js"
+import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 
 const COLUMNS = [
-  { id: "id", label: "TS Criteria ID" },
   { id: "title", label: "Title" },
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?criteria=${row.id}` },
@@ -37,27 +41,46 @@ const COLUMNS = [
 ]
 
 const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdit: "" }
-const DELETE_FORM_EMPTY = { confirmName: "", reasonForDeletion: "" }
+const DELETE_FORM_EMPTY = { reasonForDeletion: "" }
 
 export function TrustServiceCriteriaContent() {
+  const claims = getAuthClaims()
+  const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isDepartmentHead =
+    hasAnyRole(claims, "DEPT_HEAD") &&
+    !hasAnyRole(claims, "ORG_ADMIN", "ADMIN", "PORTAL_ADMIN")
+  const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [criteriaList, setCriteriaList] = useState([])
-  const [policyId, setPolicyId] = useState(1)
+  const [policies, setPolicies] = useState([])
 
   useEffect(() => {
     async function init() {
       try {
-        await loadCriteria()
-        const policies = await getAllPolicies()
-
-        if (policies && policies.length > 0) {
-          setPolicyId(policies[0].policyId)
-        }
-        else{
-          setPolicyId(1)
-        }
+        const [criteria, policyList] = await Promise.all([
+          getAllCriteria(),
+          getAllPolicies(),
+        ])
+        setCriteriaList(sortByCreatedAtDescending(criteria).map((item) => ({
+          id: item.id,
+          title: item.name,
+          description: item.description,
+          mappedControlCount: item.mappedControlCount ?? 0,
+          createdDate: item.createdAt,
+          lastUpdated: item.updatedAt,
+          status: item.status === "ACTIVE",
+          policyId: item.policyId,
+          createdBy: item.createdBy ?? null,
+        })))
+        const accessiblePolicies = policyList.map((policy) => ({
+          id: policy.policyId ?? policy.id,
+          name: policy.name,
+          organizationId: policy.organizationId ?? null,
+          createdByUserId: policy.createdByUserId ?? null,
+        }))
+        setPolicies(accessiblePolicies)
       } catch (e) {
         console.error(e)
-        setToastMessage("Error loading data!")
+        setToastMessage(getApiErrorMessage(e, "Could not load Trust Service Criteria."))
         setToastVisible(true)
       }
     }
@@ -66,7 +89,7 @@ export function TrustServiceCriteriaContent() {
 
   const loadCriteria = async () => {
     const res = await getAllCriteria()
-    const formatted = res.map((item) => ({
+    const formatted = sortByCreatedAtDescending(res).map((item) => ({
       id: item.id,
       title: item.name,
       description: item.description,
@@ -74,7 +97,8 @@ export function TrustServiceCriteriaContent() {
       createdDate: item.createdAt,
       lastUpdated: item.updatedAt,
       status: item.status === "ACTIVE",
-      policyId: item.policyId
+      policyId: item.policyId,
+      createdBy: item.createdBy ?? null,
     }))
 
     setCriteriaList(formatted)
@@ -93,21 +117,49 @@ export function TrustServiceCriteriaContent() {
   const [deleteFormErrors, setDeleteFormErrors] = useState({})
 
   const [searchQuery, setSearchQuery] = useState("")
-  const filteredCriteria = searchQuery.trim()
-    ? criteriaList.filter(
-        (row) =>
-          (row.title || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-          (row.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : criteriaList
+  const [statusFilter, setStatusFilter] = useState("all")
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const filteredCriteria = criteriaList.filter((row) => {
+    const matchesSearch =
+      !normalizedSearch ||
+      (row.title || "").toLowerCase().includes(normalizedSearch) ||
+      (row.description || "").toLowerCase().includes(normalizedSearch)
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" ? row.status : !row.status)
+    return matchesSearch && matchesStatus
+  })
 
   const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
+  const canManageCriteria = (row) => {
+    if (isPortalAdmin) return true
+    const policy = policies.find((item) => Number(item.id) === Number(row.policyId))
+    if (isDepartmentHead) {
+      return Number(row.createdBy) === Number(claims.userId) &&
+        Boolean(policy)
+    }
+    if (!policy?.organizationId) return false
+    return Number(policy.organizationId) === Number(claims.organizationId)
+  }
+  const canCreateInPolicy = (policy) =>
+    isPortalAdmin ||
+    (Boolean(claims.organizationId) &&
+      (!policy.organizationId ||
+        (Number(policy.organizationId) === Number(claims.organizationId) &&
+          (!isDepartmentHead ||
+            Number(policy.createdByUserId) === Number(claims.userId)))))
+  const creatablePolicies = policies.filter((policy) =>
+    canCreateInPolicy(policy)
+  )
+
   const handleCreateCriteria = async ({ name, description }) => {
+    const policy = creatablePolicies[0]
+    if (!canCreateCatalog || !policy) return
     try {
       await createCriteria({
-        policyId: policyId,
+        policyId: Number(policy.id),
         name,
         description
       })
@@ -116,12 +168,13 @@ export function TrustServiceCriteriaContent() {
       setToastMessage("Trust Service Criteria created successfully.")
       setToastVisible(true)
     } catch (err) {
-      setToastMessage("Operation failed")
+      setToastMessage(getApiErrorMessage(err, "Could not create Trust Service Criteria."))
       setToastVisible(true)
     }
   }
 
   const openEditDrawer = (row) => {
+    if (!canManageCriteria(row)) return
     setEditingCriteria(row)
     setEditForm({
       title: row.title,
@@ -158,7 +211,7 @@ export function TrustServiceCriteriaContent() {
   }
 
   const handleSaveEdit = async () => {
-    if (!validateEditForm() || !editingCriteria) return
+    if (!validateEditForm() || !editingCriteria || !canManageCriteria(editingCriteria)) return
 
     try {
       const newStatus = editForm.status
@@ -183,7 +236,7 @@ export function TrustServiceCriteriaContent() {
       setToastVisible(true)
 
     } catch (err) {
-      setToastMessage("Operation failed")
+      setToastMessage(getApiErrorMessage(err, "Could not update Trust Service Criteria."))
       setToastVisible(true)
     }
   }
@@ -191,6 +244,7 @@ export function TrustServiceCriteriaContent() {
   const mappedCount = editingCriteria?.mappedControlCount ?? 0
 
   const openDeleteDrawer = (row) => {
+    if (!canManageCriteria(row)) return
     setItemToDelete(row)
     setDeleteForm(DELETE_FORM_EMPTY)
     setDeleteFormErrors({})
@@ -209,20 +263,18 @@ export function TrustServiceCriteriaContent() {
     if (deleteFormErrors[field]) setDeleteFormErrors((prev) => ({ ...prev, [field]: null }))
   }
 
-  const deleteVerificationMatch = itemToDelete && (deleteForm.confirmName.trim() === (itemToDelete.title || "").trim())
   const deleteReasonFilled = (deleteForm.reasonForDeletion || "").trim().length > 0
-  const canConfirmDelete = deleteVerificationMatch && deleteReasonFilled
+  const canConfirmDelete = deleteReasonFilled
 
   const validateDeleteForm = () => {
     const err = {}
     if (!(deleteForm.reasonForDeletion || "").trim()) err.reasonForDeletion = "Required for audit"
-    if (!deleteVerificationMatch && (deleteForm.confirmName || "").trim()) err.confirmName = "Title must match exactly"
     setDeleteFormErrors(err)
     return Object.keys(err).length === 0
   }
 
   const handleConfirmDelete = async () => {
-    if (!validateDeleteForm() || !itemToDelete) return
+    if (!validateDeleteForm() || !itemToDelete || !canManageCriteria(itemToDelete)) return
 
     try {
 
@@ -236,13 +288,7 @@ export function TrustServiceCriteriaContent() {
       setToastVisible(true)
 
     } catch (err) {
-      const msg =
-          err?.response?.data?.message ||
-          err?.response?.data?.error ||
-          err?.response?.data?.reason ||
-          "Operation failed"
-
-      setToastMessage(msg)
+      setToastMessage(getApiErrorMessage(err, "Could not delete Trust Service Criteria."))
       setToastVisible(true)
     }
   }
@@ -253,44 +299,65 @@ export function TrustServiceCriteriaContent() {
         <div>
           <h2 className="tsc-title">Trust Services Criteria</h2>
         </div>
-        <div className="tsc-header-actions">
+        <div className="tsc-header-actions catalog-status-toolbar">
           <Searchbar
             placeholder="Search Trust Service Criteria"
             value={searchQuery}
             onChange={setSearchQuery}
             aria-label="Search Trust Service Criteria"
           />
-          <Button variant="primary" onClick={openCreateDrawer}>
-            Add New Criteria
-          </Button>
+          <select
+            className="controls-status-filter"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter by Status"
+          >
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+          {canCreateCatalog && (
+            <Button
+              variant="primary"
+              onClick={openCreateDrawer}
+              disabled={creatablePolicies.length === 0}
+            >
+              Add New Criteria
+            </Button>
+          )}
         </div>
       </div>
 
       <Table
+        key={`${searchQuery}:${statusFilter}`}
         columns={COLUMNS}
         data={filteredCriteria}
         getRowId={(r) => r.id}
         totalLabel="Trust Service Criteria"
         renderActions={(row) => (
-          <>
-            <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
-            <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
-          </>
+          canManageCriteria(row) ? (
+            <>
+              <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
+              <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
+            </>
+          ) : null
         )}
       />
-      <CreateEntityDrawer
-        open={createDrawerOpen}
-        onClose={closeCreateDrawer}
-        title="Create New Trust Service Criteria"
-        submitButtonLabel="Create Trust Service Criteria"
-        existingNames={criteriaList.map((r) => r.title)}
-        onSubmit={handleCreateCriteria}
-        nameLabel="Name"
-        descriptionLabel="Description"
-      />
+      {canCreateCatalog && (
+        <CreateEntityDrawer
+          open={createDrawerOpen}
+          onClose={closeCreateDrawer}
+          title="Create New Trust Service Criteria"
+          submitButtonLabel="Create Trust Service Criteria"
+          existingNames={criteriaList.map((r) => r.title)}
+          onSubmit={handleCreateCriteria}
+          nameLabel="Name"
+          descriptionLabel="Description"
+        />
+      )}
 
       <Drawer
-        open={editDrawerOpen}
+        open={editDrawerOpen && canManageCriteria(editingCriteria)}
         onClose={closeEditDrawer}
         title="Edit Trust Service Criteria"
         footer={
@@ -311,17 +378,6 @@ export function TrustServiceCriteriaContent() {
                 This Criteria is mapped to {mappedCount} Control{mappedCount !== 1 ? "s" : ""}. Renaming may affect audit reports.
               </div>
             )}
-
-            <div className="drawer-field-group-label">TS Criteria ID</div>
-            <div className="drawer-field" style={{ marginBottom: "var(--space-20)" }}>
-              <input
-                type="text"
-                className="drawer-input drawer-field-readonly"
-                value={editingCriteria.id}
-                readOnly
-                aria-readonly="true"
-              />
-            </div>
 
             <div className={`drawer-field ${editForm.title ? "drawer-field--float" : ""}`}>
               <label className="drawer-field-label" htmlFor="tsc-edit-title">
@@ -407,73 +463,22 @@ export function TrustServiceCriteriaContent() {
         )}
       </Drawer>
 
-      <Drawer
-        open={deleteDrawerOpen}
+      <DeleteConfirmationModal
+        open={deleteDrawerOpen && canManageCriteria(itemToDelete)}
         onClose={closeDeleteDrawer}
-        title="Delete Trust Service Criteria"
-        variant="danger"
-        footer={
-          <>
-            <Button variant="ghost" onClick={closeDeleteDrawer}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={handleConfirmDelete} disabled={!canConfirmDelete}>
-              Delete
-            </Button>
-          </>
-        }
-      >
-        {itemToDelete && (
-          <>
-            <div className="drawer-danger-alert" role="alert">
-              {itemToDelete.mappedControlCount != null && itemToDelete.mappedControlCount > 0
-                ? `Deleting this Criteria will unmap ${itemToDelete.mappedControlCount} Control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}.`
-                : "Deleting this Criteria will remove it permanently."}
-            </div>
-
-            <div className="drawer-field-group-label">Type TSC title to confirm</div>
-            <div className="drawer-field">
-              <input
-                type="text"
-                id="tsc-delete-confirm"
-                className={`drawer-input ${deleteFormErrors.confirmName ? "drawer-field--error" : ""}`}
-                value={deleteForm.confirmName}
-                onChange={(e) => handleDeleteFormChange("confirmName", e.target.value)}
-                placeholder="Type the title exactly"
-                aria-invalid={!!deleteFormErrors.confirmName}
-                aria-describedby={deleteFormErrors.confirmName ? "tsc-delete-confirm-error" : undefined}
-              />
-              {deleteFormErrors.confirmName && (
-                <span id="tsc-delete-confirm-error" className="drawer-field-error">
-                  {deleteFormErrors.confirmName}
-                </span>
-              )}
-            </div>
-
-            <div className={`drawer-field ${deleteForm.reasonForDeletion ? "drawer-field--float" : ""}`}>
-              <label className="drawer-field-label" htmlFor="tsc-delete-reason">
-                Reason for Deletion <span className="modal-required">*</span>
-              </label>
-              <textarea
-                id="tsc-delete-reason"
-                className={`drawer-input drawer-textarea ${deleteFormErrors.reasonForDeletion ? "drawer-field--error" : ""}`}
-                value={deleteForm.reasonForDeletion}
-                onChange={(e) => handleDeleteFormChange("reasonForDeletion", e.target.value)}
-                placeholder=" "
-                rows={3}
-                aria-required="true"
-                aria-invalid={!!deleteFormErrors.reasonForDeletion}
-                aria-describedby={deleteFormErrors.reasonForDeletion ? "tsc-delete-reason-error" : undefined}
-              />
-              {deleteFormErrors.reasonForDeletion && (
-                <span id="tsc-delete-reason-error" className="drawer-field-error">
-                  {deleteFormErrors.reasonForDeletion}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-      </Drawer>
+        title={itemToDelete ? `Delete "${itemToDelete.title}"?` : "Delete Trust Service Criteria"}
+        description={itemToDelete
+          ? itemToDelete.mappedControlCount != null && itemToDelete.mappedControlCount > 0
+            ? `Deleting "${itemToDelete.title}" will affect ${itemToDelete.mappedControlCount} mapped control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}. This action cannot be undone.`
+            : `Deleting "${itemToDelete.title}" is permanent and cannot be undone.`
+          : ""}
+        reason={deleteForm.reasonForDeletion}
+        onReasonChange={(value) => handleDeleteFormChange("reasonForDeletion", value)}
+        reasonError={deleteFormErrors.reasonForDeletion}
+        reasonInputId="tsc-delete-reason"
+        onConfirm={handleConfirmDelete}
+        confirmDisabled={!canConfirmDelete}
+      />
 
       <Toast
         visible={toastVisible}

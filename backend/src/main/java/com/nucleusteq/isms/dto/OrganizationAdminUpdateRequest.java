@@ -2,9 +2,9 @@ package com.nucleusteq.isms.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import com.nucleusteq.isms.validation.StrongPassword;
 
 @Data
 public class OrganizationAdminUpdateRequest {
@@ -24,9 +24,6 @@ public class OrganizationAdminUpdateRequest {
     @Email(message = "Please provide a valid email address")
     private String email;
 
-    @Pattern(
-            regexp = "^$|\\S{8,72}",
-            message = "Password must be 8-72 characters without spaces"
-    )
+    @StrongPassword(allowBlank = true)
     private String password;
 }

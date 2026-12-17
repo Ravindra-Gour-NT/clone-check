@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
+import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
+import { workflowApi } from "../../service/workflowApi.js"
 import { validateComment } from "../../utils/validations.js"
 import iconDocument from "../../assets/icons/document.svg"
 import iconEye from "../../assets/icons/eye.svg"
@@ -33,10 +35,13 @@ function getFileDisplayName(att) {
   return full || "File"
 }
 
-export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, onEvidenceUpdated }) {
+function ControlManageEvidenceDrawer({ open, onClose, controlId, controlCode, onEvidenceUpdated }) {
   const [control, setControl] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [projects, setProjects] = useState([])
+  const [selectedProjectId, setSelectedProjectId] = useState("")
+  const [projectEvidencePoints, setProjectEvidencePoints] = useState([])
   const [actionLoading, setActionLoading] = useState(null) // "upload-{evidenceId}" | "view-{fileId}" | "delete-{fileId}"
   const fileInputRefs = useRef({})
   const [comments, setComments] = useState({})
@@ -48,22 +53,81 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     if (!open || !controlId) {
       setControl(null)
       setError(null)
+      setProjects([])
+      setSelectedProjectId("")
+      setProjectEvidencePoints([])
       return
     }
     setLoading(true)
     setError(null)
-    getControlById(controlId)
-        .then((data) => setControl(data))
-        .catch(() => setError("Failed to load control evidence"))
-        .finally(() => setLoading(false))
-  }, [open, controlId])
+    let cancelled = false
+    const loadEvidence = async () => {
+      try {
+        if (projectScoped) {
+          const options = await getEvidenceProjectsForControl(controlId)
+          if (cancelled) return
+          setProjects(options)
+          setControl(null)
+          if (options.length === 1) {
+            const option = options[0]
+            setSelectedProjectId(String(option.projectId))
+            const points = await getProjectControlEvidencePoints(
+              option.projectId,
+              option.projectControlId
+            )
+            if (!cancelled) setProjectEvidencePoints(points)
+          } else {
+            setSelectedProjectId("")
+            setProjectEvidencePoints([])
+          }
+        } else {
+          const data = await getControlById(controlId)
+          if (!cancelled) setControl(data)
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError.response?.data?.message || loadError.message || "Failed to load control evidence")
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    loadEvidence()
+    return () => { cancelled = true }
+  }, [open, controlId, projectScoped])
 
-  const evidencePoints = control?.evidencePoints ?? []
+  const selectedProject = projects.find(
+    (project) => String(project.projectId) === selectedProjectId
+  )
+  const evidencePoints = projectScoped
+    ? projectEvidencePoints
+    : control?.evidencePoints ?? []
   const primary = evidencePoints.filter((e) => (e.type || "").toUpperCase() !== "SUPPLEMENTARY")
   const supplementary = evidencePoints.filter((e) => (e.type || "").toUpperCase() === "SUPPLEMENTARY")
   const isUploadingAny = actionLoading != null && String(actionLoading).startsWith("upload-")
   const isDeletingAny = actionLoading != null && String(actionLoading).startsWith("delete-")
   const isBusyOverlay = isUploadingAny || isDeletingAny
+
+  const handleProjectChange = async (event) => {
+    const projectId = event.target.value
+    setSelectedProjectId(projectId)
+    setProjectEvidencePoints([])
+    const project = projects.find((item) => String(item.projectId) === projectId)
+    if (!project) return
+    setLoading(true)
+    setError(null)
+    try {
+      const points = await getProjectControlEvidencePoints(
+        project.projectId,
+        project.projectControlId
+      )
+      setProjectEvidencePoints(points)
+    } catch (loadError) {
+      setError(loadError.response?.data?.message || loadError.message || "Failed to load project evidence")
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleAttachClick = (evidenceId) => {
     setError(null)
@@ -85,15 +149,33 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
         setError(error)
         return
       }
-      await attachEvidenceFile(controlId, evidenceId, file,comment)
+      if (projectScoped && selectedProject) {
+        await attachProjectControlEvidenceFile(
+          selectedProject.projectId,
+          selectedProject.projectControlId,
+          evidenceId,
+          file,
+          comment
+        )
+      } else {
+        await attachEvidenceFile(controlId, evidenceId, file, comment)
+      }
       setComments((prev) => {
         const copy = { ...prev }
         delete copy[evidenceId]
         return copy
       })
 
-      const updated = await getControlById(controlId)
-      setControl(updated)
+      if (projectScoped && selectedProject) {
+        const points = await getProjectControlEvidencePoints(
+          selectedProject.projectId,
+          selectedProject.projectControlId
+        )
+        setProjectEvidencePoints(points)
+      } else {
+        const updated = await getControlById(controlId)
+        setControl(updated)
+      }
       onEvidenceUpdated?.()
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Upload failed")
@@ -106,7 +188,14 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
     const key = fileId != null ? `view-${fileId}` : evidenceId
     setActionLoading(key)
     try {
-      const url = await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
+      const url = projectScoped && selectedProject
+        ? await getProjectControlEvidenceFileBlobUrl(
+            selectedProject.projectId,
+            selectedProject.projectControlId,
+            evidenceId,
+            fileId
+          )
+        : await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
       window.open(url, "_blank", "noopener,noreferrer")
       setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
@@ -119,9 +208,23 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
   const handleDeleteFile = async (evidenceId, fileId) => {
     setActionLoading(`delete-${fileId}`)
     try {
-      await deleteEvidenceFile(controlId, evidenceId, fileId)
-      const updated = await getControlById(controlId)
-      setControl(updated)
+      if (projectScoped && selectedProject) {
+        await deleteProjectControlEvidenceFile(
+          selectedProject.projectId,
+          selectedProject.projectControlId,
+          evidenceId,
+          fileId
+        )
+        const points = await getProjectControlEvidencePoints(
+          selectedProject.projectId,
+          selectedProject.projectControlId
+        )
+        setProjectEvidencePoints(points)
+      } else {
+        await deleteEvidenceFile(controlId, evidenceId, fileId)
+        const updated = await getControlById(controlId)
+        setControl(updated)
+      }
       onEvidenceUpdated?.()
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Failed to remove file")
@@ -174,8 +277,8 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
           }
       >
         {loading && (
-            <div className="manage-evidence-loading" aria-live="polite">
-              Loading evidence…
+            <div className="manage-evidence-loading">
+              <LoadingSpinner label="Loading evidence..." size="large" />
             </div>
         )}
         {error && (
@@ -183,16 +286,42 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
               {error}
             </div>
         )}
-        {!loading && control && (
+        {!loading && (projectScoped || control) && (
+            <>
+            {projectScoped && projects.length > 0 && (
+              <div className="manage-evidence-project-select">
+                <label htmlFor="manage-evidence-project">Project</label>
+                <select
+                  id="manage-evidence-project"
+                  value={selectedProjectId}
+                  onChange={handleProjectChange}
+                  aria-label="Select project for evidence"
+                >
+                  <option value="">Select a project</option>
+                  {projects.map((project) => (
+                    <option key={project.projectControlId} value={project.projectId}>
+                      {project.projectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {projectScoped && projects.length === 0 ? (
+              <p className="manage-evidence-project-empty">
+                This control is not assigned to a project available to your organization.
+              </p>
+            ) : (!projectScoped || selectedProject) && (
             <div className="manage-evidence-layout">
               {isBusyOverlay && (
-                <div className="manage-evidence-upload-overlay" aria-live="polite" aria-busy="true">
+                <div className="manage-evidence-upload-overlay" aria-busy="true">
                   <div className="manage-evidence-upload-loader">
-                    <span className="manage-evidence-upload-spinner" aria-hidden="true" />
-                    <span>{isUploadingAny ? "Uploading file..." : "Deleting file..."}</span>
+                    <LoadingSpinner
+                      label={isUploadingAny ? "Uploading file..." : "Deleting file..."}
+                      size="large"
+                    />
                   </div>
                 </div>
-              )}
+                )}
               <aside className="manage-evidence-guide">
                 <h3 className="manage-evidence-guide-title">GUIDE</h3>
                 <div className="manage-evidence-guide-box">
@@ -262,11 +391,12 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                 variant="secondary"
                                 onClick={() => handleAttachClick(e.id)}
                                 disabled={isUploading}
+                                loading={isUploading}
                                 className="manage-evidence-btn-add"
                                 aria-label="Attach evidence"
                                 title="Attach evidence"
                               >
-                                +
+                                {!isUploading && "+"}
                               </Button>
                             </td>
                             <td className="manage-evidence-cell-file">
@@ -330,6 +460,7 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                         <Button
                                           variant="icon"
                                           icon={iconEye}
+                                          loading={isViewing}
                                           aria-label="View"
                                           title="View"
                                           onClick={() => handleView(e.id, att.id)}
@@ -339,6 +470,7 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                                         <Button
                                           variant="icon"
                                           icon={iconTrash}
+                                          loading={isDeleting}
                                           aria-label="Delete"
                                           title="Remove"
                                           onClick={() => handleDeleteFile(e.id, att.id)}
@@ -371,6 +503,8 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
                 )}
               </div>
             </div>
+            )}
+            </>
         )}
       </Drawer>
 
@@ -399,5 +533,191 @@ export function ManageEvidenceDrawer({ open, onClose, controlId, controlCode, on
         </div>
       </Modal>
       </>
+  )
+}
+
+export function ManageEvidenceDrawer({
+  open,
+  onClose,
+  controlId,
+  controlCode,
+  onEvidenceUpdated,
+  workflowControl,
+  onSubmitted,
+  reviewActions = [],
+  onReviewAction,
+}) {
+  if (workflowControl) {
+    return (
+      <WorkflowManageEvidenceDrawer
+        open={open}
+        onClose={onClose}
+        control={workflowControl}
+        onSubmitted={onSubmitted}
+        reviewActions={reviewActions}
+        onReviewAction={onReviewAction}
+      />
+    )
+  }
+  return (
+    <ControlManageEvidenceDrawer
+      open={open}
+      onClose={onClose}
+      controlId={controlId}
+      controlCode={controlCode}
+      onEvidenceUpdated={onEvidenceUpdated}
+    />
+  )
+}
+
+function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, reviewActions, onReviewAction }) {
+  const [points, setPoints] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [evidenceReviewed, setEvidenceReviewed] = useState(false)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    if (!open || !control) return undefined
+    let active = true
+    const objectUrls = []
+    setLoading(true)
+    setError("")
+    workflowApi.getEvidencePoints(control.projectId, control.id)
+      .then(async (loadedPoints) => {
+        const populated = await Promise.all(loadedPoints.map(async (point) => ({
+          ...point,
+          files: await Promise.all((point.files ?? []).map(async (file) => {
+            const blob = await workflowApi.getEvidenceFileBlob(control.projectId, control.id, file.id)
+            const previewUrl = URL.createObjectURL(blob)
+            objectUrls.push(previewUrl)
+            return { ...file, previewUrl, contentType: blob.type || file.contentType }
+          })),
+        })))
+        if (active) setPoints(populated)
+      })
+      .catch((err) => {
+        if (active) setError(err.response?.data?.message || err.message || "Failed to load submitted evidence")
+      })
+      .finally(() => active && setLoading(false))
+    return () => {
+      active = false
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [open, control])
+
+  const submit = async () => {
+    if (!evidenceReviewed) {
+      setError("Please check the box confirming that you have carefully reviewed all evidence before submitting.")
+      return
+    }
+    setSubmitting(true)
+    setError("")
+    try {
+      const updated = await workflowApi.submitEvidence(control.projectId, control.id)
+      onSubmitted?.(updated)
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Could not submit evidence")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const isCollectorReview = Boolean(onSubmitted)
+  const primary = points.filter((point) => point.type === "PRIMARY")
+  const supplementary = points.filter((point) => point.type === "SUPPLEMENTARY")
+
+  return (
+    <Drawer
+      open={open}
+      onClose={submitting ? () => {} : onClose}
+      title={`${isCollectorReview ? "Self Review" : "Manage Evidence"} — ${control?.controlCode ?? ""}`}
+      panelClassName="drawer-panel--wide drawer-panel--evidence"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>Close</Button>
+          {reviewActions.map((action) => (
+            <Button
+              key={action.key}
+              variant={action.variant}
+              onClick={() => onReviewAction?.(action.key)}
+              disabled={loading || submitting}
+            >
+              {action.label}
+            </Button>
+          ))}
+          {isCollectorReview && (
+            <Button variant="primary" onClick={submit}
+                disabled={loading || submitting || points.every((point) => !point.files?.length)}
+              loading={submitting}>
+              Upload &amp; Submit
+            </Button>
+          )}
+        </>
+      }
+    >
+      {error && <div className="manage-evidence-error" role="alert">{error}</div>}
+      {loading ? (
+        <div className="manage-evidence-loading">
+          <LoadingSpinner label="Loading evidence..." size="large" />
+        </div>
+      ) : points.length === 0 ? (
+        <p className="manage-evidence-empty">No Primary or Supplementary evidence points are configured for this control.</p>
+      ) : (
+        <div className="manage-evidence-layout manage-evidence-layout--readonly">
+          <aside className="manage-evidence-guide">
+            <h3 className="manage-evidence-guide-title">GUIDE</h3>
+            <div className="manage-evidence-guide-box">
+              {[[primary, "Primary Evidence"], [supplementary, "Supplementary Evidence"]].map(([group, label]) => (
+                group.length > 0 && (
+                  <section className="manage-evidence-section" key={label}>
+                    <h4 className="manage-evidence-section-title">{label}</h4>
+                    <ul className="manage-evidence-list">
+                      {group.map((point) => <li key={point.id}>{point.description}</li>)}
+                    </ul>
+                  </section>
+                )
+              ))}
+            </div>
+          </aside>
+          <div className="manage-evidence-uploads">
+            <h3 className="manage-evidence-uploads-title">UPLOADED DOCUMENTS</h3>
+            {points.map((point) => (
+              <section className="manage-evidence-review-point" key={point.id}>
+                <h4>{point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"} evidence</h4>
+                <p>{point.description}</p>
+                {point.files?.length ? point.files.map((file) => (
+                  <article className="manage-evidence-review-file" key={file.id}>
+                    <strong>{file.fileName || "Evidence file"}</strong>
+                    {file.description && <p>{file.description}</p>}
+                    {file.contentType?.startsWith("image/") ? (
+                      <img src={file.previewUrl} alt={file.fileName || "Evidence image"} />
+                    ) : file.contentType === "application/pdf" ? (
+                      <iframe title={`${file.fileName || "Evidence"} preview`} src={file.previewUrl} />
+                    ) : (
+                      <a href={file.previewUrl} target="_blank" rel="noreferrer">Open document</a>
+                    )}
+                  </article>
+                )) : <p className="manage-evidence-no-file">No files attached to this point.</p>}
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+      {isCollectorReview && !loading && points.some((point) => point.files?.length) && (
+        <label className="manage-evidence-review-acknowledgement">
+          <input
+            type="checkbox"
+            checked={evidenceReviewed}
+            onChange={(event) => {
+              setEvidenceReviewed(event.target.checked)
+              setError("")
+            }}
+            disabled={submitting}
+          />
+          <span>I have carefully read and reviewed all the evidence above before submitting it.</span>
+        </label>
+      )}
+    </Drawer>
   )
 }

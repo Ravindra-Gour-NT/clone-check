@@ -1,10 +1,33 @@
 import React, { useMemo, useState, useEffect } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { getControls } from "../../service/controlApi.js"
 import { getAllControlFamilies } from "../../service/ControlFamilyApi.js"
 import { getAllCriteria } from "../../service/trustCriteriaApi.js";
 import { getAllPolicies } from "../../service/policyApi.js";
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
+import { Button } from "../../components/button/Button.jsx"
+import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "./isms-dashboard.css"
+
+function getResponseList(response, resourceName) {
+  let value = response
+
+  while (value && !Array.isArray(value) && typeof value === "object") {
+    if (value.success === false) {
+      throw new Error(
+        value.message || value.error?.message || `Failed to load ${resourceName}.`
+      )
+    }
+    if (value.data === undefined || value.data === value) break
+    value = value.data
+  }
+
+  if (!Array.isArray(value)) {
+    throw new Error(`The ${resourceName} response was not a list.`)
+  }
+
+  return value
+}
 
 function BarChartIcon() {
   return (
@@ -50,16 +73,23 @@ function WarningIcon() {
   )
 }
 
-export function ISMSDashboardContent() {
+export function ISMSDashboardContent({ organizationName }) {
+  const isOrgAdmin = hasAnyRole(getAuthClaims(), "ORG_ADMIN")
   const [controlsData, setControlsData] = useState([])
   const [criteriaRef, setCriteriaRef] = useState([])
   const [policiesRef, setPoliciesRef] = useState([])
   const [familiesRef, setFamiliesRef] = useState([])
+  const [dashboardLoading, setDashboardLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
 
     const loadDashboardData = async () => {
+      setDashboardLoading(true)
+      setDashboardError("")
+
       try {
         const [controls, criteria, policies, families] = await Promise.all([
           getControls(),
@@ -70,13 +100,22 @@ export function ISMSDashboardContent() {
 
         if (cancelled) return
 
-        setControlsData(Array.isArray(controls) ? controls : controls?.data ?? [])
-        setCriteriaRef(criteria?.data ?? criteria ?? [])
-        setPoliciesRef(policies?.data ?? policies ?? [])
-        setFamiliesRef(families?.data ?? families ?? [])
-
+        setControlsData(getResponseList(controls, "controls"))
+        setCriteriaRef(getResponseList(criteria, "trust service criteria"))
+        setPoliciesRef(getResponseList(policies, "policies"))
+        setFamiliesRef(getResponseList(families, "control families"))
       } catch (e) {
         console.error("Dashboard load error:", e)
+        if (!cancelled) {
+          setDashboardError(
+            e?.response?.data?.message ??
+            e?.response?.data?.error?.message ??
+            e?.message ??
+            "Unable to load dashboard data."
+          )
+        }
+      } finally {
+        if (!cancelled) setDashboardLoading(false)
       }
     }
 
@@ -85,7 +124,7 @@ export function ISMSDashboardContent() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   const tscLookupFromRef = useMemo(() => {
     return Object.fromEntries((criteriaRef || []).map((c) => [c.trustServicesCriteriaId ?? c.id, c.name ?? c.title]))
@@ -108,6 +147,11 @@ export function ISMSDashboardContent() {
       totalFamilies: families.length,
       totalTSCs: criteria.length,
       totalPolicies: policies.length,
+      evidenceCompleted: controls.filter(
+        (control) =>
+          control.evidencePointCount > 0 &&
+          control.evidencePointsWithFileCount === control.evidencePointCount
+      ).length,
     }
   }, [controlsData, criteriaRef, familiesRef, policiesRef])
 
@@ -210,7 +254,11 @@ export function ISMSDashboardContent() {
   return (
     <div className="isms-dashboard">
       <div className="isms-dashboard__banner">
-        <h2 className="isms-dashboard__banner-title">ISMS Admin Dashboard</h2>
+        <h2 className="isms-dashboard__banner-title">
+          {organizationName
+            ? `${organizationName} Dashboard`
+            : "ISMS Admin Dashboard"}
+        </h2>
         <form className="isms-dashboard__banner-search-wrap" onSubmit={handleSearchSubmit}>
           <SearchIcon />
           <input
@@ -224,8 +272,21 @@ export function ISMSDashboardContent() {
         </form>
       </div>
 
-      <div className="isms-dashboard__metrics">
-        <div className="isms-dashboard__card">
+      {dashboardLoading ? (
+        <div className="isms-dashboard__load-state">
+          <LoadingSpinner label="Loading dashboard data..." size="large" />
+        </div>
+      ) : dashboardError ? (
+        <div className="isms-dashboard__load-state isms-dashboard__load-state--error" role="alert">
+          <p>{dashboardError}</p>
+          <Button onClick={() => setReloadKey((key) => key + 1)}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+      <>
+      <div className={`isms-dashboard__metrics${isOrgAdmin ? " isms-dashboard__metrics--org-admin" : ""}`}>
+        <Link to="/isms/controls" className="isms-dashboard__card isms-dashboard__metric-card">
           <div className="isms-dashboard__metric-title">Total Controls</div>
           <div className="isms-dashboard__metric-value">
             <span className="isms-dashboard__metric-number">{metrics.totalControls}</span>
@@ -234,33 +295,43 @@ export function ISMSDashboardContent() {
           <div className="isms-dashboard__metric-sub">
             Active: {metrics.activeControls} / Inactive: {metrics.inactiveControls}
           </div>
-        </div>
-        <div className="isms-dashboard__card">
+        </Link>
+        <Link to="/isms/control-families" className="isms-dashboard__card isms-dashboard__metric-card">
           <div className="isms-dashboard__metric-title">Control Families</div>
           <div className="isms-dashboard__metric-value">
             <span className="isms-dashboard__metric-number">{metrics.totalFamilies}</span>
           </div>
           <div className="isms-dashboard__metric-sub">Total Families</div>
-        </div>
-        <div className="isms-dashboard__card">
+        </Link>
+        <Link to="/isms/trust-service-criteria" className="isms-dashboard__card isms-dashboard__metric-card">
           <div className="isms-dashboard__metric-title">Trust service criteria</div>
           <div className="isms-dashboard__metric-value">
             <span className="isms-dashboard__metric-number">{metrics.totalTSCs}</span>
           </div>
           <div className="isms-dashboard__metric-sub">Total TSCs</div>
-        </div>
-        <div className="isms-dashboard__card">
+        </Link>
+        <Link to="/isms/policy-repository" className="isms-dashboard__card isms-dashboard__metric-card">
           <div className="isms-dashboard__metric-title">Policies</div>
           <div className="isms-dashboard__metric-value">
             <span className="isms-dashboard__metric-number">{metrics.totalPolicies}</span>
             <DocumentStackIcon />
           </div>
           <div className="isms-dashboard__metric-sub">Total Policies</div>
-        </div>
+        </Link>
+        {isOrgAdmin && (
+          <Link to="/isms/controls" className="isms-dashboard__card isms-dashboard__metric-card">
+            <div className="isms-dashboard__metric-title">Evidence Completed</div>
+            <div className="isms-dashboard__metric-value">
+              <span className="isms-dashboard__metric-number">{metrics.evidenceCompleted}</span>
+              <DocumentStackIcon />
+            </div>
+            <div className="isms-dashboard__metric-sub">Controls with all evidence attached</div>
+          </Link>
+        )}
       </div>
 
       <div className="isms-dashboard__charts">
-        <div className="isms-dashboard__card">
+        <div className="isms-dashboard__card isms-dashboard__panel-card">
           <h3 className="isms-dashboard__chart-title">Control Distribution by Family</h3>
           <div className="isms-dashboard__bar-chart">
             {distributionByFamily.length === 0 ? (
@@ -284,7 +355,7 @@ export function ISMSDashboardContent() {
             )}
           </div>
         </div>
-        <div className="isms-dashboard__card">
+        <div className="isms-dashboard__card isms-dashboard__panel-card">
           <h3 className="isms-dashboard__chart-title">Control Status</h3>
           <div className="isms-dashboard__donut-wrap">
             <svg className="isms-dashboard__donut-svg" viewBox="0 0 100 100" aria-hidden>
@@ -334,7 +405,7 @@ export function ISMSDashboardContent() {
       </div>
 
       <div className="isms-dashboard__bottom">
-        <div className="isms-dashboard__card">
+        <div className="isms-dashboard__card isms-dashboard__panel-card">
           <h3 className="isms-dashboard__chart-title">Recent Global Activity</h3>
           <ul className="isms-dashboard__activity-list">
             {activityList.length === 0 ? (
@@ -353,7 +424,7 @@ export function ISMSDashboardContent() {
             )}
           </ul>
         </div>
-        <div className="isms-dashboard__card isms-dashboard__card--warnings">
+        <div className="isms-dashboard__card isms-dashboard__card--warnings isms-dashboard__panel-card">
           <h3 className="isms-dashboard__chart-title">Global Warnings</h3>
           <div className="isms-dashboard__warnings-header">
             <WarningIcon />
@@ -367,6 +438,9 @@ export function ISMSDashboardContent() {
           </ul>
         </div>
       </div>
+      </>
+      )}
+
     </div>
   )
 }

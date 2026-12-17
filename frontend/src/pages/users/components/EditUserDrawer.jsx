@@ -44,8 +44,8 @@ export function EditUserDrawer({
           <Button variant="ghost" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onSubmit} disabled={loading}>
-            {loading ? "Saving…" : "Save Changes"}
+          <Button variant="primary" onClick={onSubmit} loading={loading}>
+            Save Changes
           </Button>
         </>
       }

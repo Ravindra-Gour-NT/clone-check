@@ -8,13 +8,13 @@
 // Which roles can each actor create?
 export const ROLE_CAN_CREATE = {
   ORG_ADMIN: [
-    "DEPT_HEAD",
+    "DEPARTMENT_HEAD",
     "EVIDENCE_COLLECTOR",
     "ORG_INTERNAL_AUDITOR",
     "DEPT_INTERNAL_AUDITOR",
     "EXTERNAL_AUDITOR",
   ],
-  DEPT_HEAD: ["EVIDENCE_COLLECTOR", "DEPT_INTERNAL_AUDITOR"],
+  DEPT_HEAD: ["EVIDENCE_COLLECTOR"],
 }
 
 // Roles allowed to access the Users Management page at all
@@ -24,7 +24,8 @@ export const ALLOWED_ROLES = ["ORG_ADMIN", "DEPT_HEAD"]
 export const ROLE_LABELS = {
   PORTAL_ADMIN: "Portal Admin",
   ORG_ADMIN: "Org Admin",
-  DEPT_HEAD: "Dept Head",
+  DEPT_HEAD: "Department Head",
+  DEPARTMENT_HEAD: "Department Head",
   EVIDENCE_COLLECTOR: "Evidence Collector",
   ORG_INTERNAL_AUDITOR: "Org Internal Auditor",
   DEPT_INTERNAL_AUDITOR: "Dept Internal Auditor",

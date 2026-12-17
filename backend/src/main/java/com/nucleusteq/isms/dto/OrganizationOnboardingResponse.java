@@ -6,11 +6,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import com.nucleusteq.isms.dto.project.ProjectResponse;
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class OrganizationOnboardingResponse {
+
+    private ProjectResponse allottedProject;
     private String message;
     private OrganizationInfo organization;
     private AddressInfo address;
@@ -68,5 +71,6 @@ public class OrganizationOnboardingResponse {
         private String lastName;
         private String email;
         private String role;
+        private Boolean isActive;
     }
 }

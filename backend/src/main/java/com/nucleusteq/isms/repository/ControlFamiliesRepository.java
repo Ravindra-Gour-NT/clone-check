@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Collection;
 
 public interface ControlFamiliesRepository
         extends JpaRepository<ControlFamilies, Long> {
@@ -31,6 +32,26 @@ LEFT JOIN FETCH cf.createdBy
 LEFT JOIN FETCH cf.updatedBy
 """)
     List<ControlFamilies> findAllWithAssociations();
+
+    @Query("""
+SELECT DISTINCT cf FROM ControlFamilies cf
+LEFT JOIN FETCH cf.policy
+LEFT JOIN FETCH cf.trustServicesCriteria
+LEFT JOIN FETCH cf.createdBy
+LEFT JOIN FETCH cf.updatedBy
+WHERE cf.controlFamilyId IN :ids
+""")
+    List<ControlFamilies> findByIdsWithAssociations(Collection<Long> ids);
+
+    @Query("""
+SELECT DISTINCT cf FROM ControlFamilies cf
+LEFT JOIN FETCH cf.policy
+LEFT JOIN FETCH cf.trustServicesCriteria
+LEFT JOIN FETCH cf.createdBy
+LEFT JOIN FETCH cf.updatedBy
+WHERE cf.policy.policyId IN :policyIds
+""")
+    List<ControlFamilies> findByPolicyIdsWithAssociations(Collection<Long> policyIds);
 
     @Query("""
 SELECT COUNT(c)

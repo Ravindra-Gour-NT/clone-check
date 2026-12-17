@@ -380,5 +380,12 @@
 
   .users-search-form .searchbar {
     flex: 1;
+    width: 100%;
+    max-width: 100%;
   }
+}
+.users-reactivation-note {
+  max-width: 190px;
+  color: var(--color-text-secondary, #475467);
+  font-size: 12px;
 }

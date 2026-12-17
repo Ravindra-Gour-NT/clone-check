@@ -70,7 +70,7 @@ export function ProtectedRoute({ children, allowedRoles }) {
     const allowed = allowedRoles.map(normalizeRole)
 
     if (!currentRole || !allowed.includes(currentRole)) {
-      return <Navigate to="/dashboard" replace />
+      return <Navigate to="/isms/dashboard" replace />
     }
   }
 

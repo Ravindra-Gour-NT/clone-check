@@ -10,11 +10,13 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
+@PreAuthorize("hasAnyRole('ADMIN', 'PORTAL_ADMIN')")
 @RequestMapping("/api/organizations")
 @RequiredArgsConstructor
 @Slf4j
@@ -45,6 +47,18 @@ public class OrganizationController {
                 organizationOnboardingService.getAllOrganizations();
 
         return ResponseEntity.ok(organizations);
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<OrganizationPageResponse> getOrganizationsPage(
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        OrganizationPageResponse response =
+                organizationOnboardingService.getOrganizationsPage(
+                        search, status, page, size);
+        return ResponseEntity.ok(response);
     }
 
     // Get organization by ID

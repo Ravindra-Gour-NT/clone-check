@@ -8,11 +8,13 @@ import com.nucleusteq.isms.utils.JwtTokenProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
+@PreAuthorize("hasAnyRole('ORG_ADMIN', 'PORTAL_ADMIN','DEPT_HEAD')")
 @RequestMapping("/api/trust-services-criteria")
 @RequiredArgsConstructor
 public class TrustServicesCriteriaController {
