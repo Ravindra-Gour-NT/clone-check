@@ -151,8 +151,6 @@ export function UsersContent() {
         searchQuery={searchQuery}
         canManageUsers={canManageUsers}
         canToggleUserStatus={canToggleUserStatus}
-        page={page}
-        pageSize={pageSize}
         onToggleStatus={handleToggleStatus}
         canReactivateUsers={currentRole === "ORG_ADMIN"}
         onRowDoubleClick={openProfileModal}

@@ -45,6 +45,13 @@
   text-align: left;
 }
 
+.login-field-error {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text-error);
+  margin-top: var(--space-8);
+  display: block;
+}
+
 .form-input {
   width: 100%;
   height: 46px;
@@ -127,7 +134,7 @@
   gap: var(--space-8);
   width: 100%;
   height: 46px;
-  background-color: var(--color-primary-100);
+  background-color: var(--color-primary-110);
   color: var(--color-white);
   border: none;
   padding: var(--space-12) var(--space-16);
@@ -142,7 +149,7 @@
 }
 
 .login-button:hover {
-  background-color: var(--color-primary-110);
+  background-color: var(--color-primary-120);
 }
 
 .divider {
@@ -179,7 +186,7 @@
 }
 
 .signup-link a {
-  color: var(--color-link);
+  color: var(--color-primary-110);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

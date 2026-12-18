@@ -378,7 +378,7 @@ export function AddControlModal({
         Cancel
       </Button>
       <Button variant="primary" onClick={handleSubmit} loading={loadingEdit || submitting}>
-        {submitting ? "Saving..." : isEdit ? "Save Changes" : "Add Control"}
+        {submitting ? (isEdit ? "Saving..." : "Creating...") : isEdit ? "Save Changes" : "Add Control"}
       </Button>
     </>
   )

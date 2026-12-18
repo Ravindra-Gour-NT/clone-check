@@ -262,16 +262,16 @@ function ISMS() {
     (item) => !item.allowedRoles || hasAnyRole(claims, ...item.allowedRoles)
   )
 
-  return (
+ return (
     <div className="dashboard-page isms-page">
-
+      <a className="skip-link" href="#isms-main">Skip to main content</a>
       <Header />
 
-      <div className={`isms-layout ${["my-tasks", "review-queue"].includes(activeSidebarKey) ? "isms-layout--full-height" : ""}`}>
+      <div className="isms-layout">
 
-        {/* Sidebar */}
         <aside className="isms-sidebar">
-          <ul className="isms-sidebar-nav">
+          <nav aria-label="ISMS sections">
+            <ul className="isms-sidebar-nav">
 
             {visibleSidebarItems
               .filter(
@@ -299,6 +299,7 @@ function ISMS() {
                     <Link
                       to={item.path}
                       className="isms-sidebar-link"
+                      aria-current={activeSidebarKey === item.key ? "page" : undefined}
                     >
                       <img
                         src={iconSrc}
@@ -313,11 +314,11 @@ function ISMS() {
                 )
               })}
 
-          </ul>
+            </ul>
+          </nav>
         </aside>
 
-        {/* Main content */}
-        <section className="isms-main">
+        <main className="isms-main" id="isms-main" tabIndex="-1">
 
           <Suspense fallback={<div className="isms-content-loading" role="status">Loading page...</div>}>
           {controlIdFromUrl ? (
@@ -374,7 +375,7 @@ function ISMS() {
           }
           </Suspense>
 
-        </section>
+        </main>
       </div>
     </div>
   )

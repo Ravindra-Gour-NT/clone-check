@@ -20,6 +20,7 @@ import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending
 
 const COLUMNS = [
   { id: "title", label: "Title" },
+  { id: "policyName", label: "Policy" },
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?criteria=${row.id}` },
   {
@@ -27,7 +28,7 @@ const COLUMNS = [
     label: "Status",
     renderCell: (_, row) => (
         <span
-            className={`controls-table-status-label controls-table-status-label--${
+            className={`table-status-badge table-status-badge--${
                 row.status ? "active" : "inactive"
             }`}
         >
@@ -37,7 +38,7 @@ const COLUMNS = [
   },
   { id: "createdDate", label: "Created Date", type: "date" },
   { id: "lastUpdated", label: "Last Updated Date", type: "date" },
-  { id: "_action", label: "Action", type: "action" },
+  { id: "_action", label: "Actions", type: "action" },
 ]
 
 const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdit: "" }
@@ -52,6 +53,7 @@ export function TrustServiceCriteriaContent() {
   const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [criteriaList, setCriteriaList] = useState([])
   const [policies, setPolicies] = useState([])
+  const [createPolicyId, setCreatePolicyId] = useState("")
 
   useEffect(() => {
     async function init() {
@@ -69,6 +71,11 @@ export function TrustServiceCriteriaContent() {
           lastUpdated: item.updatedAt,
           status: item.status === "ACTIVE",
           policyId: item.policyId,
+          policyName:
+            policyList.find(
+              (policy) =>
+                Number(policy.policyId ?? policy.id) === Number(item.policyId)
+            )?.name ?? (item.policyId != null ? "Policy unavailable" : "—"),
           createdBy: item.createdBy ?? null,
         })))
         const accessiblePolicies = policyList.map((policy) => ({
@@ -98,6 +105,9 @@ export function TrustServiceCriteriaContent() {
       lastUpdated: item.updatedAt,
       status: item.status === "ACTIVE",
       policyId: item.policyId,
+      policyName:
+        policies.find((policy) => Number(policy.id) === Number(item.policyId))?.name ??
+        (item.policyId != null ? "Policy unavailable" : "—"),
       createdBy: item.createdBy ?? null,
     }))
 
@@ -123,14 +133,14 @@ export function TrustServiceCriteriaContent() {
     const matchesSearch =
       !normalizedSearch ||
       (row.title || "").toLowerCase().includes(normalizedSearch) ||
-      (row.description || "").toLowerCase().includes(normalizedSearch)
+      (row.description || "").toLowerCase().includes(normalizedSearch) ||
+      (row.policyName || "").toLowerCase().includes(normalizedSearch)
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" ? row.status : !row.status)
     return matchesSearch && matchesStatus
   })
 
-  const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
   const canManageCriteria = (row) => {
@@ -153,10 +163,21 @@ export function TrustServiceCriteriaContent() {
   const creatablePolicies = policies.filter((policy) =>
     canCreateInPolicy(policy)
   )
+  const openCreateDrawer = () => {
+    setCreatePolicyId(
+      creatablePolicies.length === 1 ? String(creatablePolicies[0].id) : ""
+    )
+    setCreateDrawerOpen(true)
+  }
+  const visibleColumns = filteredCriteria.some(canManageCriteria)
+    ? COLUMNS
+    : COLUMNS.filter((column) => column.id !== "_action")
 
   const handleCreateCriteria = async ({ name, description }) => {
-    const policy = creatablePolicies[0]
-    if (!canCreateCatalog || !policy) return
+    const policy = creatablePolicies.find(
+      (item) => String(item.id) === createPolicyId
+    )
+    if (!canCreateCatalog || !policy) return false
     try {
       await createCriteria({
         policyId: Number(policy.id),
@@ -167,9 +188,11 @@ export function TrustServiceCriteriaContent() {
 
       setToastMessage("Trust Service Criteria created successfully.")
       setToastVisible(true)
+      return true
     } catch (err) {
       setToastMessage(getApiErrorMessage(err, "Could not create Trust Service Criteria."))
       setToastVisible(true)
+      return false
     }
   }
 
@@ -330,7 +353,7 @@ export function TrustServiceCriteriaContent() {
 
       <Table
         key={`${searchQuery}:${statusFilter}`}
-        columns={COLUMNS}
+        columns={visibleColumns}
         data={filteredCriteria}
         getRowId={(r) => r.id}
         totalLabel="Trust Service Criteria"
@@ -340,7 +363,9 @@ export function TrustServiceCriteriaContent() {
               <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
               <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
             </>
-          ) : null
+          ) : (
+            <span className="table-action-readonly">Read only</span>
+          )
         )}
       />
       {canCreateCatalog && (
@@ -349,11 +374,35 @@ export function TrustServiceCriteriaContent() {
           onClose={closeCreateDrawer}
           title="Create New Trust Service Criteria"
           submitButtonLabel="Create Trust Service Criteria"
+          loadingButtonLabel="Creating..."
           existingNames={criteriaList.map((r) => r.title)}
           onSubmit={handleCreateCriteria}
           nameLabel="Name"
           descriptionLabel="Description"
-        />
+          isAdditionalFieldsValid={creatablePolicies.some(
+            (policy) => String(policy.id) === createPolicyId
+          )}
+        >
+          <div className="drawer-field">
+            <label className="drawer-field-label" htmlFor="create-criteria-policy">
+              Policy <span className="modal-required">*</span>
+            </label>
+            <select
+              id="create-criteria-policy"
+              className="drawer-input"
+              value={createPolicyId}
+              onChange={(event) => setCreatePolicyId(event.target.value)}
+              aria-required="true"
+            >
+              <option value="">Select a Policy</option>
+              {creatablePolicies.map((policy) => (
+                <option key={policy.id} value={policy.id}>
+                  {policy.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </CreateEntityDrawer>
       )}
 
       <Drawer
@@ -365,7 +414,7 @@ export function TrustServiceCriteriaContent() {
             <Button variant="ghost" onClick={closeEditDrawer}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={handleSaveEdit}>
+            <Button variant="primary" onClick={handleSaveEdit} loadingLabel="Updating...">
               Save Changes
             </Button>
           </>
@@ -472,7 +521,7 @@ export function TrustServiceCriteriaContent() {
             ? `Deleting "${itemToDelete.title}" will affect ${itemToDelete.mappedControlCount} mapped control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}. This action cannot be undone.`
             : `Deleting "${itemToDelete.title}" is permanent and cannot be undone.`
           : ""}
-        reason={deleteForm.reasonForDeletion}
+          reason={deleteForm.reasonForDeletion}
         onReasonChange={(value) => handleDeleteFormChange("reasonForDeletion", value)}
         reasonError={deleteFormErrors.reasonForDeletion}
         reasonInputId="tsc-delete-reason"

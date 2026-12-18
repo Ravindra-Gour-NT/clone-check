@@ -1,3 +1,4 @@
+
 import React, {useEffect, useState } from "react"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
@@ -23,8 +24,8 @@ import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import { sortByCreatedAtDescending } from "../../utils/sortByCreatedAtDescending.js"
 
 const COLUMNS = [
-  { id: "id", label: "ID" },
   { id: "title", label: "Family" },
+  { id: "policyName", label: "Policy" },
   { id: "description", label: "Description" },
   { id: "mappedControlCount", label: "Mapped Controls", type: "link", linkHref: (row) => `/isms/controls?family=${row.id}` },
   {
@@ -32,7 +33,7 @@ const COLUMNS = [
     label: "Status",
     renderCell: (_, row) => (
         <span
-            className={`controls-table-status-label controls-table-status-label--${
+            className={`table-status-badge table-status-badge--${
                 row.status ? "active" : "inactive"
             }`}
         >
@@ -42,7 +43,7 @@ const COLUMNS = [
   },
   { id: "createdDate", label: "Created Date", type: "date" },
   { id: "lastUpdated", label: "Last Updated Date", type: "date" },
-  { id: "_action", label: "Action", type: "action" },
+  { id: "_action", label: "Actions", type: "action" },
 ]
 
 const EDIT_FORM_EMPTY = { title: "", description: "", status: true, reasonForEdit: "" }
@@ -57,6 +58,7 @@ export function ControlFamiliesContent() {
   const canCreateCatalog = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN", "ORG_ADMIN", "DEPT_HEAD")
   const [familiesList, setFamiliesList] = useState([])
   const [policies, setPolicies] = useState([])
+  const [createPolicyId, setCreatePolicyId] = useState("")
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false)
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [editingFamily, setEditingFamily] = useState(null)
@@ -77,14 +79,14 @@ export function ControlFamiliesContent() {
     const matchesSearch =
       !normalizedSearch ||
       (row.title || "").toLowerCase().includes(normalizedSearch) ||
-      (row.description || "").toLowerCase().includes(normalizedSearch)
+      (row.description || "").toLowerCase().includes(normalizedSearch) ||
+      (row.policyName || "").toLowerCase().includes(normalizedSearch)
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" ? row.status : !row.status)
     return matchesSearch && matchesStatus
   })
 
-  const openCreateDrawer = () => setCreateDrawerOpen(true)
   const closeCreateDrawer = () => setCreateDrawerOpen(false)
 
   useEffect(() => {
@@ -103,6 +105,11 @@ export function ControlFamiliesContent() {
           createdDate: family.createdAt,
           lastUpdated: family.updatedAt,
           policyId: family.policyId,
+          policyName:
+            policyList.find(
+              (policy) =>
+                Number(policy.policyId ?? policy.id) === Number(family.policyId)
+            )?.name ?? (family.policyId != null ? "Policy unavailable" : "—"),
           createdBy: family.createdBy ?? null,
         })))
         const accessiblePolicies = policyList.map((policy) => ({
@@ -134,6 +141,9 @@ export function ControlFamiliesContent() {
       createdDate: f.createdAt,
       lastUpdated: f.updatedAt,
       policyId: f.policyId,
+      policyName:
+        policies.find((policy) => Number(policy.id) === Number(f.policyId))?.name ??
+        (f.policyId != null ? "Policy unavailable" : "—"),
       createdBy: f.createdBy ?? null,
     }))
 
@@ -160,10 +170,21 @@ export function ControlFamiliesContent() {
   const creatablePolicies = policies.filter((policy) =>
     canCreateInPolicy(policy)
   )
+  const openCreateDrawer = () => {
+    setCreatePolicyId(
+      creatablePolicies.length === 1 ? String(creatablePolicies[0].id) : ""
+    )
+    setCreateDrawerOpen(true)
+  }
+  const visibleColumns = filteredFamilies.some(canManageFamily)
+    ? COLUMNS
+    : COLUMNS.filter((column) => column.id !== "_action")
 
   const handleCreateFamily = async ({ name, description }) => {
-    const policy = creatablePolicies[0]
-    if (!canCreateCatalog || !policy) return
+    const policy = creatablePolicies.find(
+      (item) => String(item.id) === createPolicyId
+    )
+    if (!canCreateCatalog || !policy) return false
     try {
       await createControlFamily({
         policyId: Number(policy.id),
@@ -172,10 +193,13 @@ export function ControlFamiliesContent() {
       })
       await loadFamilies()
       setToastMessage("Control family created successfully.")
+      setToastVisible(true)
+      return true
     } catch (error) {
       setToastMessage(error?.response?.data?.message || "Could not create control family.")
+      setToastVisible(true)
+      return false
     }
-    setToastVisible(true)
   }
 
   const openEditDrawer = (row) => {
@@ -331,7 +355,7 @@ export function ControlFamiliesContent() {
 
       <Table
         key={`${searchQuery}:${statusFilter}`}
-        columns={COLUMNS}
+        columns={visibleColumns}
         data={filteredFamilies}
         getRowId={(r) => r.id}
         totalLabel="Control Families"
@@ -341,7 +365,9 @@ export function ControlFamiliesContent() {
               <Button variant="icon" icon={iconPencil} aria-label="Edit" onClick={() => openEditDrawer(row)} />
               <Button variant="icon" icon={iconTrash} aria-label="Delete" onClick={() => openDeleteDrawer(row)} />
             </>
-          ) : null
+          ) : (
+            <span className="table-action-readonly">Read only</span>
+          )
         )}
       />
       {canCreateCatalog && (
@@ -350,11 +376,35 @@ export function ControlFamiliesContent() {
           onClose={closeCreateDrawer}
           title="Create New Control Family"
           submitButtonLabel="Create Control Family"
+          loadingButtonLabel="Creating..."
           existingNames={familiesList.map((r) => r.title)}
           onSubmit={handleCreateFamily}
           nameLabel="Name"
           descriptionLabel="Description"
-        />
+          isAdditionalFieldsValid={creatablePolicies.some(
+            (policy) => String(policy.id) === createPolicyId
+          )}
+        >
+          <div className="drawer-field">
+            <label className="drawer-field-label" htmlFor="create-family-policy">
+              Policy <span className="modal-required">*</span>
+            </label>
+            <select
+              id="create-family-policy"
+              className="drawer-input"
+              value={createPolicyId}
+              onChange={(event) => setCreatePolicyId(event.target.value)}
+              aria-required="true"
+            >
+              <option value="">Select a Policy</option>
+              {creatablePolicies.map((policy) => (
+                <option key={policy.id} value={policy.id}>
+                  {policy.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </CreateEntityDrawer>
       )}
 
       <Drawer
@@ -366,7 +416,7 @@ export function ControlFamiliesContent() {
             <Button variant="ghost" onClick={closeEditDrawer}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={handleSaveEdit}>
+            <Button variant="primary" onClick={handleSaveEdit} loadingLabel="Updating...">
               Save Changes
             </Button>
           </>
@@ -379,17 +429,6 @@ export function ControlFamiliesContent() {
                 This Family is mapped to {mappedCount} Control{mappedCount !== 1 ? "s" : ""}. Renaming may affect audit reports.
               </div>
             )}
-
-            <div className="drawer-field-group-label">Control ID</div>
-            <div className="drawer-field" style={{ marginBottom: "var(--space-20)" }}>
-              <input
-                type="text"
-                className="drawer-input drawer-field-readonly"
-                value={editingFamily.id}
-                readOnly
-                aria-readonly="true"
-              />
-            </div>
 
             <div className={`drawer-field ${editForm.title ? "drawer-field--float" : ""}`}>
               <label className="drawer-field-label" htmlFor="edit-family-name">
@@ -481,9 +520,9 @@ export function ControlFamiliesContent() {
         description={itemToDelete
           ? itemToDelete.mappedControlCount != null && itemToDelete.mappedControlCount > 0
             ? `Deleting "${itemToDelete.title}" will unmap ${itemToDelete.mappedControlCount} control${itemToDelete.mappedControlCount !== 1 ? "s" : ""}.`
-            : `Deleting "${itemToDelete.title}" will remove it permanently.`
-          : ""}
-        reason={deleteForm.reasonForDeletion}
+            : `Deleting "${itemToDelete.title}" will remove it permanently. This action cannot be undone.`
+            : ""}
+            reason={deleteForm.reasonForDeletion}
         onReasonChange={(value) => handleDeleteFormChange("reasonForDeletion", value)}
         reasonError={deleteFormErrors.reasonForDeletion}
         reasonInputId="control-family-delete-reason"

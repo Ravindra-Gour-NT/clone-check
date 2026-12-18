@@ -15,6 +15,16 @@
   font-weight: var(--font-weight-medium);
   cursor: pointer;
   white-space: nowrap;
+  min-height: 2.5rem;
+  transition:
+    background-color var(--transition-fast) ease,
+    border-color var(--transition-fast) ease,
+    color var(--transition-fast) ease;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn--hover-lift {
@@ -36,7 +46,7 @@
   color: var(--color-white);
 }
 
-.btn--primary:hover {
+.btn--primary:hover:not(:disabled) {
   background: var(--color-primary-100);
 }
 
@@ -47,7 +57,7 @@
   color: var(--color-white);
 }
 
-.btn--save:hover {
+.btn--save:hover:not(:disabled) {
   background: var(--color-primary-100);
 }
 
@@ -59,7 +69,7 @@
   border: 1px solid var(--color-border-light);
 }
 
-.btn--secondary:hover {
+.btn--secondary:hover:not(:disabled) {
   background: var(--color-secondary-05);
 }
 
@@ -71,7 +81,7 @@
   border: 1px solid transparent;
 }
 
-.btn--ghost:hover {
+.btn--ghost:hover:not(:disabled) {
   background: var(--color-primary-05);
   border-color: var(--color-border-light);
 }
@@ -94,9 +104,11 @@
 
 /* Icon (table actions) */
 .btn--icon {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
   padding: 0;
+  min-height: 2.5rem;
+  min-width: 2.5rem;
   min-width: auto;
   background: none;
   color: var(--color-primary-110);
@@ -116,9 +128,11 @@
 
 /* Close (modal X) */
 .btn--close {
-  width: 2rem;
-  height: 2rem;
+  width: 2.5rem;
+  height: 2.5rem;
   padding: 0;
+  min-height: 2.5rem;
+  min-width: 2.5rem;
   min-width: auto;
   background: none;
   font-size: var(--font-size-10xl);
@@ -134,8 +148,8 @@
 
 /* Pagination page */
 .btn--page {
-  min-width: 2rem;
-  height: 2rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
   padding: 0 var(--space-8);
   border: 1px solid var(--color-border-light);
   background: var(--color-white);

@@ -14,7 +14,7 @@ const UNIQUE_NAME_ERROR = "This name is already in use."
  * @param {() => void} onClose
  * @param {{ id: string, name: string, description: string, status: string | boolean }} policy - Policy being edited
  * @param {string[]} existingNames - Other policy names (exclude current) for unique validation
- * @param {(data: { name: string, description: string, status: boolean }) => void} onSubmit
+ * @param {(data: { name: string, description: string, status: boolean }) => Promise<boolean | void>} onSubmit
  */
 export function EditPolicyDrawer({
   open,
@@ -33,6 +33,7 @@ export function EditPolicyDrawer({
     status: isActive,
   })
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
   const nameInputRef = useRef(null)
 
   useEffect(() => {
@@ -67,8 +68,8 @@ export function EditPolicyDrawer({
   const isDescriptionFilled = descriptionTrim.length > 0
   const isFormValid = isNameFilled && !isDuplicateName && isDescriptionFilled
 
-  const handleSubmit = () => {
-    if (!isFormValid) return
+  const handleSubmit = async () => {
+    if (!isFormValid || submitting) return
     const err = {}
     const titleError = validateTitle(form.name)
     if (titleError) err.name = titleError
@@ -77,12 +78,22 @@ export function EditPolicyDrawer({
     if (descError) err.description = descError
     setErrors(err)
     if (Object.keys(err).length > 0) return
-    onSubmit({
-      name: nameTrim,
-      description: descriptionTrim,
-      status: form.status,
-    })
-    onClose()
+    setSubmitting(true)
+    let succeeded
+    try {
+      succeeded = await onSubmit({
+        name: nameTrim,
+        description: descriptionTrim,
+        status: form.status,
+      })
+    } finally {
+      setSubmitting(false)
+    }
+    if (succeeded !== false) onClose()
+  }
+
+  const handleClose = () => {
+    if (!submitting) onClose()
   }
 
   if (!policy) return null
@@ -90,14 +101,20 @@ export function EditPolicyDrawer({
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title="Edit Policy"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={handleClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid}>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={!isFormValid || submitting}
+            loading={submitting}
+            loadingLabel="Updating..."
+          >
             Save Changes
           </Button>
         </>
@@ -114,6 +131,7 @@ export function EditPolicyDrawer({
           className={`drawer-input ${nameError ? "drawer-field--error" : ""}`}
           value={form.name}
           onChange={(e) => handleChange("name", e.target.value)}
+          disabled={submitting}
           placeholder=" "
           aria-required="true"
           aria-invalid={!!nameError}
@@ -135,6 +153,7 @@ export function EditPolicyDrawer({
           className={`drawer-input drawer-textarea ${errors.description ? "drawer-field--error" : ""}`}
           value={form.description}
           onChange={(e) => handleChange("description", e.target.value)}
+          disabled={submitting}
           placeholder=" "
           rows={3}
           aria-required="true"
@@ -156,7 +175,7 @@ export function EditPolicyDrawer({
         >
           {form.status ? "Active" : "Inactive"}
         </span>
-        <Toggle checked={form.status} onChange={(active) => handleChange("status", active)} variant="primary" />
+        <Toggle checked={form.status} onChange={(active) => handleChange("status", active)} variant="primary" disabled={submitting} />
       </div>
     </Drawer>
   )

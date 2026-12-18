@@ -3,6 +3,7 @@
    ==================================== */
 
 .toggle {
+  position: relative;
   width: 2.5rem;
   height: 1.25rem;
   border: none;
@@ -20,6 +21,30 @@
   background: var(--color-border-muted);
   position: relative;
   transition: background var(--transition-base);
+}
+
+.toggle__spinner {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 2px solid var(--color-white);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: toggle-spin 0.7s linear infinite;
+  transform: translate(-50%, -50%);
+}
+
+.toggle--pending .toggle__track::after {
+  opacity: 0.35;
+}
+
+@keyframes toggle-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
 }
 
 .toggle__track::after {
@@ -46,6 +71,13 @@
 .toggle:disabled {
   cursor: wait;
   opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle__spinner,
+  .toggle__track::after {
+    transition: none;
+  }
 }
 
 .toggle--success .toggle__track {

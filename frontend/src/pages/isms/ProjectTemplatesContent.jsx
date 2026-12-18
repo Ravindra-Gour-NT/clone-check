@@ -208,11 +208,12 @@ export function ProjectTemplatesContent() {
                         <Toggle
                           checked={Boolean(template.isActive)}
                           onChange={() => handleToggleStatus(template)}
+                          loading={statusChangingId === template.id}
                           ariaLabel={`${template.isActive ? "Deactivate" : "Activate"} ${template.name}`}
                           disabled={statusChangingId === template.id}
                         />
                         <span className={template.isActive ? "template-status-label is-active" : "template-status-label"}>
-                          {template.isActive ? "Active" : "Inactive"}
+                          {statusChangingId === template.id ? "Updating..." : template.isActive ? "Active" : "Inactive"}
                         </span>
                       </div>
                     </td>

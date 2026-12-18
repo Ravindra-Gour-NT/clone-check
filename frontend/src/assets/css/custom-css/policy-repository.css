@@ -11,6 +11,14 @@
   margin-bottom: var(--space-20);
 }
 
+.policy-card--linked{
+  border-color: var(--color-primary-110);
+  box-shadow: 0 0 0 3px var(--color-primary-05);
+  outline: 2px solid var(--color-primary-05);
+  outline-offset: -2px;
+  scroll-margin: var(--space-16);
+}
+
 .policy-repository-header .tsc-header-actions {
   display: flex;
   flex-wrap: wrap;
@@ -193,4 +201,17 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
+}
+
+
+@media (max-width: 640px) {
+  .policy-repository-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .policy-repository-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }

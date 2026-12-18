@@ -1,3 +1,4 @@
+CreateEntityDrawer 
 import React, { useState, useEffect, useRef } from "react"
 import { Drawer } from "../drawer/Drawer.jsx"
 import { Button } from "../button/Button.jsx"
@@ -16,9 +17,12 @@ const UNIQUE_NAME_ERROR = "This name is already in use."
  * @param {string} title - e.g. "Create New Control Family"
  * @param {string} submitButtonLabel - e.g. "Create Control Family"
  * @param {string[]} existingNames - Names already in use (for real-time unique validation)
- * @param {(data: { name: string, description: string, status: boolean, creationNote: string }) => void} onSubmit
+ * @param {(data: { name: string, description: string, status: boolean, creationNote: string }) => Promise<boolean | void>} onSubmit
  * @param {string} [nameLabel="Name"]
  * @param {string} [descriptionLabel="Description"]
+ * @param {string} [loadingButtonLabel="Creating..."]
+ * @param {React.ReactNode} [children] - Optional additional fields
+ * @param {boolean} [isAdditionalFieldsValid=true] - Additional-field validity for submit
  */
 export function CreateEntityDrawer({
   open,
@@ -29,9 +33,13 @@ export function CreateEntityDrawer({
   onSubmit,
   nameLabel = "Name",
   descriptionLabel = "Description",
+  loadingButtonLabel = "Creating...",
+  children,
+  isAdditionalFieldsValid = true,
 }) {
   const [form, setForm] = useState(FORM_EMPTY)
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
   const nameInputRef = useRef(null)
 
   useEffect(() => {
@@ -55,10 +63,14 @@ export function CreateEntityDrawer({
   const descriptionTrim = (form.description || "").trim()
   const isNameFilled = nameTrim.length > 0
   const isDescriptionFilled = descriptionTrim.length > 0
-  const isFormValid = isNameFilled && !isDuplicateName && isDescriptionFilled
+  const isFormValid =
+    isNameFilled &&
+    !isDuplicateName &&
+    isDescriptionFilled &&
+    isAdditionalFieldsValid
 
-  const handleSubmit = () => {
-    if (!isFormValid) return
+  const handleSubmit = async () => {
+    if (!isFormValid || submitting) return
     const err = {}
     const nameError = validateTitle(form.name)
     if (nameError) err.name = nameError
@@ -67,26 +79,41 @@ export function CreateEntityDrawer({
     if (descError) err.description = descError
     setErrors(err)
     if (Object.keys(err).length > 0) return
-    onSubmit({
-      name: nameTrim,
-      description: descriptionTrim,
-      status: form.status,
-      creationNote: (form.creationNote || "").trim(),
-    })
-    onClose()
+    setSubmitting(true)
+    try {
+      const succeeded = await onSubmit({
+        name: nameTrim,
+        description: descriptionTrim,
+        status: form.status,
+        creationNote: (form.creationNote || "").trim(),
+      })
+      if (succeeded !== false) onClose()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleClose = () => {
+    if (!submitting) onClose()
   }
 
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title={title}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={handleClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!isFormValid}>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={!isFormValid || submitting}
+            loading={submitting}
+            loadingLabel={loadingButtonLabel}
+          >
             {submitButtonLabel}
           </Button>
         </>
@@ -115,6 +142,8 @@ export function CreateEntityDrawer({
           </span>
         )}
       </div>
+
+      {children}
 
       <div className={`drawer-field ${form.description ? "drawer-field--float" : ""}`}>
         <label className="drawer-field-label" htmlFor="create-entity-description">
@@ -159,7 +188,7 @@ export function CreateEntityDrawer({
           className="drawer-input drawer-textarea"
           value={form.creationNote}
           onChange={(e) => handleChange("creationNote", e.target.value)}
-          placeholder=" "
+          placeholder="Enter creation note (optional)"
           rows={2}
           aria-label="Creation note (optional)"
         />

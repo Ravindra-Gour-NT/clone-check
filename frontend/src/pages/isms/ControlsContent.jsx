@@ -316,6 +316,11 @@ export function ControlsContent() {
     [apiCriteria]
   )
 
+  const policyLookup = useMemo(
+    () => Object.fromEntries(apiPolicies.map((policy) => [policy.id, policy.name])),
+    [apiPolicies]
+  )
+
   const summaryStats = useMemo(() => {
     let active = 0
     let inactive = 0
@@ -335,12 +340,19 @@ export function ControlsContent() {
       if (!q) return true
       const familyName = familyLookup[c.familyId] ?? ""
       const tscName = tscLookup[c.tscId] ?? ""
+      const policyName = policyLookup[c.policyId] ?? ""
       const projectsText = (c.projectNames || []).join(" ")
-      return [c.controlCode, c.title, c.description, familyName, tscName, projectsText].some(
-        (field) => String(field || "").toLowerCase().includes(q)
-      )
+      return [
+        c.controlCode,
+        c.title,
+        c.description,
+        familyName,
+        tscName,
+        policyName,
+        projectsText,
+      ].some((field) => String(field || "").toLowerCase().includes(q))
     })
-  }, [controlsList, searchQuery, statusFilter, familyFilter, familyLookup, tscLookup])
+  }, [controlsList, searchQuery, statusFilter, familyFilter, familyLookup, tscLookup, policyLookup])
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 || statusFilter !== "all" || familyFilter !== "all"
@@ -605,6 +617,7 @@ export function ControlsContent() {
             data={paginatedControls}
             familyLookup={familyLookup}
             tscLookup={tscLookup}
+            policyLookup={policyLookup}
             onEdit={openEditDrawer}
             onManageEvidence={openManageEvidenceDrawer}
             onDelete={openDeleteDrawer}
@@ -670,7 +683,7 @@ export function ControlsContent() {
         title={itemToDelete ? `Delete "${itemToDelete.title}"?` : "Delete Control"}
         description={
           itemToDelete
-            ? `Deleting "${itemToDelete.title}" (${itemToDelete.controlCode ?? itemToDelete.id}) will permanently remove this control. This action cannot be undone.`
+            ? `Deleting "${itemToDelete.title}" will permanently remove this control. This action cannot be undone.`
             : ""
         }
         reason={deleteForm.reasonForDeletion}

@@ -35,6 +35,7 @@ export function DeleteConfirmationModal({
             variant="danger"
             onClick={onConfirm}
             disabled={confirmDisabled}
+            loadingLabel="Deleting..."
           >
             Delete
           </Button>

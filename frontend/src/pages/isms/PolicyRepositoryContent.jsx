@@ -1,5 +1,6 @@
-import React, {useMemo, useState, useEffect } from "react"
-import { Link } from "react-router-dom"
+
+import React, {useMemo, useState, useEffect, useRef } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/policy-repository.css"
 import { Button } from "../../components/button/Button.jsx"
@@ -28,6 +29,10 @@ import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import { getApiErrorMessage } from "../../utils/apiError.js"
 
 export function PolicyRepositoryContent() {
+  const [searchParams] = useSearchParams()
+  const focusedPolicyId = searchParams.get("policyId")
+  const focusedPolicyCardRef = useRef(null)
+  const focusedPolicyRef = useRef(null)
   const dialog = useDialog()
   const claims = getAuthClaims()
   const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
@@ -81,6 +86,25 @@ export function PolicyRepositoryContent() {
 
         fetchPolicies();
     }, []);
+
+    useEffect(() => {
+      if (
+        !focusedPolicyId ||
+        policiesLoading ||
+        !focusedPolicyCardRef.current ||
+        focusedPolicyRef.current === focusedPolicyId
+      ) {
+        return
+      }
+
+      focusedPolicyRef.current = focusedPolicyId
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      focusedPolicyCardRef.current.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "center",
+      })
+      focusedPolicyCardRef.current.focus({ preventScroll: true })
+    }, [filteredPolicies, focusedPolicyId, policiesLoading])
 
     const loadPolicies = async ({ showLoading = true } = {}) => {
       if (showLoading) setPoliciesLoading(true)
@@ -274,7 +298,7 @@ export function PolicyRepositoryContent() {
     }
 
   const handleEditPolicy = async (updated) => {
-    if (!editingPolicy || !canManagePolicy(editingPolicy)) return
+    if (!editingPolicy || !canManagePolicy(editingPolicy)) return false
       try {
         // version handling on each update or edit
           const newVersion = incrementVersion(editingPolicy.version)
@@ -289,11 +313,12 @@ export function PolicyRepositoryContent() {
           setToastMessage("Policy updated successfully.")
           setToastType("success")
           setToastVisible(true)
-          closeEditDrawer()
+          return true
       } catch (err) {
           setToastMessage("Operation failed")
           setToastType("error")
           setToastVisible(true)
+          return false
       }
   }
   const canManagePolicy = (policy) => {
@@ -452,7 +477,12 @@ export function PolicyRepositoryContent() {
       ) : (
         <div className="policy-repository-grid">
           {filteredPolicies.map((policy) => (
-          <article key={policy.id} className="policy-card">
+          <article
+            key={policy.id}
+            ref={String(policy.id) === focusedPolicyId ? focusedPolicyCardRef : undefined}
+            className={`policy-card ${String(policy.id) === focusedPolicyId ? "policy-card--linked" : ""}`}
+            tabIndex={String(policy.id) === focusedPolicyId ? -1 : undefined}
+          >
             <div className="policy-card-header">
                 <button
                   type="button"
@@ -472,7 +502,7 @@ export function PolicyRepositoryContent() {
             <p className="policy-card-description">{policy.description}</p>
             <p className="policy-card-date">
               {policy.createdAt ? (
-                <DateDisplay value={policy.createdAt} prefix="Uploaded: " />
+                <DateDisplay value={policy.createdAt} prefix="Created: " />
               ) : policy.updatedAt ? (
                 <DateDisplay value={policy.updatedAt} prefix="Last updated: " />
               ) : (
@@ -495,25 +525,24 @@ export function PolicyRepositoryContent() {
                   {isPolicyActive(policy) ? "Active" : "Inactive"}
                 </span>
               </div>
-              <div className="policy-card-actions">
-                {canManagePolicy(policy) && (
-                  <>
-                    <Button
-                      variant="icon"
-                      icon={iconPencil}
-                      aria-label="Edit Policy"
-                      onClick={() => openEditDrawer(policy)}
-                    />
-                    <Button
-                      variant="icon"
-                      icon={iconTrash}
-                      aria-label="Delete Policy"
-                      onClick={() => openDeleteDrawer(policy)}
-                      title={isDeleteDisabled(policy) ? "Cannot delete: policy is Active and mapped to controls." : "Delete policy"}
-                    />
-                  </>
-                )}
-              </div>
+              {canManagePolicy(policy) && (
+                <div className="policy-card-actions">
+                  <Button
+                    variant="icon"
+                    icon={iconPencil}
+                    aria-label="Edit Policy"
+                    onClick={() => openEditDrawer(policy)}
+                  />
+                  <Button
+                  variant="icon"
+                  icon={iconTrash}
+                  aria-label="Delete Policy"
+                  onclick={() => openDeleteDrawer(policy)}
+                  title={isDeleteDisabled(policy) ? "Cannot delete active policy mapped to controls" : "Delete Policy"}
+                  disabled={isDeleteDisabled(policy)}
+                  />
+                </div>
+              )}
             </div>
           </article>
           ))}
@@ -522,3 +551,4 @@ export function PolicyRepositoryContent() {
     </div>
   )
 }
+        

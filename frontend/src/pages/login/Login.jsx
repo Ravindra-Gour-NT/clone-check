@@ -78,13 +78,17 @@ function Login() {
         <form onSubmit={handleSubmit} noValidate>
           <div className="form-group">
             <div className="input-container">
+              <label className="sr-only" htmlFor="login-email">Email</label>
               <input
+                id="login-email"
                 type="email"
                 className={`form-input ${emailError ? "error" : ""}`}
-                placeholder={emailError || "Email"}
+                placeholder="Email"
                 value={formData.email}
                 onChange={(e) => handleChange("email", e.target.value)}
                 autoComplete="email"
+                aria-invalid={Boolean(emailError)}
+                aria-describedby={emailError ? "login-email-error" : undefined}
               />
               {emailError && (
                 <span className="warning-icon error" aria-hidden>
@@ -92,17 +96,26 @@ function Login() {
                 </span>
               )}
             </div>
+            {emailError && (
+              <span id="login-email-error" className="login-field-error" role="alert">
+                {emailError}
+              </span>
+            )}
           </div>
 
           <div className="form-group">
             <div className="password-input-container">
+              <label className="sr-only" htmlFor="login-password">Password</label>
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 className={`form-input ${passwordError ? "error" : ""}`}
-                placeholder={passwordError || "Password"}
+                placeholder="Password"
                 value={formData.password}
                 onChange={(e) => handleChange("password", e.target.value)}
                 autoComplete="current-password"
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={passwordError ? "login-password-error" : undefined}
               />
               <button
                 type="button"
@@ -113,6 +126,11 @@ function Login() {
                 <img src={showPassword ? iconEyeSlash : iconEye} alt="" className="eye-icon" aria-hidden="true" />
               </button>
             </div>
+            {passwordError && (
+              <span id="login-password-error" className="login-field-error" role="alert">
+                {passwordError}
+              </span>
+            )}
           </div>
 
           <button

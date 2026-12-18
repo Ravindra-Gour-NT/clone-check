@@ -22,8 +22,6 @@ import { ROLE_LABELS } from "../constants/usersConstants.js"
  * @param {string}   props.searchQuery        - Active search query (for empty message)
  * @param {boolean}  props.canManageUsers     - Whether to show status toggle
  * @param {Function} props.canToggleUserStatus - Whether this actor can change this user's status
- * @param {number}   props.page               - Current 1-based page (for row numbering)
- * @param {number}   props.pageSize           - Items per page (for row numbering)
  * @param {Function} props.onToggleStatus     - (user) => void
  * @param {boolean} props.canReactivateUsers  - Whether the actor can reactivate accounts
  * @param {Function} [props.onRowDoubleClick] - (user) => void (triggered to open user profile modal)
@@ -36,8 +34,6 @@ export function UsersTable({
   canManageUsers,
   canToggleUserStatus,
   canReactivateUsers,
-  page,
-  pageSize,
   onToggleStatus,
   onRowDoubleClick,
 }) {
@@ -88,14 +84,14 @@ export function UsersTable({
     )
   }
 
-  const pageOffset = (page - 1) * pageSize
+  
 
   return (
     <div className="users-table-wrap">
       <table className="users-table" aria-label="Users list">
         <thead>
           <tr>
-            <th>S.No.</th>
+            
             <th>Name</th>
             <th>Email</th>
             <th>Role</th>
@@ -104,7 +100,7 @@ export function UsersTable({
           </tr>
         </thead>
         <tbody>
-          {users.map((user, index) => {
+          {users.map((user) => {
             const isActive = user.status === "ACTIVE"
             const userRoles = getUserRoles(user)
 
@@ -120,8 +116,7 @@ export function UsersTable({
                 onTouchEnd={(e) => handleRowClick(e, user)}
                 title="Double-click row (or click user name) to view profile details"
               >
-                {/* Serial number — sequential across pages (e.g. 1, 2, 3...) */}
-                <td>{pageOffset + index + 1}</td>
+                
 
                 {/* Name — avatar + full name button */}
                 <td>

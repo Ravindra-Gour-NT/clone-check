@@ -184,7 +184,7 @@ function getOrganizationErrorDetails(error, row) {
     error?.message ||
     "Unable to load organization details."
 
-  const orgName = row?.name ?? row?.organization?.name ?? `Organization #${row?.id ?? ""}`
+  const orgName = row?.name ?? row?.organization?.name ?? `Unnamed Organization`
 
   // Handle missing or not-yet-activated Org Admin
   if (/organization admin not found/i.test(detailMessage)) {
@@ -607,7 +607,6 @@ export function OrganizationsContent() {
   }
 
   const columns = [
-    { id: "id", label: "ID" },
     {
       id: "name",
       label: "Organization",
@@ -616,7 +615,7 @@ export function OrganizationsContent() {
           className="organizations-name-link"
           to={`/isms/organizations/${row.id}`}
         >
-          {row.name ?? row.organization?.name ?? `Organization #${row.id}`}
+          {row.name ?? row.organization?.name ?? `Unnamed Organization`}
         </Link>
       ),
     },
@@ -876,9 +875,6 @@ export function OrganizationProfileContent({ organizationId }) {
         </Link>
         <div>
           <h2 className="tsc-title">{name || "Organization Profile"}</h2>
-          <p className="organizations-subtitle">
-            Organization #{organization.id} · {planType || "No plan"}
-          </p>
         </div>
         <span className={`org-list-status org-list-status--${status.toLowerCase()}`}>
           {status}
@@ -889,9 +885,7 @@ export function OrganizationProfileContent({ organizationId }) {
         <section className="organizations-profile-card">
           <h3>Organization Details</h3>
           <Detail label="Name" value={name} />
-          <Detail label="Organization ID" value={organization.id} />
           <Detail label="Plan Type" value={planType} />
-          <Detail label="Status" value={status} />
           <Detail label="Created At" value={formatOrganizationDate(organization.createdAt ?? organization.organization?.createdAt)} />
           <Detail label="Updated At" value={formatOrganizationDate(organization.updatedAt ?? organization.organization?.updatedAt)} />
         </section>

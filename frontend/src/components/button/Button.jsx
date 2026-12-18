@@ -1,4 +1,5 @@
-import React from "react"
+Button.jsx
+import React, { useState } from "react"
 import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import "./button.css"
 
@@ -9,6 +10,7 @@ import "./button.css"
  * @param {string} [className]
  * @param {React.ReactNode} [children]
  * @param {boolean} [loading] - Show a spinner and disable the button
+ * @param {string} [loadingLabel] - Button text while an async action is running
  * @param {string} [label] - Button text when children are not provided
  */
 export function Button({
@@ -17,19 +19,35 @@ export function Button({
   active = false,
   disabled,
   loading = false,
+  loadingLabel,
   className = "",
   children,
   label,
+  onClick,
   ...rest
 }) {
+  const [autoLoading, setAutoLoading] = useState(false)
+  const isLoading = loading || autoLoading
   const base = "btn"
   const variantClass = variant === "save" ? "btn--save" : `btn--${variant}`
   const activeClass = variant === "page" && active ? "btn--active" : ""
   const combined = [base, variantClass, activeClass, className].filter(Boolean).join(" ")
+  const accessibleLabel = rest["aria-label"]
+  const handleClick = async (event) => {
+    const result = onClick?.(event)
+    if (!result || typeof result.then !== "function") return result
 
-  if (variant === "icon" && icon != null && !loading) {
+    setAutoLoading(true)
+    try {
+      return await result
+    } finally {
+      setAutoLoading(false)
+    }
+  }
+
+  if (variant === "icon" && icon != null && !isLoading) {
     return (
-      <button type="button" className={combined} disabled={disabled} {...rest}>
+      <button type="button" className={combined} disabled={disabled} onClick={handleClick} {...rest}>
         <img src={icon} alt="" className="btn__icon" aria-hidden="true" />
       </button>
     )
@@ -39,12 +57,20 @@ export function Button({
     <button
       type="button"
       className={combined}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      onClick={handleClick}
       {...rest}
+      aria-label={
+        isLoading && variant === "icon"
+          ? `${accessibleLabel ?? "Action"} in progress`
+          : accessibleLabel
+      }
     >
-      {loading && <LoadingSpinner size="small" />}
-      {children ?? label}
+      {isLoading && <LoadingSpinner size="small" />}
+      {isLoading
+        ? loadingLabel ?? (variant === "icon" ? null : children ?? label ?? "Working...")
+        : children ?? label}
     </button>
   )
 }

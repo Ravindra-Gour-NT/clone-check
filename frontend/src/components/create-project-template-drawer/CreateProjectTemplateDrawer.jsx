@@ -186,7 +186,7 @@ export function CreateProjectTemplateDrawer({ open, onClose, onSubmit, template 
             Cancel
           </Button>
           <Button variant="primary" onClick={handleSubmit} disabled={submitting} loading={submitting}>
-            {isEdit ? "Save Changes" : "Create Template"}
+            {submitting ? (isEdit ? "Updating..." : "Creating...") : (isEdit ? "Save Changes" : "Create Template")}
           </Button>
         </>
       }

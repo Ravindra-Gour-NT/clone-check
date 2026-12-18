@@ -1,3 +1,4 @@
+
 .project-scoping-content .scoping-table-td-toggle {
   display: flex;
   align-items: center;
@@ -9,9 +10,63 @@
   font-size: var(--font-size-xl);
 }
 
+.project-scoping-update-status {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .project-scoping-content .scoping-add-hint {
   margin: 0 0 var(--space-16);
   color: var(--color-text-secondary);
   font-size: var(--font-size-2xl);
   line-height: 1.5;
+}
+
+.project-scoping-content .project-scoping-table {
+  width: 100%;
+  min-width: 68rem;
+  table-layout: fixed;
+}
+
+.project-scoping-content .project-scoping-table th:nth-child(1),
+.project-scoping-content .project-scoping-table td:nth-child(1) {
+  width: 9rem;
+}
+
+.project-scoping-content .project-scoping-table th:nth-child(3),
+.project-scoping-content .project-scoping-table td:nth-child(3) {
+  width: 16rem;
+}
+
+.project-scoping-content .project-scoping-table th:nth-child(4),
+.project-scoping-content .project-scoping-table td:nth-child(4) {
+  width: 12rem;
+}
+
+@media (max-width: 768px) {
+  .project-scoping-content .project-scoping-table {
+    min-width: 56rem;
+  }
+
+  .project-scoping-content .project-scoping-table th:nth-child(1),
+  .project-scoping-content .project-scoping-table td:nth-child(1) {
+    width: 7.5rem;
+  }
+
+  .project-scoping-content .project-scoping-table th:nth-child(2),
+  .project-scoping-content .project-scoping-table td:nth-child(2) {
+    width: 16rem;
+  }
+
+  .project-scoping-content .project-scoping-table th:nth-child(3),
+  .project-scoping-content .project-scoping-table td:nth-child(3) {
+    width: 14rem;
+  }
+
+  .project-scoping-content .project-scoping-table th:nth-child(4),
+  .project-scoping-content .project-scoping-table td:nth-child(4) {
+    width: 12rem;
+  }
 }

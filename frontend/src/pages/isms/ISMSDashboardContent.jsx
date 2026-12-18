@@ -46,15 +46,6 @@ function SearchIcon() {
   )
 }
 
-function DocumentActivityIcon() {
-  return (
-    <svg className="isms-dashboard__activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z" />
-      <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
-    </svg>
-  )
-}
-
 function WarningIcon() {
   return (
     <svg className="isms-dashboard__warnings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -136,8 +127,6 @@ export function ISMSDashboardContent({ organizationName }) {
     inactivePct:
       (metrics.inactiveControls / Math.max(metrics.totalControls, 1)) * 100,
   }
-
-  const activityList = []
 
   const handleSearchSubmit = async (e) => {
     e.preventDefault()
@@ -320,28 +309,9 @@ export function ISMSDashboardContent({ organizationName }) {
         </div>
       </div>
 
-      <div className="isms-dashboard__bottom">
-        <div className="isms-dashboard__card isms-dashboard__panel-card">
-          <h3 className="isms-dashboard__chart-title">Recent Global Activity</h3>
-          <ul className="isms-dashboard__activity-list">
-            {activityList.length === 0 ? (
-              <li className="isms-dashboard__activity-item">
-                <DocumentActivityIcon />
-                <span className="isms-dashboard__activity-text">No recent activity</span>
-              </li>
-            ) : (
-              activityList.map((item) => (
-                <li key={item.id} className="isms-dashboard__activity-item">
-                  <DocumentActivityIcon />
-                  <span className="isms-dashboard__activity-text">{item.action}</span>
-                  <span className="isms-dashboard__activity-time">{item.timeAgo}</span>
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
+      <div className="isms-dashboard__bottom isms-dashboard__bottom--single">
         <div className="isms-dashboard__card isms-dashboard__card--warnings isms-dashboard__panel-card">
-          <h3 className="isms-dashboard__chart-title">Global Warnings</h3>
+          <h3 className="isms-dashboard__chart-title">Compliance Warnings</h3>
           <div className="isms-dashboard__warnings-header">
             <WarningIcon />
           </div>

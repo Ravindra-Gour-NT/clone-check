@@ -475,7 +475,9 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
         </div>
         <div className="control-detail-view__header">
           <div className="control-detail-view__header-left">
-            <h1 className="control-detail-view__control-id">{control.controlCode ?? control.id}</h1>
+            <h1 className="control-detail-view__control-id">
+              {control.controlCode || "Control details"}
+            </h1>
             <div className="control-detail-view__badges">
             <span className="control-detail-view__badge control-detail-view__badge--family" title={familyLabel}>
               {familyLabel}
@@ -514,7 +516,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           )}
         </div>
 
-        <div className="control-detail-view__layout">
+<div className="control-detail-view__layout">
           <aside className="control-detail-view__toc" aria-label="Table of Contents">
             <nav className="control-detail-view__toc-nav">
               <div className="control-detail-view__toc-title">{ui.onThisPage}</div>
@@ -838,7 +840,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
             open={evidencesDrawerOpen}
             onClose={() => setEvidencesDrawerOpen(false)}
             controlId={control.id}
-            controlCode={control.controlCode ?? control.id}
+            controlCode={control.controlCode || undefined}
             projectScoped={Boolean(control.projectNames?.length)}
           />
         )}
@@ -848,7 +850,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
             open={evidencesDrawerOpen}
             onClose={() => setEvidencesDrawerOpen(false)}
             controlId={control.id}
-            controlCode={control.controlCode ?? control.id}
+            controlCode={control.controlCode || undefined}
           />
         )}
 
@@ -885,3 +887,4 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
       </div>
   )
 }
+    

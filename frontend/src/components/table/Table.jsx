@@ -9,7 +9,7 @@ const DEFAULT_ITEMS_PER_PAGE = 10
 /**
  * Shared table with optional status column (toggle) and action column, plus pagination.
  *
- * @param {Array<{ id: string, label: string, type?: 'status' | 'action' | 'link' | 'date', linkHref?: (row: object) => string }>} columns
+ * @param {Array<{ id: string, label: string, type?: ‘status’ | ‘action’ | ‘link’ | ‘date’, linkHref?: (row: object) => string }>} columns
  * @param {Array<object>} data - Full list (component paginates internally)
  * @param {(row: object) => string|number} getRowId
  * @param {string} totalLabel - e.g. "Trust Service Criteria" -> "Total Trust Service Criteria: N"
@@ -54,12 +54,18 @@ export function Table({
           <thead>
             <tr>
               {columns.map((col) => (
-                <th key={col.id}>{col.label}</th>
+                <th key={col.id} scope="col">{col.label}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {paginatedRows.map((row) => {
+            {paginatedRows.length === 0 ? (
+              <tr>
+                <td className="table-empty-state" colSpan={columns.length}>
+                  No records to display.
+                </td>
+              </tr>
+            ) : paginatedRows.map((row) => {
               const rowId = getRowId(row)
               return (
                 <tr key={rowId}>

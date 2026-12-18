@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
@@ -32,12 +33,19 @@ function ControlDateDisplay({ value }) {
   )
 }
 
-/** Evidence % = (evidence points with file attached / total evidence points) * 100. */
 function EvidencePercentBar({ total, withFile }) {
   const totalNum = Number(total) || 0
   const withFileNum = Number(withFile) || 0
-  const percent = totalNum === 0 ? 0 : Math.round((withFileNum / totalNum) * 100)
-  const isComplete = totalNum > 0 && percent === 100
+  if (totalNum <= 0) {
+    return (
+      <span className="controls-table-evidence-not-configured">
+        Not configured
+      </span>
+    )
+  }
+
+  const percent = Math.round((withFileNum / totalNum) * 100)
+  const isComplete = percent === 100
   return (
     <div
       className="controls-table-evidence-bar"
@@ -80,12 +88,13 @@ function EyeIcon() {
 
 /**
  * High-density controls table: Control Code (sticky left), Title, Project(s),
- * Family (badge), TSC (badge), Policy, Created/Updated Dates, Evidence %, Status, Actions (sticky right).
+ * Family (badge), TSC (badge), Policy, Last Updated, Evidence %, Status, Actions.
  */
 export function ControlsTable({
   data,
   familyLookup = {},
   tscLookup = {},
+  policyLookup = {},
   onEdit,
   onManageEvidence,
   onDelete,
@@ -162,8 +171,7 @@ export function ControlsTable({
             <th scope="col" className="controls-table-th-family">Control Family</th>
             <th scope="col" className="controls-table-th-tsc">Trust Service Criteria</th>
             <th scope="col" className="controls-table-th-policy">Policy</th>
-            <th scope="col" className="controls-table-th-date controls-table-th-date--created">Created Date</th>
-            <th scope="col" className="controls-table-th-date controls-table-th-date--updated">Last Updated Date</th>
+            <th scope="col" className="controls-table-th-date controls-table-th-date--updated">Last Updated</th>
             <th scope="col" className="controls-table-th-evidence">Evidence %</th>
             <th scope="col" className="controls-table-th-status">Status</th>
             <th scope="col" className="controls-table-th-actions">Actions</th>
@@ -172,10 +180,15 @@ export function ControlsTable({
         <tbody>
           {data.map((row) => {
             const rowId = row.id
-            const displayId = row.controlCode ?? row.id
-            const familyLabel = (familyLookup[row.familyId] ?? row.familyId) || "—"
-            const tscLabel = (tscLookup[row.tscId] ?? row.tscId) || "—"
+            const displayId = row.controlCode
+            const familyLabel =
+              familyLookup[row.familyId] ??
+              (row.familyId != null ? "Family unavailable" : "Unassigned")
+            const tscLabel =
+              tscLookup[row.tscId] ??
+              (row.tscId != null ? "Criteria unavailable" : "Unassigned")
             const policyId = row.policyId ?? null
+            const policyName = policyId == null ? null : policyLookup[policyId]
             const deleteDisabled = isDeleteDisabled?.(row) ?? false
             const deleteTitle = deleteDisabled
               ? deleteDisabledReason?.(row) || "You do not have permission to delete this control."
@@ -190,13 +203,17 @@ export function ControlsTable({
             return (
               <tr key={rowId}>
                 <td className="controls-table-td-id">
-                  <Link
-                    to={`/isms/controls/${rowId}`}
-                    className="controls-table-id-link"
-                    title="View control details"
-                  >
-                    {displayId}
-                  </Link>
+                  {displayId ? (
+                    <Link
+                      to={`/isms/controls/${rowId}`}
+                      className="controls-table-id-link"
+                      title="View control details"
+                    >
+                      {displayId}
+                    </Link>
+                  ) : (
+                    <span className="controls-table-projects-none">—</span>
+                  )}
                 </td>
                 <td className="controls-table-td-title">{row.title}</td>
                 <td className="controls-table-td-projects">
@@ -225,11 +242,20 @@ export function ControlsTable({
                   </span>
                 </td>
                 <td className="controls-table-td-policy">
-                  {policyId ? (
+                  {policyId != null ? (
                     <Link
-                      to="/isms/policy-repository"
+                      to={`/isms/policy-repository?policyId=${encodeURIComponent(String(policyId))}`}
                       className="controls-table-policy-link"
-                      title="View policy"
+                      title={
+                        policyName
+                          ? `View ${policyName} in Policy Repository`
+                          : "View policy in Policy Repository"
+                      }
+                      aria-label={
+                        policyName
+                          ? `View policy ${policyName}`
+                          : "View policy"
+                      }
                     >
                       <img
                         src={iconDocument}
@@ -237,20 +263,24 @@ export function ControlsTable({
                         className="controls-table-policy-icon"
                         aria-hidden="true"
                       />
+                      <span className="controls-table-policy-name">
+                        {policyName || "Policy unavailable"}
+                      </span>
                     </Link>
                   ) : (
-                    <span className="controls-table-policy-none">None</span>
+                    <span className="controls-table-policy-none">Unassigned</span>
                   )}
-                </td>
-                <td className="controls-table-td-date">
-                  <ControlDateDisplay value={row.createdDate} />
                 </td>
                 <td className="controls-table-td-date">
                   <ControlDateDisplay value={row.updatedDate} />
                 </td>
                 <td
                   className="controls-table-td-evidence"
-                  title={`${row.evidencePointsWithFileCount ?? 0} of ${row.evidencePointCount ?? 0} evidence point(s) with file attached`}
+                  title={
+                    Number(row.evidencePointCount) > 0
+                      ? `${row.evidencePointsWithFileCount ?? 0} of ${row.evidencePointCount} evidence point(s) with file attached`
+                      : "No evidence points configured"
+                  }
                 >
                   <EvidencePercentBar
                     total={row.evidencePointCount ?? 0}
@@ -382,3 +412,4 @@ export function ControlsTable({
     </div>
   )
 }
+

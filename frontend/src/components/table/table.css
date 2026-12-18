@@ -7,6 +7,8 @@
   margin-bottom: var(--space-20);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
+  background: var(--color-white);
+  overscroll-behavior-x: contain;
 }
 
 .table {
@@ -19,13 +21,15 @@
 .table td {
   padding: var(--space-12) var(--space-14);
   text-align: left;
+  line-height: var(--line-height-normal);
   border-bottom: 1px solid var(--color-border-light);
 }
 
 .table th {
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
+  color: var(--color-text-accessible);
   background: var(--color-secondary-05);
+  white-space: nowrap;
 }
 
 .table tbody tr:hover {
@@ -48,6 +52,35 @@
   color: var(--color-text-secondary);
 }
 
+.table-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+}
+
+.table-status-badge--active {
+  border-color: #bbf7d0;
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.table-status-badge--inactive {
+  background: var(--color-secondary-05);
+  color: var(--color-text-secondary);
+}
+
+.table-action-readonly {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
 .table-cell-link {
   color: var(--color-primary-110);
   text-decoration: none;
@@ -56,6 +89,12 @@
 
 .table-cell-link:hover {
   text-decoration: underline;
+}
+
+.table-empty-state {
+  padding: var(--space-32) var(--space-16) !important;
+  color: var(--color-text-muted);
+  text-align: center !important;
 }
 
 @media (max-width: 768px) {

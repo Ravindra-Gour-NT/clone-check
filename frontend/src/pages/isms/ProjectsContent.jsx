@@ -1,3 +1,4 @@
+ProjectsContent.jsx
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "../../components/button/Button.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
@@ -236,7 +237,7 @@ export function ProjectsContent() {
     setSaving(true)
 
     try {
-      // Org-scoped v1 API: allot deep-clones the template's controls into the project
+      // Org-scoped v1 API: allot deep-clones the template’s controls into the project
       if (editingProject) {
         await projectApi.updateProject(editingProject.organizationId, editingProject.id, {
           name: form.name.trim(),
@@ -446,7 +447,9 @@ export function ProjectsContent() {
               <thead>
                 <tr>
                   <th className="projects-table__project">Project</th>
-                  <th className="projects-table__organization">Organization</th>
+                  {isPortalAdmin && (
+                    <th className="projects-table__organization">Organization</th>
+                  )}
                   <th className="projects-table__template">Template</th>
                   <th className="projects-table__status">Status</th>
                   <th className="projects-table__created-at">Created At</th>
@@ -468,20 +471,22 @@ export function ProjectsContent() {
                           {project.name}
                         </span>
                       </td>
-                      <td className="projects-table__organization" data-label="Organization">
-                        <span
-                          className="projects-table__cell-text"
-                          title={project.organizationName || project.organizationId}
-                        >
-                          {project.organizationName || project.organizationId}
-                        </span>
-                      </td>
+                      {isPortalAdmin && (
+                        <td className="projects-table__organization" data-label="Organization">
+                          <span
+                            className="projects-table__cell-text"
+                            title={project.organizationName || "Organization unavailable"}
+                          >
+                            {project.organizationName || "Organization unavailable"}
+                          </span>
+                        </td>
+                      )}
                       <td className="projects-table__template" data-label="Template">
                         <span
                           className="projects-table__cell-text"
-                          title={project.templateName || project.templateId}
+                          title={project.templateName || "Template unavailable"}
                         >
-                          {project.templateName || project.templateId}
+                          {project.templateName || "Template unavailable"}
                         </span>
                       </td>
                       <td className="projects-table__status" data-label="Status">
@@ -542,7 +547,7 @@ export function ProjectsContent() {
             </table>
           </div>
 
-          {totalPages > 1 && (
+{totalPages > 1 && (
             <Pagination
               totalLabel="Projects"
               totalCount={totalProjects}

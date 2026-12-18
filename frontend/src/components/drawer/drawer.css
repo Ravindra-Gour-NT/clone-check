@@ -64,6 +64,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-12);
   padding: var(--space-20) var(--space-24);
   border-top: 1px solid var(--color-border-light);
@@ -176,6 +177,16 @@
 .drawer-field--float .drawer-input,
 .drawer-field--float .drawer-textarea {
   margin-top: 0;
+}
+
+.drawer-field:has(> select.drawer-input):not(.drawer-field--float) .drawer-field-label {
+  position: static;
+  transform: none;
+  display: block;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-8);
 }
 
 .drawer-field-error {

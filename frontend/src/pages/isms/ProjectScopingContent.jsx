@@ -3,6 +3,7 @@ import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
 import "./project-scoping-content.css"
+import "../../components/control-workflow/control-workflow.css"
 import { Button } from "../../components/button/Button.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
@@ -34,6 +35,9 @@ export function ProjectScopingContent() {
   const [departments, setDepartments] = useState([])
   const [controls, setControls] = useState([])
   const [libraryControls, setLibraryControls] = useState([])
+  const [libraryControlsLoading, setLibraryControlsLoading] = useState(false)
+  const [addingSupplementalControl, setAddingSupplementalControl] = useState(false)
+  const [departmentUpdates, setDepartmentUpdates] = useState(() => new Set())
   const [loading, setLoading] = useState(true)
   const [projectControlsLoading, setProjectControlsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
@@ -200,6 +204,7 @@ export function ProjectScopingContent() {
     setAddControlId("")
     setAddDrawerOpen(true)
     if (libraryControls.length) return
+    setLibraryControlsLoading(true)
     try {
       const result = await templateApi.getLibraryControls()
       setLibraryControls(
@@ -207,6 +212,8 @@ export function ProjectScopingContent() {
       )
     } catch (error) {
       setAddError(getErrorMessage(error, "Unable to load the control library."))
+    } finally {
+      setLibraryControlsLoading(false)
     }
   }
 
@@ -215,6 +222,7 @@ export function ProjectScopingContent() {
       setAddError("Select a control to add.")
       return
     }
+    setAddingSupplementalControl(true)
     try {
       const added = await scopingApi.addSupplementalControl(selectedProjectId, {
         controlLibraryId: Number(addControlId),
@@ -224,11 +232,14 @@ export function ProjectScopingContent() {
       showToast("Supplemental control added to this project.")
     } catch (error) {
       setAddError(getErrorMessage(error, "Failed to add the project control."))
+    } finally {
+      setAddingSupplementalControl(false)
     }
   }
 
   const handleDepartmentChange = async (control, departmentId) => {
     if (!departmentId) return
+    setDepartmentUpdates((current) => new Set(current).add(control.id))
     try {
       const updated = await scopingApi.assignDepartment(selectedProjectId, {
         projectControlIds: [control.id],
@@ -243,6 +254,12 @@ export function ProjectScopingContent() {
       showToast("Control assigned to the selected department.")
     } catch (error) {
       showToast(getErrorMessage(error, "Failed to assign the department."))
+    } finally {
+      setDepartmentUpdates((current) => {
+        const next = new Set(current)
+        next.delete(control.id)
+        return next
+      })
     }
   }
 
@@ -287,10 +304,10 @@ export function ProjectScopingContent() {
             className="controls-status-filter"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter by scope status"
+            aria-label="Filter by scope state"
           >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
+            <option value="all">All scope states</option>
+            <option value="active">Enabled</option>
             <option value="inactive">Disabled</option>
           </select>
           <Button
@@ -322,47 +339,43 @@ export function ProjectScopingContent() {
         </div>
       ) : (
         <>
-          <div className="controls-table-wrap">
-            <table className="controls-table">
+          <div className="cw-table-wrapper">
+            <table className="cw-data-table project-scoping-table" aria-label="Controls in selected project">
               <thead>
                 <tr>
-                  <th className="controls-table-th-id">Control Code</th>
-                  <th className="controls-table-th-title">Control</th>
-                  <th>Department</th>
-                  <th className="controls-table-th-status">Status</th>
-                  <th className="controls-table-th-actions">Scope</th>
+                  <th scope="col">Control Code</th>
+                  <th scope="col">Control</th>
+                  <th scope="col">Department</th>
+                  <th scope="col">Scope</th>
                 </tr>
               </thead>
               <tbody>
                 {pageControls.map((control) => (
                   <tr key={control.id}>
-                    <td className="controls-table-td-id">{control.controlCode ?? control.controlId}</td>
-                    <td className="controls-table-td-title">{control.title}</td>
+                    <td>{control.controlCode || "—"}</td>
+                    <td>{control.title}</td>
                     <td>
-                      <select
-                        className="controls-status-filter"
-                        value={control.assignedDeptId ?? ""}
-                        onChange={(event) => handleDepartmentChange(control, event.target.value)}
-                        aria-label={`Assign ${control.controlCode ?? "control"} to department`}
-                      >
-                        <option value="" disabled>Select department</option>
-                        {departments.map((department) => (
-                          <option key={department.id} value={department.id}>
-                            {department.name}
-                          </option>
-                        ))}
-                      </select>
+                      <div aria-busy={departmentUpdates.has(control.id) || undefined}>
+                        <select
+                          className="controls-status-filter"
+                          value={control.assignedDeptId ?? ""}
+                          onChange={(event) => handleDepartmentChange(control, event.target.value)}
+                          aria-label={`Assign ${control.controlCode ?? "control"} to department`}
+                          disabled={departmentUpdates.has(control.id)}
+                        >
+                          <option value="" disabled>Select department</option>
+                          {departments.map((department) => (
+                            <option key={department.id} value={department.id}>
+                              {department.name}
+                            </option>
+                          ))}
+                        </select>
+                        {departmentUpdates.has(control.id) && (
+                          <span className="project-scoping-update-status" role="status">Updating...</span>
+                        )}
+                      </div>
                     </td>
-                    <td className="controls-table-td-status">
-                      <span
-                        className={`controls-table-status-label controls-table-status-label--${
-                          control.isActive ? "active" : "inactive"
-                        }`}
-                      >
-                        {control.isActive ? "Active" : "Disabled"}
-                      </span>
-                    </td>
-                    <td className="controls-table-td-actions">
+                    <td>
                       <div className="scoping-table-td-toggle">
                         <Toggle
                           checked={control.isActive}
@@ -396,7 +409,7 @@ export function ProjectScopingContent() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setDisableDrawerOpen(false)}>Cancel</Button>
-            <Button variant="danger" onClick={handleDisable}>Disable</Button>
+            <Button variant="danger" onClick={handleDisable} loadingLabel="Disabling...">Disable</Button>
           </>
         }
       >
@@ -435,7 +448,15 @@ export function ProjectScopingContent() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setAddDrawerOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleAddControl}>Add to Project</Button>
+            <Button
+              variant="primary"
+              onClick={handleAddControl}
+              disabled={!addControlId || libraryControlsLoading || addingSupplementalControl}
+              loading={addingSupplementalControl}
+              loadingLabel="Adding..."
+            >
+              Add to Project
+            </Button>
           </>
         }
       >
@@ -450,12 +471,20 @@ export function ProjectScopingContent() {
             id="scoping-add-control"
             className="drawer-input"
             value={addControlId}
+            disabled={libraryControlsLoading || addingSupplementalControl}
+            aria-busy={libraryControlsLoading || undefined}
             onChange={(event) => {
               setAddControlId(event.target.value)
               setAddError("")
             }}
           >
-            <option value="">Select a control</option>
+            <option value="">
+              {libraryControlsLoading
+                ? "Loading controls..."
+                : availableLibraryControls.length
+                  ? "Select a control"
+                  : "No supplemental controls available"}
+            </option>
             {availableLibraryControls.map((control) => (
               <option key={control.id} value={control.id}>
                 {control.code} — {control.name}
@@ -463,10 +492,12 @@ export function ProjectScopingContent() {
             ))}
           </select>
         </div>
-        {addError && <span className="drawer-field-error">{addError}</span>}
+        {addError && <span className="drawer-field-error" role="alert">{addError}</span>}
       </Drawer>
 
       <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
     </div>
   )
 }
+
+

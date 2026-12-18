@@ -58,17 +58,17 @@
   --font-family-serif: Georgia, "Times New Roman", serif;
 
   /* Font Sizes */
-  --font-size-xs: 0.5rem;
-  --font-size-sm: 0.5625rem;
-  --font-size-base: 0.625rem;
-  --font-size-md: 0.6875rem;
-  --font-size-lg: 0.75rem;
-  --font-size-xl: 0.8125rem;
-  --font-size-2xl: 0.875rem;
-  --font-size-3xl: 0.9rem;
-  --font-size-4xl: 0.9375rem;
-  --font-size-5xl: 1rem;
-  --font-size-6xl: 1.0625rem;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-base: 0.875rem;
+  --font-size-md: 0.875rem;
+  --font-size-lg: 0.9375rem;
+  --font-size-xl: 1rem;
+  --font-size-2xl: 1.125rem;
+  --font-size-3xl: 1.25rem;
+  --font-size-4xl: 1.5rem;
+  --font-size-5xl: 1.875rem;
+  --font-size-6xl: 2.25rem;
   --font-size-7xl: 1.125rem;
   --font-size-8half-xl: 1.25rem;
   --font-size-8xl: 1.375rem;
