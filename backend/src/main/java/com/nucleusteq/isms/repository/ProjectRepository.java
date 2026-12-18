@@ -7,8 +7,11 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,6 +58,17 @@ public interface ProjectRepository extends
     Optional<Project> findByOrganizationIdAndName(Long organizationId, String name);
 
     boolean existsByOrganizationIdAndName(Long organizationId, String name);
+
+    boolean existsByOrganizationId(Long organizationId);
+
+    @Query("""
+            SELECT DISTINCT p.organization.id
+            FROM Project p
+            WHERE p.organization.id IN :organizationIds
+            """)
+    List<Long> findOrganizationIdsWithProjects(
+            @Param("organizationIds") Collection<Long> organizationIds
+    );
 
     boolean existsByName(String name);
 }

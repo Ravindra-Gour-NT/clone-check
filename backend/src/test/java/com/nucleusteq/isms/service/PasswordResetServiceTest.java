@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -135,10 +138,10 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void processResetPassword_initialSetupActivatesUserAndOrganization() {
+    void processResetPassword_initialSetupActivatesUserForActiveOrganization() {
         String rawToken = "v1.INITIAL_SETUP.setup-secret";
         Organization organization = Organization.builder()
-                .status(Status.INACTIVE)
+                .status(Status.ACTIVE)
                 .build();
         User user = User.builder()
                 .userId(42L)
@@ -160,6 +163,36 @@ class PasswordResetServiceTest {
         assertTrue(token.isUsed());
         verify(userRepository).save(user);
         verify(tokenRepository).save(token);
+    }
+
+    @Test
+    void processResetPassword_initialSetupRejectsInactiveOrganization() {
+        String rawToken = "v1.INITIAL_SETUP.setup-secret";
+        Organization organization = Organization.builder()
+                .status(Status.INACTIVE)
+                .build();
+        User user = User.builder()
+                .userId(42L)
+                .email("admin@example.com")
+                .isActive(false)
+                .organization(organization)
+                .build();
+        PasswordResetToken token = token(user, rawToken);
+        when(tokenRepository.findByTokenHash(sha256(rawToken)))
+                .thenReturn(Optional.of(token));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> service.processResetPassword(resetRequest(rawToken, VALID_PASSWORD))
+        );
+
+        assertTrue(exception.getMessage().contains("Organization must be active"));
+        assertFalse(user.getIsActive());
+        assertEquals(Status.INACTIVE, organization.getStatus());
+        assertFalse(token.isUsed());
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(userRepository, never()).save(any(User.class));
+        verify(tokenRepository, never()).save(any(PasswordResetToken.class));
     }
 
     @Test

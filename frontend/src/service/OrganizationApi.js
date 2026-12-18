@@ -335,7 +335,8 @@ export async function getOrganizationById(id) {
  *   organization: { name, planType },
  *   address: { addressLine, city, state, country, zipPinCode },
  *   contact: { name, email, phone },
- *   admin: { firstName, middleName, lastName, email }
+ *   admin: { firstName, middleName, lastName, email },
+ *   initialProject?: { templateId, name, description }
  * }
  */
 export async function createOrganization(payload) {
@@ -401,7 +402,7 @@ export async function createOrganization(payload) {
     id,
     name,
     planType: organization.planType,
-    status: "INACTIVE",
+    status: "ACTIVE",
 
     address: {
       addressLine: String(address.addressLine ?? "").trim(),
@@ -423,10 +424,18 @@ export async function createOrganization(payload) {
       lastName: admin.lastName.trim(),
       email: adminEmail,
       role: "ORG_ADMIN",
+      isActive: false,
     },
 
     userCount: 0,
     departmentCount: 0,
+    allottedProject: payload.initialProject
+      ? {
+          id: `mock-project-${id}`,
+          name: String(payload.initialProject.name ?? "").trim(),
+          totalControls: 0,
+        }
+      : null,
     createdAt: now,
     updatedAt: now,
   }

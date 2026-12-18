@@ -165,6 +165,13 @@ public class PasswordResetService {
         }
 
         User user = resetToken.getUser();
+        if (purpose == TokenPurpose.INITIAL_SETUP
+                && (user.getOrganization() == null
+                || user.getOrganization().getStatus() != Status.ACTIVE)) {
+            throw new IllegalArgumentException(
+                    "Organization must be active before the Org Admin can complete account setup"
+            );
+        }
         boolean wasActive = Boolean.TRUE.equals(user.getIsActive());
         String oldOrganizationStatus = user.getOrganization() != null
                 ? user.getOrganization().getStatus().name()
@@ -172,9 +179,6 @@ public class PasswordResetService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         if (purpose == TokenPurpose.INITIAL_SETUP) {
             user.setIsActive(true);
-            if (user.getOrganization() != null) {
-                user.getOrganization().setStatus(Status.ACTIVE);
-            }
         } else if (purpose == TokenPurpose.USER_ONBOARDING) {
             user.setIsActive(true);
         } else if (purpose == TokenPurpose.ADMIN_EMAIL_CHANGE) {

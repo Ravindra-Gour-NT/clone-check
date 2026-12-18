@@ -14,6 +14,7 @@ import com.nucleusteq.isms.repository.ContactRepository;
 import com.nucleusteq.isms.repository.DepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationDepartmentRepository;
 import com.nucleusteq.isms.repository.OrganizationRepository;
+import com.nucleusteq.isms.repository.ProjectRepository;
 import com.nucleusteq.isms.repository.RoleRepository;
 import com.nucleusteq.isms.repository.UserRepository;
 import com.nucleusteq.isms.repository.UserRoleMappingRepository;
@@ -28,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.nucleusteq.isms.dto.project.ProjectResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -35,8 +37,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -45,6 +51,7 @@ import java.util.UUID;
 public class OrganizationOnboardingService {
     private final OrganizationOnboardingValidation validation;
     private final OrganizationRepository organizationRepository;
+    private final ProjectRepository projectRepository;
     private final DepartmentRepository departmentRepository;
     private final OrganizationDepartmentRepository organizationDepartmentRepository;
     private final AddressRepository addressRepository;
@@ -55,6 +62,7 @@ public class OrganizationOnboardingService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetService passwordResetService;
     private final AuditService auditService;
+    private final ProjectAllocationService projectAllocationService;
 
     // Onboard organization and create its admin
     @Transactional
@@ -72,7 +80,7 @@ public class OrganizationOnboardingService {
         Organization organization = Organization.builder()
                 .name(orgRequest.getName().trim())
                 .planType(orgRequest.getPlanType())
-                .status(Status.INACTIVE)
+                .status(Status.ACTIVE)
                 .build();
         organization = organizationRepository.save(organization);
         Organization createdOrganization = organization;
@@ -127,6 +135,12 @@ public class OrganizationOnboardingService {
                 .department(null)
                 .build();
         userRoleMappingRepository.save(mapping);
+        ProjectResponse allottedProject = request.getInitialProject() == null
+                ? null
+                : projectAllocationService.allotProject(
+                        organization.getId(),
+                        request.getInitialProject()
+                );
         auditService.record(
                 AuditConstants.ENTITY_ORGANIZATION,
                 organization.getId(),
@@ -157,7 +171,15 @@ public class OrganizationOnboardingService {
         passwordResetService.createAndSendResetToken(admin, true);
         log.info("Organization onboarded successfully. organizationId={}",
                 organization.getId());
-        return buildResponse(organization, address, contact, admin, "Organization onboarding successful");
+        OrganizationOnboardingResponse response = buildResponse(
+                organization,
+                address,
+                contact,
+                admin,
+                "Organization onboarding successful"
+        );
+        response.setAllottedProject(allottedProject);
+        return response;
     }
 
     // Get all organizations
@@ -167,16 +189,7 @@ public class OrganizationOnboardingService {
         log.info("Fetching all organizations");
 
         List<OrganizationSummaryResponse> organizations =
-                organizationRepository.findAll()
-                        .stream()
-                        .map(organization -> OrganizationSummaryResponse.builder()
-                                .id(organization.getId())
-                                .name(organization.getName())
-                                .planType(organization.getPlanType().name())
-                                .status(organization.getStatus().name())
-                                .createdAt(organization.getCreatedAt())
-                                .build())
-                        .toList();
+                toOrganizationSummaries(organizationRepository.findAll());
 
         log.info("Successfully fetched {} organizations", organizations.size());
 
@@ -213,9 +226,7 @@ public class OrganizationOnboardingService {
         }
 
         return OrganizationPageResponse.builder()
-                .content(organizations.getContent().stream()
-                        .map(this::toOrganizationSummary)
-                        .toList())
+                .content(toOrganizationSummaries(organizations.getContent()))
                 .page(organizations.getNumber())
                 .size(organizations.getSize())
                 .totalElements(organizations.getTotalElements())
@@ -280,12 +291,64 @@ public class OrganizationOnboardingService {
         }
     }
 
-    private OrganizationSummaryResponse toOrganizationSummary(Organization organization) {
+    private Set<Long> findOrganizationIdsWithProjects(List<Organization> organizations) {
+        List<Long> organizationIds = organizations.stream()
+                .map(Organization::getId)
+                .toList();
+        if (organizationIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(projectRepository.findOrganizationIdsWithProjects(organizationIds));
+    }
+
+    private List<OrganizationSummaryResponse> toOrganizationSummaries(
+            List<Organization> organizations
+    ) {
+        if (organizations.isEmpty()) {
+            return List.of();
+        }
+        List<Long> organizationIds = organizations.stream()
+                .map(Organization::getId)
+                .toList();
+        Set<Long> organizationsWithProjects =
+                findOrganizationIdsWithProjects(organizations);
+        Map<Long, User> adminsByOrganization = new HashMap<>();
+        userRepository.findByOrganization_IdInAndRoleOrderByUserIdAsc(
+                        organizationIds,
+                        UserRole.ORG_ADMIN
+                )
+                .forEach(admin -> adminsByOrganization.putIfAbsent(
+                        admin.getOrganization().getId(),
+                        admin
+                ));
+
+        return organizations.stream()
+                .map(organization -> toOrganizationSummary(
+                        organization,
+                        organizationsWithProjects.contains(organization.getId()),
+                        adminsByOrganization.get(organization.getId())
+                ))
+                .toList();
+    }
+
+    private OrganizationSummaryResponse toOrganizationSummary(
+            Organization organization,
+            boolean hasProject,
+            User admin
+    ) {
         return OrganizationSummaryResponse.builder()
                 .id(organization.getId())
                 .name(organization.getName())
                 .planType(organization.getPlanType().name())
                 .status(organization.getStatus().name())
+                .adminName(admin != null ? admin.getFullName() : null)
+                .adminEmail(admin != null ? admin.getEmail() : null)
+                .adminOnboardingStatus(admin == null
+                        ? "NOT_INVITED"
+                        : Boolean.TRUE.equals(admin.getIsActive())
+                                ? "PASSWORD_SET"
+                                : "PASSWORD_PENDING")
+                .hasProject(hasProject)
                 .createdAt(organization.getCreatedAt())
                 .build();
     }
@@ -491,6 +554,7 @@ public class OrganizationOnboardingService {
                                 .lastName(admin.getLastName())
                                 .email(admin.getEmail())
                                 .role(admin.getRole().name())
+                                .isActive(admin.getIsActive())
                                 .build()
                 )
                 .build();
@@ -635,6 +699,14 @@ public class OrganizationOnboardingService {
         String oldStatus = organization.getStatus().name();
         organization.setStatus(status);
         organization = organizationRepository.save(organization);
+        if (status == Status.INACTIVE) {
+            userRepository.findByOrganization_IdAndRole(id, UserRole.ORG_ADMIN)
+                    .ifPresent(admin ->
+                            passwordResetService.invalidateOutstandingTokensForUser(
+                                    admin.getUserId()
+                            )
+                    );
+        }
         auditService.record(
                 AuditConstants.ENTITY_ORGANIZATION,
                 id,
@@ -645,14 +717,12 @@ public class OrganizationOnboardingService {
                 AuditService.values("status", organization.getStatus().name())
         );
 
-        OrganizationSummaryResponse response =
-                OrganizationSummaryResponse.builder()
-                        .id(organization.getId())
-                        .name(organization.getName())
-                        .planType(organization.getPlanType().name())
-                        .status(organization.getStatus().name())
-                        .createdAt(organization.getCreatedAt())
-                        .build();
+        OrganizationSummaryResponse response = toOrganizationSummary(
+                organization,
+                projectRepository.existsByOrganizationId(id),
+                userRepository.findByOrganization_IdAndRole(id, UserRole.ORG_ADMIN)
+                        .orElse(null)
+        );
 
         log.info(
                 "Organization status updated successfully. organizationId={}, status={}",

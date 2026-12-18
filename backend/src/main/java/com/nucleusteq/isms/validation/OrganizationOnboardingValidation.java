@@ -26,6 +26,7 @@ public class OrganizationOnboardingValidation {
 
         validateOrganization(request);
         validateAdmin(request);
+        validateInitialProject(request);
     }
 
     private void validateOrganization(
@@ -80,6 +81,22 @@ public class OrganizationOnboardingValidation {
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new DuplicateResourceException(
                     "Admin email is already registered"
+            );
+        }
+    }
+
+    private void validateInitialProject(OrganizationOnboardingRequest request) {
+        if (request.getInitialProject() == null) {
+            return; // Optional during onboarding
+        }
+        if (request.getInitialProject().getTemplateId() == null) {
+            throw new IllegalArgumentException(
+                    "Template ID is required when assigning an initial project"
+            );
+        }
+        if (!StringUtils.hasText(request.getInitialProject().getName())) {
+            throw new IllegalArgumentException(
+                    "Project name is required when assigning an initial project"
             );
         }
     }

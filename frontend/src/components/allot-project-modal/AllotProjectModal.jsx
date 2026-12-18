@@ -93,7 +93,7 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={`Allot Project — ${organization?.name ?? "Organization"}`}
+      title={`Assign Project — ${organization?.name ?? "Organization"}`}
       className="allot-project-modal"
       footer={
         <>
@@ -106,7 +106,7 @@ export function AllotProjectModal({ open, organization, onClose, onSuccess }) {
             disabled={loadingTemplates || templates.length === 0}
             loading={submitting}
           >
-            Allot Project
+            Assign Project
           </Button>
         </>
       }
