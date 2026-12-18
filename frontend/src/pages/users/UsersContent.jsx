@@ -128,9 +128,9 @@ export function UsersContent() {
           </form>
 
           {/* Assign Role button */}
-          {(currentRole === "ORG_ADMIN" || currentRole === "DEPT_HEAD") && (
+          {currentRole === "ORG_ADMIN" && (
             <Button variant="primary" onClick={openTopAssignDrawer}>
-              {currentRole === "DEPT_HEAD" ? "Assign Evidence Collector" : "Assign Role"}
+              Assign Role
             </Button>
           )}
 
