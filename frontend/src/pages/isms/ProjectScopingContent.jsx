@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import "../../assets/css/custom-css/trust-services.css"
 import "../../assets/css/custom-css/controls.css"
+import "../../components/controls-table/controls-table.css"
 import "./project-scoping-content.css"
 import { Button } from "../../components/button/Button.jsx"
 import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
@@ -9,10 +10,10 @@ import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
+import iconEye from "../../assets/icons/eye.svg"
 import { getDepartments } from "../../service/departmentApi.js"
 import { getProjects } from "../../service/projectApi.js"
 import { scopingApi } from "../../service/workflowApi.js"
-import { templateApi } from "../../service/templateApi.js"
 
 const PAGE_SIZE = 10
 
@@ -28,12 +29,19 @@ function getErrorMessage(error, fallback) {
   return error.response?.data?.message ?? error.message ?? fallback
 }
 
+function formatProjectCreatedAt(value) {
+  if (!value) return ""
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+}
+
 export function ProjectScopingContent() {
   const [projects, setProjects] = useState([])
   const [selectedProjectId, setSelectedProjectId] = useState("")
   const [departments, setDepartments] = useState([])
   const [controls, setControls] = useState([])
-  const [libraryControls, setLibraryControls] = useState([])
   const [loading, setLoading] = useState(true)
   const [projectControlsLoading, setProjectControlsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
@@ -47,9 +55,7 @@ export function ProjectScopingContent() {
   const [controlToDisable, setControlToDisable] = useState(null)
   const [disableReason, setDisableReason] = useState("")
   const [disableError, setDisableError] = useState("")
-  const [addDrawerOpen, setAddDrawerOpen] = useState(false)
-  const [addControlId, setAddControlId] = useState("")
-  const [addError, setAddError] = useState("")
+  const [controlForDetails, setControlForDetails] = useState(null)
 
   const selectedProject = projects.find((project) => String(project.id) === String(selectedProjectId))
 
@@ -139,13 +145,6 @@ export function ProjectScopingContent() {
   const totalPages = Math.max(1, Math.ceil(filteredControls.length / PAGE_SIZE))
   const safePage = Math.min(Math.max(1, page), totalPages)
   const pageControls = filteredControls.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
-  const includedControlIds = useMemo(
-    () => new Set(controls.map((control) => String(control.controlLibraryId))),
-    [controls],
-  )
-  const availableLibraryControls = libraryControls.filter(
-    (control) => !includedControlIds.has(String(control.id)),
-  )
 
   const showToast = (message) => {
     setToastMessage(message)
@@ -195,38 +194,6 @@ export function ProjectScopingContent() {
     }
   }
 
-  const openAddDrawer = async () => {
-    setAddError("")
-    setAddControlId("")
-    setAddDrawerOpen(true)
-    if (libraryControls.length) return
-    try {
-      const result = await templateApi.getLibraryControls()
-      setLibraryControls(
-        Array.isArray(result) ? result.filter((control) => control.isActive !== false) : [],
-      )
-    } catch (error) {
-      setAddError(getErrorMessage(error, "Unable to load the control library."))
-    }
-  }
-
-  const handleAddControl = async () => {
-    if (!addControlId) {
-      setAddError("Select a control to add.")
-      return
-    }
-    try {
-      const added = await scopingApi.addSupplementalControl(selectedProjectId, {
-        controlLibraryId: Number(addControlId),
-      })
-      setControls((current) => [...current, normalizeProjectControl(added)])
-      setAddDrawerOpen(false)
-      showToast("Supplemental control added to this project.")
-    } catch (error) {
-      setAddError(getErrorMessage(error, "Failed to add the project control."))
-    }
-  }
-
   const handleDepartmentChange = async (control, departmentId) => {
     if (!departmentId) return
     try {
@@ -250,6 +217,13 @@ export function ProjectScopingContent() {
     <div className="tsc-content controls-content project-scoping-content">
       <div className="tsc-header-row">
         <div>
+          {selectedProject && (
+            <p className="scoping-project-context">
+              {[selectedProject.name, selectedProject.organizationName, formatProjectCreatedAt(selectedProject.createdAt)]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
           <h2 className="tsc-title">Project Scope</h2>
           <p className="tsc-subtitle">
             Scope controls within an assigned project. Changes and reasons are recorded on that
@@ -258,7 +232,7 @@ export function ProjectScopingContent() {
         </div>
         <div className="tsc-header-actions">
           <select
-            className="controls-status-filter"
+            className="controls-status-filter scoping-project-select"
             value={selectedProjectId}
             onChange={(event) => {
               setSelectedProjectId(event.target.value)
@@ -284,30 +258,18 @@ export function ProjectScopingContent() {
             ariaLabel="Search project controls"
           />
           <select
-            className="controls-status-filter"
+            className="controls-status-filter scoping-status-select"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
             aria-label="Filter by scope status"
           >
             <option value="all">All statuses</option>
-            <option value="active">Active</option>
+            <option value="active">Enabled</option>
             <option value="inactive">Disabled</option>
           </select>
-          <Button
-            variant="primary"
-            onClick={openAddDrawer}
-            disabled={!selectedProjectId || loading}
-          >
-            Add Supplemental Control
-          </Button>
         </div>
       </div>
 
-      {selectedProject && (
-        <p className="tsc-subtitle">
-          {selectedProject.name} &middot; {selectedProject.organizationName}
-        </p>
-      )}
       {errorMessage ? (
         <div className="isms-content-placeholder" role="alert">{errorMessage}</div>
       ) : loading || projectControlsLoading ? (
@@ -326,19 +288,21 @@ export function ProjectScopingContent() {
             <table className="controls-table">
               <thead>
                 <tr>
-                  <th className="controls-table-th-id">Control Code</th>
-                  <th className="controls-table-th-title">Control</th>
-                  <th>Department</th>
-                  <th className="controls-table-th-status">Status</th>
-                  <th className="controls-table-th-actions">Scope</th>
+                  <th className="controls-table-th-id scoping-th-code">Control Code</th>
+                  <th className="controls-table-th-title scoping-th-control">Control</th>
+                  <th className="scoping-th-department">Department</th>
+                  <th className="scoping-th-scope">Scope</th>
+                  <th className="scoping-th-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {pageControls.map((control) => (
                   <tr key={control.id}>
-                    <td className="controls-table-td-id">{control.controlCode ?? control.controlId}</td>
+                    <td className="controls-table-td-id scoping-td-code">
+                      {control.controlCode ?? control.controlId}
+                    </td>
                     <td className="controls-table-td-title">{control.title}</td>
-                    <td>
+                    <td className="scoping-td-department">
                       <select
                         className="controls-status-filter"
                         value={control.assignedDeptId ?? ""}
@@ -353,16 +317,7 @@ export function ProjectScopingContent() {
                         ))}
                       </select>
                     </td>
-                    <td className="controls-table-td-status">
-                      <span
-                        className={`controls-table-status-label controls-table-status-label--${
-                          control.isActive ? "active" : "inactive"
-                        }`}
-                      >
-                        {control.isActive ? "Active" : "Disabled"}
-                      </span>
-                    </td>
-                    <td className="controls-table-td-actions">
+                    <td className="scoping-td-scope">
                       <div className="scoping-table-td-toggle">
                         <Toggle
                           checked={control.isActive}
@@ -372,6 +327,17 @@ export function ProjectScopingContent() {
                           {control.isActive ? "Enabled" : "Disabled"}
                         </span>
                       </div>
+                    </td>
+                    <td className="scoping-td-actions">
+                      <Button
+                        variant="secondary"
+                        className="scoping-view-details"
+                        onClick={() => setControlForDetails(control)}
+                        aria-label={`View details for ${control.controlCode ?? "control"}`}
+                      >
+                        <img src={iconEye} alt="" aria-hidden="true" />
+                        View Details
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -429,41 +395,31 @@ export function ProjectScopingContent() {
       </Drawer>
 
       <Drawer
-        open={addDrawerOpen}
-        onClose={() => setAddDrawerOpen(false)}
-        title="Add Supplemental Control"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setAddDrawerOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleAddControl}>Add to Project</Button>
-          </>
-        }
+        open={Boolean(controlForDetails)}
+        onClose={() => setControlForDetails(null)}
+        title="Control Details"
       >
-        <p className="scoping-add-hint">
-          Select an existing global control to add it only to this project.
-        </p>
-        <div className="drawer-field">
-          <label className="drawer-field-label" htmlFor="scoping-add-control">
-            Control <span className="modal-required">*</span>
-          </label>
-          <select
-            id="scoping-add-control"
-            className="drawer-input"
-            value={addControlId}
-            onChange={(event) => {
-              setAddControlId(event.target.value)
-              setAddError("")
-            }}
-          >
-            <option value="">Select a control</option>
-            {availableLibraryControls.map((control) => (
-              <option key={control.id} value={control.id}>
-                {control.code} — {control.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {addError && <span className="drawer-field-error">{addError}</span>}
+        {controlForDetails && (
+          <div className="scoping-details">
+            <div className="scoping-details-heading">
+              <span className="scoping-details-code">{controlForDetails.controlCode ?? "—"}</span>
+              <h3>{controlForDetails.title ?? "Control"}</h3>
+            </div>
+            <p className="scoping-details-description">
+              {controlForDetails.controlDescription || "No additional description is available."}
+            </p>
+            <dl className="scoping-details-list">
+              <div><dt>Project</dt><dd>{selectedProject?.name ?? "—"}</dd></div>
+              <div><dt>Framework</dt><dd>{controlForDetails.framework ?? "—"}</dd></div>
+              <div><dt>Category</dt><dd>{controlForDetails.category ?? "—"}</dd></div>
+              <div><dt>Policy</dt><dd>{controlForDetails.policyName ?? "—"}</dd></div>
+              <div><dt>Department</dt><dd>{controlForDetails.assignedDeptName ?? "Not assigned"}</dd></div>
+              <div><dt>Scope status</dt><dd>{controlForDetails.isActive ? "Enabled" : "Disabled"}</dd></div>
+              <div><dt>Priority</dt><dd>{controlForDetails.priority ?? "—"}</dd></div>
+              <div><dt>Due date</dt><dd>{controlForDetails.dueDate ?? "—"}</dd></div>
+            </dl>
+          </div>
+        )}
       </Drawer>
 
       <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />

@@ -307,7 +307,7 @@ export function PolicyRepositoryContent() {
     <div className="tsc-content policy-repository">
       <div className="policy-repository-header">
         <div>
-          <h2 className="tsc-title">Policy Repository</h2>
+          <h2 className="tsc-title">Policy</h2>
         </div>
         <div className="tsc-header-actions">
           <Searchbar

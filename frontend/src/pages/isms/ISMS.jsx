@@ -135,7 +135,7 @@ const SIDEBAR_ITEMS = [
   },
   {
     key: "policy-repository",
-    label: "Policy Repository",
+    label: "Policy",
     path: "/isms/policy-repository",
     icon: "book",
     allowedRoles: ["PORTAL_ADMIN", "ADMIN", "ORG_ADMIN", "DEPT_HEAD"],
