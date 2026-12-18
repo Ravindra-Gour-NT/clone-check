@@ -115,12 +115,11 @@
 }
 
 .review-queue-actions-menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  right: 0;
+  position: static;
   display: grid;
   min-width: 176px;
+  max-width: 100%;
+  margin-top: 6px;
   padding: 5px;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
