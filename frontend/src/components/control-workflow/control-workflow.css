@@ -95,12 +95,12 @@
   font-size: 0.875rem;
 }
 
-.cw-review-col-control { width: 23%; }
-.cw-review-col-project { width: 20%; }
+.cw-review-col-control { width: 22%; }
+.cw-review-col-project { width: 18%; }
 .cw-review-col-department { width: 12%; }
-.cw-review-col-collector { width: 13%; }
-.cw-review-col-status { width: 10%; }
-.cw-review-col-actions { width: 22%; }
+.cw-review-col-collector { width: 12%; }
+.cw-review-col-status { width: 18%; }
+.cw-review-col-actions { width: 18%; }
 
 .cw-review-header-row {
   align-items: flex-start;
@@ -162,6 +162,14 @@
   max-width: none;
   margin-top: 0.2rem;
   line-height: 1.45;
+}
+
+.cw-review-table .cw-review-status-cell {
+  padding-right: 1.5rem;
+}
+
+.cw-review-table .cw-review-actions-cell {
+  padding-left: 1.5rem;
 }
 
 .cw-review-table .cw-actions {
