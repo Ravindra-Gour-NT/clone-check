@@ -41,6 +41,7 @@ public class ControlDTO {
     private Long organizationId;
     private Long sourceControlId;
     private List<String> projectNames;
+    private List<ControlDepartmentAssignmentDto> departmentAssignments;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<ControlEvidenceDTO> evidencePoints;

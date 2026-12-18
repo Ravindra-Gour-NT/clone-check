@@ -15,6 +15,7 @@ import "./control-detail-view.css"
 
 const SECTION_KEYS = [
   "simpleDefinition",
+  "departments",
   "purpose",
   "keyComponents",
   "implementationExamples",
@@ -129,6 +130,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
 
   const sectionLabels = {
     simpleDefinition: "Simple Definition",
+    departments: "Departments",
     purpose: "Purpose",
     keyComponents: "Key Components",
     implementationExamples: "Implementation Examples",
@@ -575,6 +577,30 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
                               {renderParagraphs(sections.simpleDefinition)}
                             </div>
                           </div>
+                      )}
+                      {key === "departments" && (
+                        Array.isArray(control.departmentAssignments) && control.departmentAssignments.length > 0 ? (
+                          <ul className="control-detail-view__department-list">
+                            {control.departmentAssignments.map((assignment, index) => (
+                              <li
+                                key={`${assignment.organizationName}-${assignment.projectName}-${assignment.departmentName}-${index}`}
+                                className="control-detail-view__department-item"
+                              >
+                                <strong>{assignment.departmentName}</strong>
+                                <span>
+                                  {assignment.projectName}
+                                  {assignment.organizationName
+                                    ? ` · ${assignment.organizationName}`
+                                    : ""}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="control-detail-view__departments-empty">
+                            This control is not currently assigned to a department in any active project.
+                          </p>
+                        )
                       )}
                       {key === "purpose" && sections.purpose && (
                           <div className="control-detail-view__prose">

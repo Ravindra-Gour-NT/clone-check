@@ -177,6 +177,8 @@ public class ControlService {
         dto.setProjectNames(catalogScope.projectNamesByControlCodes(
                         java.util.Set.of(control.getControlCode()))
                 .getOrDefault(control.getControlCode(), List.of()));
+        dto.setDepartmentAssignments(
+                catalogScope.departmentAssignmentsByControlCode(control.getControlCode()));
         return dto;
     }
 

@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.service;
 
+import com.nucleusteq.isms.dto.ControlDepartmentAssignmentDto;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.model.*;
 import com.nucleusteq.isms.repository.*;
@@ -601,6 +602,32 @@ public class OrganizationCatalogScopeService {
         Map<String, List<String>> result = new LinkedHashMap<>();
         namesByCode.forEach((code, names) -> result.put(code, List.copyOf(names)));
         return result;
+    }
+
+    public List<ControlDepartmentAssignmentDto> departmentAssignmentsByControlCode(
+            String controlCode
+    ) {
+        if (controlCode == null || controlCode.isBlank()) {
+            return List.of();
+        }
+        if (isPortalAdmin()) {
+            return projectControlRepository.findDepartmentAssignmentsByControlCode(controlCode);
+        }
+
+        Long organizationId = currentOrganizationId();
+        if (organizationId == null) {
+            return List.of();
+        }
+        if (isDepartmentHeadOnly()) {
+            Set<Long> departments = currentDepartmentIds();
+            if (departments.isEmpty()) {
+                return List.of();
+            }
+            return projectControlRepository.findDepartmentAssignmentsByDepartmentAndControlCode(
+                    organizationId, departments, controlCode);
+        }
+        return projectControlRepository.findDepartmentAssignmentsByOrganizationAndControlCode(
+                organizationId, controlCode);
     }
 
     public List<TrustServicesCriteria> visibleCriteria() {

@@ -1,5 +1,6 @@
 package com.nucleusteq.isms.repository;
 
+import com.nucleusteq.isms.dto.ControlDepartmentAssignmentDto;
 import com.nucleusteq.isms.model.ProjectControl;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -230,4 +231,47 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
             @Param("organizationId") Long organizationId,
             @Param("departmentIds") Collection<Long> departmentIds,
             @Param("controlCodes") Collection<String> controlCodes);
+
+    @Query("""
+            SELECT DISTINCT new com.nucleusteq.isms.dto.ControlDepartmentAssignmentDto(
+                pc.project.name, pc.organization.name, pc.assignedDept.name)
+            FROM ProjectControl pc
+            WHERE pc.controlLibrary.code = :controlCode
+              AND pc.assignedDept IS NOT NULL
+              AND pc.project.status <> 'ARCHIVED'
+            ORDER BY pc.project.name, pc.organization.name, pc.assignedDept.name
+            """)
+    List<ControlDepartmentAssignmentDto> findDepartmentAssignmentsByControlCode(
+            @Param("controlCode") String controlCode);
+
+    @Query("""
+            SELECT DISTINCT new com.nucleusteq.isms.dto.ControlDepartmentAssignmentDto(
+                pc.project.name, pc.organization.name, pc.assignedDept.name)
+            FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.controlLibrary.code = :controlCode
+              AND pc.assignedDept IS NOT NULL
+              AND pc.project.status <> 'ARCHIVED'
+            ORDER BY pc.project.name, pc.organization.name, pc.assignedDept.name
+            """)
+    List<ControlDepartmentAssignmentDto> findDepartmentAssignmentsByOrganizationAndControlCode(
+            @Param("organizationId") Long organizationId,
+            @Param("controlCode") String controlCode);
+
+    @Query("""
+            SELECT DISTINCT new com.nucleusteq.isms.dto.ControlDepartmentAssignmentDto(
+                pc.project.name, pc.organization.name, pc.assignedDept.name)
+            FROM ProjectControl pc
+            WHERE pc.organization.id = :organizationId
+              AND pc.project.organization.id = :organizationId
+              AND pc.assignedDept.id IN :departmentIds
+              AND pc.controlLibrary.code = :controlCode
+              AND pc.project.status <> 'ARCHIVED'
+            ORDER BY pc.project.name, pc.organization.name, pc.assignedDept.name
+            """)
+    List<ControlDepartmentAssignmentDto> findDepartmentAssignmentsByDepartmentAndControlCode(
+            @Param("organizationId") Long organizationId,
+            @Param("departmentIds") Collection<Long> departmentIds,
+            @Param("controlCode") String controlCode);
 }
