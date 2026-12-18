@@ -169,7 +169,7 @@ export function ReviewQueueContent() {
   const action = pending ? ACTIONS[pending.actionKey] : null
 
   return (
-    <div className="tsc-content">
+    <div className="tsc-content review-queue-content">
       <div className="tsc-header-row cw-review-header-row">
         <div className="cw-review-heading">
           <h2 className="tsc-title">Review Queue</h2>
@@ -198,7 +198,10 @@ export function ReviewQueueContent() {
             role="tab"
             aria-selected={s.key === stageKey}
             className={`cw-tab ${s.key === stageKey ? "is-active" : ""}`}
-            onClick={() => setStageKey(s.key)}
+            onClick={() => {
+              setStageKey(s.key)
+              setOpenMenuControlId(null)
+            }}
           >
             {s.label}
             {s.key === stageKey && !loading && <span className="cw-tab-count">{queue.length}</span>}
@@ -252,28 +255,74 @@ export function ReviewQueueContent() {
                   <td>{control.projectName}</td>
                   <td>{control.assignedDeptName || "—"}</td>
                   <td>{control.assignedUserName || <span className="cw-muted">Not assigned</span>}</td>
-                  <td><StatusPill status={control.currentStatus} /></td>
-                  <td>
-                    <div className={`cw-actions ${stageKey === "ASSIGNMENT" ? "cw-review-actions--assignment" : "cw-review-actions"}`}>
-                      <div className="cw-review-action-details">
-                        <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
-                          {stageKey === "ASSIGNMENT" ? "History" : "Evidence & History"}
-                        </Button>
-                      </div>
-                      <div className="cw-review-action-decisions">
-                        {canAct && stageKey === "ASSIGNMENT" && (
-                          <Button variant="primary" onClick={() => setAssignTarget(control)}>
-                            {control.assignedUserId ? "Reassign" : "Assign Collector"}
-                          </Button>
+                  <td className="cw-review-status-cell">
+                    <StatusPill status={control.currentStatus} />
+                  </td>
+                  <td className="cw-review-actions-cell">
+                    {stageKey === "ASSIGNMENT" ? (
+                      <div
+                        className="review-queue-more-actions"
+                        ref={openMenuControlId === control.id ? actionsMenuRef : null}
+                      >
+                        <button
+                          type="button"
+                          className="review-queue-menu-trigger"
+                          aria-label={`Actions for ${control.controlCode}`}
+                          aria-haspopup="menu"
+                          aria-expanded={openMenuControlId === control.id}
+                          onClick={() => setOpenMenuControlId((current) =>
+                            current === control.id ? null : control.id
+                          )}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="5" cy="12" r="1.8" />
+                            <circle cx="12" cy="12" r="1.8" />
+                            <circle cx="19" cy="12" r="1.8" />
+                          </svg>
+                        </button>
+                        {openMenuControlId === control.id && (
+                          <div className="review-queue-actions-menu" role="menu">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuControlId(null)
+                                setHistoryTarget(control)
+                              }}
+                            >
+                              History
+                            </button>
+                            {canAct && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuControlId(null)
+                                  setAssignTarget(control)
+                                }}
+                              >
+                                {control.assignedUserId ? "Reassign Collector" : "Assign Collector"}
+                              </button>
+                            )}
+                          </div>
                         )}
-                        {canAct && stageKey !== "ASSIGNMENT" &&
-                          actionsFor(control).map((key) => (
+                      </div>
+                    ) : (
+                      <div className="cw-actions cw-review-actions">
+                        <div className="cw-review-action-details">
+                          <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
+                            Evidence &amp; History
+                          </Button>
+                        </div>
+                        <div className="cw-review-action-decisions">
+                          {canAct && actionsFor(control).map((key) => (
                             <Button key={key} variant={ACTIONS[key].variant} onClick={() => setPending({ control, actionKey: key })}>
                               {ACTIONS[key].label}
                             </Button>
                           ))}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </td>
                 </tr>
                 )

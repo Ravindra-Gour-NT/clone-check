@@ -604,7 +604,6 @@ export function ControlsContent() {
           <ControlsTable
             data={paginatedControls}
             familyLookup={familyLookup}
-            tscLookup={tscLookup}
             onEdit={openEditDrawer}
             onManageEvidence={openManageEvidenceDrawer}
             onDelete={openDeleteDrawer}

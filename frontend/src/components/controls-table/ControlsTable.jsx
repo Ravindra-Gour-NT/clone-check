@@ -1,36 +1,9 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { DateDisplay } from "../date-display/DateDisplay.jsx"
-import { formatDateTime } from "../../utility/formatDate.js"
-import iconDocument from "../../assets/icons/document.svg"
 import iconAttachment from "../../assets/icons/attachment.svg"
 import iconPencil from "../../assets/icons/pencil.svg"
 import iconTrash from "../../assets/icons/trash.svg"
 import "./controls-table.css"
-
-function ControlDateDisplay({ value }) {
-  const formatted = value ? formatDateTime(value) : ""
-  if (!formatted) return <DateDisplay value={value} />
-
-  const spaceIdx = formatted.indexOf(" ")
-  const date = spaceIdx >= 0 ? formatted.slice(0, spaceIdx) : formatted
-  const time = spaceIdx >= 0 ? formatted.slice(spaceIdx + 1) : ""
-  const parsedDate = value ? new Date(value) : null
-  const iso = parsedDate && !Number.isNaN(parsedDate.getTime())
-    ? parsedDate.toISOString()
-    : undefined
-
-  return (
-    <time
-      className="controls-table-date"
-      dateTime={iso}
-      title={formatted}
-    >
-      <span className="controls-table-date-value">{date}</span>
-      {time && <span className="controls-table-time-value">{time}</span>}
-    </time>
-  )
-}
 
 /** Evidence % = (evidence points with file attached / total evidence points) * 100. */
 function EvidencePercentBar({ total, withFile }) {
@@ -79,13 +52,12 @@ function EyeIcon() {
 }
 
 /**
- * High-density controls table: Control Code (sticky left), Title, Project(s),
- * Family (badge), TSC (badge), Policy, Created/Updated Dates, Evidence %, Status, Actions (sticky right).
+ * Controls table: Control Code (sticky left), Title, Project(s), Family,
+ * Evidence %, Status, and Actions (sticky right).
  */
 export function ControlsTable({
   data,
   familyLookup = {},
-  tscLookup = {},
   onEdit,
   onManageEvidence,
   onDelete,
@@ -160,10 +132,6 @@ export function ControlsTable({
             <th scope="col" className="controls-table-th-title">Title</th>
             <th scope="col" className="controls-table-th-projects">Project(s)</th>
             <th scope="col" className="controls-table-th-family">Control Family</th>
-            <th scope="col" className="controls-table-th-tsc">Trust Service Criteria</th>
-            <th scope="col" className="controls-table-th-policy">Policy</th>
-            <th scope="col" className="controls-table-th-date controls-table-th-date--created">Created Date</th>
-            <th scope="col" className="controls-table-th-date controls-table-th-date--updated">Last Updated Date</th>
             <th scope="col" className="controls-table-th-evidence">Evidence %</th>
             <th scope="col" className="controls-table-th-status">Status</th>
             <th scope="col" className="controls-table-th-actions">Actions</th>
@@ -174,8 +142,6 @@ export function ControlsTable({
             const rowId = row.id
             const displayId = row.controlCode ?? row.id
             const familyLabel = (familyLookup[row.familyId] ?? row.familyId) || "—"
-            const tscLabel = (tscLookup[row.tscId] ?? row.tscId) || "—"
-            const policyId = row.policyId ?? null
             const deleteDisabled = isDeleteDisabled?.(row) ?? false
             const deleteTitle = deleteDisabled
               ? deleteDisabledReason?.(row) || "You do not have permission to delete this control."
@@ -215,38 +181,6 @@ export function ControlsTable({
                   >
                     {familyLabel}
                   </span>
-                </td>
-                <td className="controls-table-td-tsc">
-                  <span
-                    className="controls-table-badge controls-table-badge--tsc"
-                    title={tscLabel}
-                  >
-                    {tscLabel}
-                  </span>
-                </td>
-                <td className="controls-table-td-policy">
-                  {policyId ? (
-                    <Link
-                      to="/isms/policy-repository"
-                      className="controls-table-policy-link"
-                      title="View policy"
-                    >
-                      <img
-                        src={iconDocument}
-                        alt=""
-                        className="controls-table-policy-icon"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  ) : (
-                    <span className="controls-table-policy-none">None</span>
-                  )}
-                </td>
-                <td className="controls-table-td-date">
-                  <ControlDateDisplay value={row.createdDate} />
-                </td>
-                <td className="controls-table-td-date">
-                  <ControlDateDisplay value={row.updatedDate} />
                 </td>
                 <td
                   className="controls-table-td-evidence"
