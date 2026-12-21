@@ -8,6 +8,7 @@ import { Toast } from "../../components/toast/Toast.jsx"
 import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
 import { CommentModal } from "../../components/control-workflow/CommentModal.jsx"
 import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
+import { ControlDetailsDrawer } from "../../components/control-details-drawer/ControlDetailsDrawer.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { useWorkflowOrganization } from "../../components/control-workflow/useWorkflowOrganization.js"
 import { workflowApi } from "../../service/workflowApi.js"
@@ -94,6 +95,7 @@ export function ReviewQueueContent() {
   const [pending, setPending] = useState(null) // { control, actionKey }
   const [assignTarget, setAssignTarget] = useState(null)
   const [historyTarget, setHistoryTarget] = useState(null)
+  const [detailsTarget, setDetailsTarget] = useState(null)
   const [evidenceTarget, setEvidenceTarget] = useState(null)
   const [openMenuControlId, setOpenMenuControlId] = useState(null)
   const actionsMenuRef = useRef(null)
@@ -249,7 +251,14 @@ export function ReviewQueueContent() {
                 return (
                 <tr key={control.id}>
                   <td className="review-queue-control-cell">
-                    <strong>{control.controlCode}</strong>
+                    <button
+                      type="button"
+                      className="control-code-link"
+                      onClick={() => setDetailsTarget(control)}
+                      aria-label={`View details for ${control.controlCode}`}
+                    >
+                      {control.controlCode}
+                    </button>
                     <div className="cw-control-name review-queue-control-name">{control.controlName}</div>
                   </td>
                   <td>{control.projectName}</td>
@@ -373,6 +382,7 @@ export function ReviewQueueContent() {
         />
       )}
       <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
+      <ControlDetailsDrawer control={detailsTarget} onClose={() => setDetailsTarget(null)} />
       <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
     </div>
   )

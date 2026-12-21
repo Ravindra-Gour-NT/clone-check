@@ -9,6 +9,7 @@ import { Searchbar } from "../../components/searchbar/Searchbar.jsx"
 import { Pagination } from "../../components/pagination/Pagination.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
+import { ControlDetailsDrawer } from "../../components/control-details-drawer/ControlDetailsDrawer.jsx"
 import { Toggle } from "../../components/toggle/Toggle.jsx"
 import iconEye from "../../assets/icons/eye.svg"
 import { getDepartments } from "../../service/departmentApi.js"
@@ -299,7 +300,14 @@ export function ProjectScopingContent() {
                 {pageControls.map((control) => (
                   <tr key={control.id}>
                     <td className="controls-table-td-id scoping-td-code">
-                      {control.controlCode ?? control.controlId}
+                      <button
+                        type="button"
+                        className="control-code-link"
+                        onClick={() => setControlForDetails(control)}
+                        aria-label={`View details for ${control.controlCode ?? "control"}`}
+                      >
+                        {control.controlCode ?? control.controlId}
+                      </button>
                     </td>
                     <td className="controls-table-td-title">{control.title}</td>
                     <td className="scoping-td-department">
@@ -394,33 +402,11 @@ export function ProjectScopingContent() {
         )}
       </Drawer>
 
-      <Drawer
-        open={Boolean(controlForDetails)}
+      <ControlDetailsDrawer
+        control={controlForDetails}
+        projectName={selectedProject?.name}
         onClose={() => setControlForDetails(null)}
-        title="Control Details"
-      >
-        {controlForDetails && (
-          <div className="scoping-details">
-            <div className="scoping-details-heading">
-              <span className="scoping-details-code">{controlForDetails.controlCode ?? "—"}</span>
-              <h3>{controlForDetails.title ?? "Control"}</h3>
-            </div>
-            <p className="scoping-details-description">
-              {controlForDetails.controlDescription || "No additional description is available."}
-            </p>
-            <dl className="scoping-details-list">
-              <div><dt>Project</dt><dd>{selectedProject?.name ?? "—"}</dd></div>
-              <div><dt>Framework</dt><dd>{controlForDetails.framework ?? "—"}</dd></div>
-              <div><dt>Category</dt><dd>{controlForDetails.category ?? "—"}</dd></div>
-              <div><dt>Policy</dt><dd>{controlForDetails.policyName ?? "—"}</dd></div>
-              <div><dt>Department</dt><dd>{controlForDetails.assignedDeptName ?? "Not assigned"}</dd></div>
-              <div><dt>Scope status</dt><dd>{controlForDetails.isActive ? "Enabled" : "Disabled"}</dd></div>
-              <div><dt>Priority</dt><dd>{controlForDetails.priority ?? "—"}</dd></div>
-              <div><dt>Due date</dt><dd>{controlForDetails.dueDate ?? "—"}</dd></div>
-            </dl>
-          </div>
-        )}
-      </Drawer>
+      />
 
       <Toast message={toastMessage} visible={toastVisible} onClose={() => setToastVisible(false)} />
     </div>

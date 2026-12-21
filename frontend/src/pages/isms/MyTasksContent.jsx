@@ -6,6 +6,7 @@ import { Button } from "../../components/button/Button.jsx"
 import { Toast } from "../../components/toast/Toast.jsx"
 import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
 import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
+import { ControlDetailsDrawer } from "../../components/control-details-drawer/ControlDetailsDrawer.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
@@ -14,7 +15,16 @@ import { getApiErrorMessage } from "../../utils/apiError.js"
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const ACCEPTED_EVIDENCE_EXTENSIONS = new Set(["pdf", "jpg", "jpeg", "png"])
-const DONE = new Set(["SUBMITTED", "DEPT_REVIEW", "DEPT_ACCEPTED", "ORG_REVIEW", "INTERNAL_ACCEPTED", "EXTERNAL_REVIEW", "EXTERNAL_ACCEPTED", "FINALIZED"])
+const SUBMITTED_STATUSES = new Set([
+  "SUBMITTED",
+  "DEPT_REVIEW",
+  "DEPT_ACCEPTED",
+  "ORG_REVIEW",
+  "INTERNAL_ACCEPTED",
+  "EXTERNAL_REVIEW",
+  "EXTERNAL_ACCEPTED",
+  "FINALIZED",
+])
 
 /** Collector task flow: assigned → save evidence draft → self-review → submit all files. */
 export function MyTasksContent() {
@@ -22,10 +32,11 @@ export function MyTasksContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
-  const [showCompleted, setShowCompleted] = useState(false)
+  const [statusFilter, setStatusFilter] = useState("all")
   const [uploadTarget, setUploadTarget] = useState(null)
   const [reviewTarget, setReviewTarget] = useState(null)
   const [historyTarget, setHistoryTarget] = useState(null)
+  const [detailsTarget, setDetailsTarget] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [openMenuTaskId, setOpenMenuTaskId] = useState(null)
   const actionsMenuRef = useRef(null)
@@ -84,8 +95,12 @@ export function MyTasksContent() {
     }
   }
 
-  const visible = tasks.filter((task) => showCompleted || !DONE.has(task.currentStatus))
-  const openCount = tasks.filter((task) => !DONE.has(task.currentStatus)).length
+  const visible = tasks.filter((task) => {
+    if (statusFilter === "all") return true
+    const isSubmitted = SUBMITTED_STATUSES.has(task.currentStatus)
+    return statusFilter === "submitted" ? isSubmitted : !isSubmitted
+  })
+  const openCount = tasks.filter((task) => !SUBMITTED_STATUSES.has(task.currentStatus)).length
 
   return (
     <div className="tsc-content my-tasks-content">
@@ -93,13 +108,17 @@ export function MyTasksContent() {
         <div>
           <h2 className="tsc-title">My Tasks</h2>
           <p className="tsc-subtitle">
-            {openCount} open task(s). Upload evidence, save a draft, self-review, then submit it for review.
+            {openCount} collector-assigned task(s). Submitted controls remain visible while they move through review.
           </p>
         </div>
         <div className="tsc-header-actions">
-          <label className="cw-field my-tasks-completed-toggle">
-            <input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} />
-            <span>Show submitted / completed</span>
+          <label className="cw-field my-tasks-status-filter">
+            <span>Task status</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="all">All</option>
+              <option value="assigned">Collector assigned</option>
+              <option value="submitted">Submitted</option>
+            </select>
           </label>
           <Button variant="ghost" onClick={loadTasks}>Refresh</Button>
         </div>
@@ -133,7 +152,14 @@ export function MyTasksContent() {
                 return (
                   <tr key={task.id}>
                     <td className="my-tasks-control-cell">
-                      <strong>{task.controlCode}</strong>
+                      <button
+                        type="button"
+                        className="control-code-link"
+                        onClick={() => setDetailsTarget(task)}
+                        aria-label={`View details for ${task.controlCode}`}
+                      >
+                        {task.controlCode}
+                      </button>
                       <div className="cw-control-name my-tasks-control-name">{task.controlName}</div>
                     </td>
                     <td>{task.projectName}</td>
@@ -222,6 +248,7 @@ export function MyTasksContent() {
       )}
 
       <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
+      <ControlDetailsDrawer control={detailsTarget} onClose={() => setDetailsTarget(null)} />
       <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
     </div>
   )

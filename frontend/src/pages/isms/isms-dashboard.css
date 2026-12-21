@@ -146,7 +146,7 @@
 
 .isms-dashboard__panel-card:hover {
   z-index: 1;
-  transform: translateY(-2px) scale(1.04);
+  transform: translateY(-2px) scale(1.025);
   border-color: var(--color-border-muted);
   box-shadow: 0 8px 20px var(--shadow-medium);
 }
@@ -306,10 +306,10 @@
   background: var(--color-border-muted);
 }
 
-/* ----- Activity + Warnings row ----- */
+/* ----- Warnings panel ----- */
 .isms-dashboard__bottom {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-24);
 }
 
@@ -319,42 +319,10 @@
   }
 }
 
-.isms-dashboard__activity-list,
 .isms-dashboard__warnings-list {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.isms-dashboard__activity-item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-12);
-  padding: var(--space-12) 0;
-  border-bottom: 1px solid var(--color-border-light);
-  font-size: var(--font-size-2xl);
-}
-
-.isms-dashboard__activity-item:last-child {
-  border-bottom: none;
-}
-
-.isms-dashboard__activity-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--color-text-muted);
-}
-
-.isms-dashboard__activity-text {
-  flex: 1;
-  color: var(--color-text-dark);
-}
-
-.isms-dashboard__activity-time {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xl);
 }
 
 /* Warnings card - red border */
