@@ -49,11 +49,23 @@ class ProjectControlHelperTest {
                 .thenReturn(List.<Object[]>of(
                         new Object[]{50L, 3L},
                         new Object[]{51L, 1L}));
+        when(evidenceRepository.findByProjectControlIdInAndEvidenceStatusOrderByUploadedAtDesc(
+                List.of(50L, 51L), EvidenceStatus.DRAFT))
+                .thenReturn(List.of(
+                        Evidence.builder().id(501L).projectControl(first).fileName("latest.pdf").build(),
+                        Evidence.builder().id(500L).projectControl(first).fileName("older.pdf").build(),
+                        Evidence.builder().id(510L).projectControl(second).fileName("second.pdf").build()));
 
         List<ProjectControlDto> results = helper.mapToDtos(List.of(first, second));
 
         assertThat(results).extracting(ProjectControlDto::getEvidenceCount)
                 .containsExactly(3L, 1L);
+        assertThat(results).extracting(ProjectControlDto::getDraftEvidenceCount)
+                .containsExactly(2L, 1L);
+        assertThat(results).extracting(ProjectControlDto::getDraftEvidenceId)
+                .containsExactly(501L, 510L);
+        assertThat(results).extracting(ProjectControlDto::getDraftEvidenceFileName)
+                .containsExactly("latest.pdf", "second.pdf");
         verify(evidenceRepository).countByProjectControlIdsAndEvidenceStatus(
                 List.of(50L, 51L), EvidenceStatus.SUBMITTED);
         verify(evidenceRepository).findByProjectControlIdInAndEvidenceStatusOrderByUploadedAtDesc(

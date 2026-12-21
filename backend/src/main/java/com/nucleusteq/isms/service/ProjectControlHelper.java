@@ -191,10 +191,9 @@ public class ProjectControlHelper {
                 .assignedUserId(pc.getAssignedUser() != null ? pc.getAssignedUser().getUserId() : null)
                 .assignedUserName(pc.getAssignedUser() != null ? pc.getAssignedUser().getFullName() : null)
                 .evidenceCount(evidenceCount)
-                // Uncomment if ProjectControlDto includes these fields on your merged branch:
-                // .draftEvidenceId(draft != null ? draft.getId() : null)
-                // .draftEvidenceFileName(draft != null ? draft.getFileName() : null)
-                // .draftEvidenceCount(draftCount)
+                .draftEvidenceId(draft != null ? draft.getId() : null)
+                .draftEvidenceFileName(draft != null ? draft.getFileName() : null)
+                .draftEvidenceCount(draftCount)
                 .createdAt(pc.getCreatedAt())
                 .updatedAt(pc.getUpdatedAt())
                 .build();
