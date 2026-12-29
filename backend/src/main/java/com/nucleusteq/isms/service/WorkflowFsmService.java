@@ -71,6 +71,7 @@ public class WorkflowFsmService {
     private final AuthorizationService authorizationService;
     private final ProjectControlHelper helper;
     private final FileStorageService fileStorageService;
+    private final GoogleDriveFileService googleDriveFileService;
     private final AuditService auditService;
     private final EmailService emailService;
 
@@ -186,6 +187,42 @@ public class WorkflowFsmService {
             }
             throw e;
         }
+    }
+
+    /**
+     * Imports a file selected via Google Drive Picker into the collector's draft evidence.
+     * Reuses the same validation, storage, and audit pipeline as computer uploads.
+     */
+    @Transactional
+    public EvidenceUploadResponse importEvidenceFromDrive(
+            Long projectId, Long controlId, GoogleDriveImportRequest request) {
+        MultipartFile file = googleDriveFileService.fetchAsMultipartFile(
+                request.getFileId(),
+                request.getAccessToken(),
+                MAX_EVIDENCE_BYTES);
+        EvidenceUploadResponse uploaded = uploadEvidenceFile(
+                projectId,
+                controlId,
+                request.getEvidencePointId(),
+                file,
+                request.getComment());
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        auditService.record(
+                AuditConstants.ENTITY_EVIDENCE,
+                uploaded.getEvidenceId(),
+                pc.getOrganization().getId(),
+                "EVIDENCE_DRIVE_IMPORTED",
+                request.getComment().trim(),
+                null,
+                AuditService.values(
+                        "projectControlId", pc.getId(),
+                        "evidencePointId", uploaded.getEvidencePointId(),
+                        "driveFileId", request.getFileId(),
+                        "fileName", uploaded.getFileName(),
+                        "source", "GOOGLE_DRIVE"
+                )
+        );
+        return uploaded;
     }
 
     private ControlEvidence loadEvidencePoint(ProjectControl pc, Long evidencePointId) {

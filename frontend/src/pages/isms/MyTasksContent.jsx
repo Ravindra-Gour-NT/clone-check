@@ -9,6 +9,7 @@ import { ControlHistoryDrawer } from "../../components/control-workflow/ControlH
 import { ControlDetailsDrawer } from "../../components/control-details-drawer/ControlDetailsDrawer.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { FileViewerModal } from "../../components/file-viewer/FileViewerModal.jsx"
+import { GoogleDrivePickerButton } from "../../components/google-drive/GoogleDrivePickerButton.jsx"
 import { Modal } from "../../components/modal/Modal.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
@@ -378,7 +379,10 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       } else {
         validEntries.push({
           id: `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          source: "COMPUTER",
           file,
+          name: file.name,
+          size: file.size,
           status: "pending",
           progress: 0,
           error: "",
@@ -396,6 +400,39 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       ...prev,
       [point.id]: validationErrors,
     }))
+  }
+
+  const handleSelectDriveFiles = (point, driveDocs, accessToken) => {
+    setError("")
+    setSuccessMsg("")
+    const validationErrors = []
+    const validEntries = []
+    driveDocs.forEach((doc) => {
+      if (doc.sizeBytes > MAX_FILE_BYTES) {
+        validationErrors.push(`"${doc.name}": exceeds the 5 MB limit (${formatFileSize(doc.sizeBytes)}).`)
+      } else {
+        validEntries.push({
+          id: `drive-${doc.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          source: "GOOGLE_DRIVE",
+          driveFileId: doc.id,
+          accessToken,
+          name: doc.name,
+          size: doc.sizeBytes || 0,
+          status: "pending",
+          progress: 0,
+          error: "",
+        })
+      }
+    })
+    if (validEntries.length > 0) {
+      setSelectedFiles((prev) => ({
+        ...prev,
+        [point.id]: [...(prev[point.id] ?? []), ...validEntries],
+      }))
+    }
+    if (validationErrors.length > 0) {
+      setCardErrors((prev) => ({ ...prev, [point.id]: validationErrors }))
+    }
   }
 
   const removeSelectedFile = (pointId, entryId) => {
@@ -443,23 +480,38 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
         ),
       }))
       try {
-        await workflowApi.uploadEvidence(
-          task.projectId,
-          task.id,
-          point.id,
-          entry.file,
-          comment,
-          (progressEvent) => {
-            const total = progressEvent.total || entry.file.size || 1
-            const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / total))
-            setSelectedFiles((prev) => ({
-              ...prev,
-              [point.id]: (prev[point.id] ?? []).map((item) =>
-                item.id === entry.id ? { ...item, progress: percent } : item
-              ),
-            }))
-          }
-        )
+        if (entry.source === "GOOGLE_DRIVE") {
+          setSelectedFiles((prev) => ({
+            ...prev,
+            [point.id]: (prev[point.id] ?? []).map((item) =>
+              item.id === entry.id ? { ...item, progress: 50 } : item
+            ),
+          }))
+          await workflowApi.importDriveEvidence(task.projectId, task.id, {
+            evidencePointId: point.id,
+            fileId: entry.driveFileId,
+            accessToken: entry.accessToken,
+            comment,
+          })
+        } else {
+          await workflowApi.uploadEvidence(
+            task.projectId,
+            task.id,
+            point.id,
+            entry.file,
+            comment,
+            (progressEvent) => {
+              const total = progressEvent.total || entry.file.size || 1
+              const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / total))
+              setSelectedFiles((prev) => ({
+                ...prev,
+                [point.id]: (prev[point.id] ?? []).map((item) =>
+                  item.id === entry.id ? { ...item, progress: percent } : item
+                ),
+              }))
+            }
+          )
+        }
         uploadedCount += 1
         setSelectedFiles((prev) => ({
           ...prev,
@@ -469,7 +521,7 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
         }))
       } catch (err) {
         const message = toFriendlyUploadError(err)
-        failedMessages.push(`"${entry.file.name}": ${message}`)
+        failedMessages.push(`"${entry.name}": ${message}`)
         setSelectedFiles((prev) => ({
           ...prev,
           [point.id]: (prev[point.id] ?? []).map((item) =>
@@ -521,23 +573,38 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       ),
     }))
     try {
-      await workflowApi.uploadEvidence(
-        task.projectId,
-        task.id,
-        point.id,
-        entry.file,
-        comment,
-        (progressEvent) => {
-          const total = progressEvent.total || entry.file.size || 1
-          const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / total))
-          setSelectedFiles((prev) => ({
-            ...prev,
-            [point.id]: (prev[point.id] ?? []).map((item) =>
-              item.id === entry.id ? { ...item, progress: percent } : item
-            ),
-          }))
-        }
-      )
+      if (entry.source === "GOOGLE_DRIVE") {
+        setSelectedFiles((prev) => ({
+          ...prev,
+          [point.id]: (prev[point.id] ?? []).map((item) =>
+            item.id === entry.id ? { ...item, progress: 50 } : item
+          ),
+        }))
+        await workflowApi.importDriveEvidence(task.projectId, task.id, {
+          evidencePointId: point.id,
+          fileId: entry.driveFileId,
+          accessToken: entry.accessToken,
+          comment,
+        })
+      } else {
+        await workflowApi.uploadEvidence(
+          task.projectId,
+          task.id,
+          point.id,
+          entry.file,
+          comment,
+          (progressEvent) => {
+            const total = progressEvent.total || entry.file.size || 1
+            const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / total))
+            setSelectedFiles((prev) => ({
+              ...prev,
+              [point.id]: (prev[point.id] ?? []).map((item) =>
+                item.id === entry.id ? { ...item, progress: percent } : item
+              ),
+            }))
+          }
+        )
+      }
       await loadPoints()
       setSelectedFiles((prev) => {
         const remaining = (prev[point.id] ?? []).filter((item) => item.id !== entry.id)
@@ -548,9 +615,9 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
       })
       setCardErrors((prev) => ({
         ...prev,
-        [point.id]: (prev[point.id] ?? []).filter((msg) => !msg.includes(entry.file.name)),
+        [point.id]: (prev[point.id] ?? []).filter((msg) => !msg.includes(entry.name)),
       }))
-      setSuccessMsg(`"${entry.file.name}" uploaded successfully.`)
+      setSuccessMsg(`"${entry.name}" uploaded successfully.`)
     } catch (err) {
       const message = toFriendlyUploadError(err)
       setSelectedFiles((prev) => ({
@@ -559,7 +626,7 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
           item.id === entry.id ? { ...item, status: "error", error: message } : item
         ),
       }))
-      setError(`Retry failed for "${entry.file.name}". ${message}`)
+      setError(`Retry failed for "${entry.name}". ${message}`)
     } finally {
       setBusyPointId(null)
     }
@@ -793,9 +860,17 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
                             disabled={isBusy}
                             onClick={() => fileInputRefs.current[point.id]?.click()}
                           >
-                            {entries.length > 0 ? "Add More Files" : "Choose File(s)"}
+                            {entries.length > 0 ? "Add More Files" : "From Computer"}
                           </Button>
-                          <span className="ce-field-hint">Select one or more PDF, JPG, or PNG files (max 5 MB each)</span>
+                          <GoogleDrivePickerButton
+                            multiple
+                            disabled={isBusy}
+                            onFilesSelected={(docs, accessToken) => handleSelectDriveFiles(point, docs, accessToken)}
+                            onError={(message) =>
+                              setCardErrors((prev) => ({ ...prev, [point.id]: [message] }))
+                            }
+                          />
+                          <span className="ce-field-hint">PDF, JPG, PNG, or Google Docs (max 5 MB each)</span>
                         </div>
 
                         {entries.length > 0 && (
@@ -813,7 +888,24 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
                               >
                                 <div className="ce-selected-file-info">
                                   <span>
-                                    <strong>{entry.file.name}</strong> ({formatFileSize(entry.file.size)})
+                                    <strong>{entry.name}</strong>
+                                    {entry.size > 0 ? ` (${formatFileSize(entry.size)})` : ""}
+                                    {entry.source === "GOOGLE_DRIVE" && (
+                                      <span
+                                        style={{
+                                          marginLeft: "6px",
+                                          fontSize: "10px",
+                                          fontWeight: 700,
+                                          padding: "1px 6px",
+                                          borderRadius: "999px",
+                                          background: "#e0f2fe",
+                                          color: "#0369a1",
+                                          textTransform: "uppercase",
+                                        }}
+                                      >
+                                        Google Drive
+                                      </span>
+                                    )}
                                     {entry.status === "done" && " — Uploaded"}
                                     {entry.status === "error" && ` — ${entry.error}`}
                                   </span>
@@ -843,7 +935,7 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
                                     <button
                                       type="button"
                                       className="ce-selected-file-remove"
-                                      aria-label={`Remove ${entry.file.name}`}
+                                      aria-label={`Remove ${entry.name}`}
                                       onClick={() => removeSelectedFile(point.id, entry.id)}
                                     >
                                       ×

@@ -107,6 +107,18 @@ export const workflowApi = {
     return result
   },
 
+  /** Import a file selected via Google Drive Picker into the collector's draft evidence. */
+  importDriveEvidence: async (projectId, controlId, { evidencePointId, fileId, accessToken, comment }) => {
+    const result = data(await api.post(`${controlPath(projectId, controlId)}/evidence/import-drive`, {
+      evidencePointId,
+      fileId,
+      accessToken,
+      comment,
+    }))
+    invalidateProjectControls(projectId)
+    return result
+  },
+
   /** Delete a draft evidence file uploaded by the assigned collector before submission. */
   deleteEvidence: async (projectId, controlId, evidenceId) => {
     const result = data(await api.delete(`${controlPath(projectId, controlId)}/evidence/${evidenceId}`))

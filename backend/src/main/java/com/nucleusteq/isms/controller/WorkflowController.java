@@ -83,6 +83,18 @@ public class WorkflowController {
         return ResponseEntity.ok(ApiResponse.success("Evidence file uploaded", uploaded));
     }
 
+    /** Import a PDF/JPG/PNG (or Google Doc exported to PDF, max 5 MB) from Google Drive. */
+    @PostMapping("/projects/{projectId}/controls/{controlId}/evidence/import-drive")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
+    public ResponseEntity<ApiResponse<EvidenceUploadResponse>> importEvidenceFromDrive(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @Valid @RequestBody GoogleDriveImportRequest request
+    ) {
+        EvidenceUploadResponse imported = workflowService.importEvidenceFromDrive(projectId, controlId, request);
+        return ResponseEntity.ok(ApiResponse.success("Evidence imported from Google Drive", imported));
+    }
+
     @GetMapping("/projects/{projectId}/controls/{controlId}/evidence/{evidenceId}/file")
     @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', "
             + "'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
