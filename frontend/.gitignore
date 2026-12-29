@@ -12,6 +12,11 @@ test-results
 *.log
 npm-debug.log*
 
+# Environment files
+.env
+.env.*
+!.env.example
+
 # Editor
 .vscode
 .idea
