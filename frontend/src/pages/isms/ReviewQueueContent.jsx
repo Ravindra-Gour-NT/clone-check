@@ -16,6 +16,7 @@ import { getApiErrorMessage } from "../../utils/apiError.js"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { hasAnyRole } from "../../utils/authClaims.js"
 import { normalizeRoleName } from "../users/utils/usersHelpers.js"
+import iconEye from "../../assets/icons/eye.svg"
 
 /**
  * One tab per workflow queue (backend GET /api/v1/workflow/queue?stage=...).
@@ -209,7 +210,28 @@ export function ReviewQueueContent() {
               </select>
             </label>
           )}
-          <Button variant="ghost" className="cw-review-refresh" onClick={loadQueue}>Refresh</Button>
+          <Button
+            variant="secondary"
+            className="cw-review-refresh"
+            onClick={loadQueue}
+            aria-label="Refresh queue"
+            title="Refresh"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+          </Button>
         </div>
       </div>
 
@@ -337,9 +359,13 @@ export function ReviewQueueContent() {
                     ) : (
                       <div className="cw-actions cw-review-actions">
                         <div className="cw-review-action-details">
-                          <Button variant="ghost" onClick={() => setHistoryTarget(control)}>
-                            Evidence &amp; History
-                          </Button>
+                          <Button
+                            variant="icon"
+                            icon={iconEye}
+                            aria-label={`View evidence and history for ${control.controlCode}`}
+                            title="Evidence & History"
+                            onClick={() => setHistoryTarget(control)}
+                          />
                         </div>
                         <div className="cw-review-action-decisions">
                           {canAct && actionsFor(control).map((key) => (
