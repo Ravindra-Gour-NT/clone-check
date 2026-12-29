@@ -406,6 +406,96 @@ public final class EmailTemplates {
         );
     }
 
+    public static String controlWorkflowUpdateHtml(
+            String recipientFirstName,
+            String heading,
+            String summaryText,
+            String projectName,
+            String departmentName,
+            String controlCode,
+            String controlName,
+            String statusLabel,
+            String actorName,
+            String comment,
+            String actionLabel,
+            String actionUrl
+    ) {
+        String commentBlock = (comment != null && !comment.isBlank())
+                ? """
+                  <div style="margin:16px 0;padding:12px 16px;background:#fff8f8;border-left:4px solid %s;border-radius:4px;">
+                    <div style="font-size:12px;font-weight:bold;color:#666;margin-bottom:4px;">Comment / Reason</div>
+                    <div style="color:#333;font-size:14px;">%s</div>
+                  </div>
+                  """.formatted(PRIMARY_COLOR, escapeHtml(comment.trim()))
+                : "";
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:0;font-family:Arial,sans-serif;background:#f4f4f4;">
+                  <table width="100%%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:32px 0;">
+                    <tr><td align="center">
+                      <table width="600" cellpadding="0" cellspacing="0"
+                             style="background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08);">
+                        <tr>
+                          <td style="background:%s;padding:24px 32px;">
+                            <h1 style="margin:0;color:#ffffff;font-size:20px;">%s &mdash; %s</h1>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style="padding:32px;color:#444;font-size:14px;line-height:1.6;">
+                            <p style="margin:0 0 12px;">Hi <strong>%s</strong>,</p>
+                            <p style="margin:0 0 16px;">%s</p>
+                            <table width="100%%" cellpadding="8" cellspacing="0"
+                                   style="background:#f9fafb;border:1px solid #ececec;border-radius:6px;font-size:13px;margin-bottom:16px;">
+                              <tr><td style="color:#666;width:130px;"><strong>Control</strong></td><td>%s &mdash; %s</td></tr>
+                              <tr><td style="color:#666;"><strong>Project</strong></td><td>%s</td></tr>
+                              <tr><td style="color:#666;"><strong>Department</strong></td><td>%s</td></tr>
+                              <tr><td style="color:#666;"><strong>Status</strong></td><td><strong>%s</strong></td></tr>
+                              <tr><td style="color:#666;"><strong>Updated By</strong></td><td>%s</td></tr>
+                            </table>
+                            %s
+                            <p style="text-align:center;margin:24px 0 8px;">
+                              <a href="%s"
+                                 style="background:%s;color:#ffffff;padding:12px 28px;text-decoration:none;
+                                        border-radius:6px;font-size:15px;font-weight:bold;display:inline-block;">
+                                %s
+                              </a>
+                            </p>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style="background:#f9f9f9;padding:16px 32px;border-top:1px solid #eee;">
+                            <p style="margin:0;color:#aaa;font-size:12px;">
+                              %s &mdash; %s. This is an automated email, please do not reply.
+                            </p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td></tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(
+                PRIMARY_COLOR,
+                APP_NAME,
+                escapeHtml(heading),
+                escapeHtml(recipientFirstName == null || recipientFirstName.isBlank() ? "there" : recipientFirstName),
+                escapeHtml(summaryText),
+                escapeHtml(controlCode),
+                escapeHtml(controlName),
+                escapeHtml(projectName),
+                escapeHtml(departmentName == null || departmentName.isBlank() ? "—" : departmentName),
+                escapeHtml(statusLabel),
+                escapeHtml(actorName == null || actorName.isBlank() ? "System" : actorName),
+                commentBlock,
+                escapeHtml(actionUrl),
+                PRIMARY_COLOR,
+                escapeHtml(actionLabel),
+                APP_NAME,
+                COMPANY_NAME
+        );
+    }
+
     private static String escapeHtml(String value) {
         if (value == null) {
             return "";

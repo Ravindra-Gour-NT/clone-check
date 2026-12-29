@@ -21,12 +21,12 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/project-control-evidence")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
 public class ProjectControlEvidenceController {
 
     private final ProjectControlEvidenceService evidenceService;
 
     @GetMapping("/controls/{controlId}/projects")
+    @PreAuthorize("hasAnyRole('ORG_ADMIN', 'DEPT_HEAD')")
     public ResponseEntity<List<ProjectEvidenceProjectOptionDto>> getProjectOptions(
             @PathVariable Long controlId
     ) {
@@ -34,6 +34,7 @@ public class ProjectControlEvidenceController {
     }
 
     @GetMapping("/projects/{projectId}/controls/{projectControlId}/evidence-points")
+    @PreAuthorize("hasAnyRole('ORG_ADMIN', 'DEPT_HEAD')")
     public ResponseEntity<List<ProjectEvidencePointDto>> getEvidencePoints(
             @PathVariable Long projectId,
             @PathVariable Long projectControlId
@@ -42,6 +43,7 @@ public class ProjectControlEvidenceController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{projectControlId}/evidence-points/{evidenceId}/files")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<Void> attachFile(
             @PathVariable Long projectId,
             @PathVariable Long projectControlId,
@@ -54,6 +56,7 @@ public class ProjectControlEvidenceController {
     }
 
     @GetMapping("/projects/{projectId}/controls/{projectControlId}/evidence-points/{evidenceId}/files/{fileId}")
+    @PreAuthorize("hasAnyRole('ORG_ADMIN', 'DEPT_HEAD')")
     public ResponseEntity<Resource> getFile(
             @PathVariable Long projectId,
             @PathVariable Long projectControlId,
@@ -81,6 +84,7 @@ public class ProjectControlEvidenceController {
     }
 
     @DeleteMapping("/projects/{projectId}/controls/{projectControlId}/evidence-points/{evidenceId}/files/{fileId}")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<Void> deleteFile(
             @PathVariable Long projectId,
             @PathVariable Long projectControlId,

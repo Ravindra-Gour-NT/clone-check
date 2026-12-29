@@ -46,4 +46,17 @@ public interface EvidenceRepository extends JpaRepository<Evidence, Long> {
     List<Object[]> countByProjectControlIdsAndEvidenceStatus(
             @Param("projectControlIds") List<Long> projectControlIds,
             @Param("evidenceStatus") EvidenceStatus evidenceStatus);
+
+    @Query("""
+            SELECT DISTINCT e.projectControl.controlLibrary.code, e.evidencePoint.id
+            FROM Evidence e
+            WHERE e.organization.id = :organizationId
+              AND e.projectControl.controlLibrary.code IN :controlCodes
+              AND e.projectControl.project.status <> 'ARCHIVED'
+              AND e.evidencePoint IS NOT NULL
+              AND e.evidenceStatus = com.nucleusteq.isms.enums.EvidenceStatus.SUBMITTED
+            """)
+    List<Object[]> findDistinctSubmittedEvidencePointsByControlCode(
+            @Param("organizationId") Long organizationId,
+            @Param("controlCodes") java.util.Collection<String> controlCodes);
 }

@@ -7,6 +7,7 @@ import com.nucleusteq.isms.model.Policy;
 import com.nucleusteq.isms.repository.DashboardCatalogProjection;
 import com.nucleusteq.isms.repository.DashboardControlProjection;
 import com.nucleusteq.isms.repository.ControlEvidenceRepository;
+import com.nucleusteq.isms.repository.EvidenceRepository;
 import com.nucleusteq.isms.repository.ProjectControlEvidenceFileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,7 @@ public class DashboardStatisticsService {
     private final OrganizationCatalogScopeService catalogScope;
     private final ControlEvidenceRepository controlEvidenceRepository;
     private final ProjectControlEvidenceFileRepository projectControlEvidenceFileRepository;
+    private final EvidenceRepository evidenceRepository;
 
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getSummary() {
@@ -42,8 +44,8 @@ public class DashboardStatisticsService {
         Map<Long, EvidenceCounts> evidenceCounts = loadEvidenceCounts(controls);
         Map<String, Long> organizationEvidenceCounts = loadOrganizationEvidenceCounts(controls);
         long evidenceLoadedAt = System.nanoTime();
-        boolean organizationAdmin = catalogScope.isOrganizationAdmin()
-                && !catalogScope.isPortalAdmin();
+        boolean useOrgEvidenceCounts = !catalogScope.isPortalAdmin()
+                && (catalogScope.isOrganizationAdmin() || catalogScope.isDepartmentHead());
 
         long activeControls = 0;
         long activeWithoutPolicy = 0;
@@ -57,7 +59,7 @@ public class DashboardStatisticsService {
 
             EvidenceCounts counts = evidenceCounts.get(control.getControlId());
             long total = counts == null ? 0 : counts.total();
-            long attached = organizationAdmin
+            long attached = useOrgEvidenceCounts
                     ? organizationEvidenceCounts.getOrDefault(control.getControlCode(), 0L)
                     : counts == null ? 0 : counts.withFile();
             if (total > 0 && attached == total) {
@@ -157,7 +159,8 @@ public class DashboardStatisticsService {
     private Map<String, Long> loadOrganizationEvidenceCounts(
             List<DashboardControlProjection> controls
     ) {
-        if (!catalogScope.isOrganizationAdmin() || catalogScope.isPortalAdmin()) {
+        if (catalogScope.isPortalAdmin()
+                || (!catalogScope.isOrganizationAdmin() && !catalogScope.isDepartmentHead())) {
             return Map.of();
         }
         Collection<String> controlCodes = controls.stream()
@@ -169,10 +172,23 @@ public class DashboardStatisticsService {
             return Map.of();
         }
 
-        Map<String, Long> counts = new HashMap<>();
+        Map<String, Set<Long>> evidencePointsByControlCode = new HashMap<>();
         for (Object[] row : projectControlEvidenceFileRepository
-                .countDistinctEvidencePointsWithFilesByControlCode(organizationId, controlCodes)) {
-            counts.put((String) row[0], ((Number) row[1]).longValue());
+                .findDistinctEvidencePointsWithFilesByControlCode(organizationId, controlCodes)) {
+            evidencePointsByControlCode
+                    .computeIfAbsent((String) row[0], ignored -> new HashSet<>())
+                    .add(((Number) row[1]).longValue());
+        }
+        for (Object[] row : evidenceRepository
+                .findDistinctSubmittedEvidencePointsByControlCode(organizationId, controlCodes)) {
+            evidencePointsByControlCode
+                    .computeIfAbsent((String) row[0], ignored -> new HashSet<>())
+                    .add(((Number) row[1]).longValue());
+        }
+
+        Map<String, Long> counts = new HashMap<>();
+        for (Map.Entry<String, Set<Long>> entry : evidencePointsByControlCode.entrySet()) {
+            counts.put(entry.getKey(), (long) entry.getValue().size());
         }
         return counts;
     }

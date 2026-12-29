@@ -4,6 +4,8 @@ import { Button } from "../button/Button.jsx"
 import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
+import { ControlHistoryDrawer } from "../control-workflow/ControlHistoryDrawer.jsx"
+import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import { workflowApi } from "../../service/workflowApi.js"
 import {
@@ -62,6 +64,7 @@ function ControlManageEvidenceDrawer({
   const [commentModalOpen, setCommentModalOpen] = useState(false)
   const [commentModalEvidenceId, setCommentModalEvidenceId] = useState(null)
   const [commentDraft, setCommentDraft] = useState("")
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   useEffect(() => {
     if (!open || !controlId) {
@@ -110,9 +113,13 @@ function ControlManageEvidenceDrawer({
     return () => { cancelled = true }
   }, [open, controlId, projectScoped])
 
+  const claims = getAuthClaims()
+  const isOrgAdmin = hasAnyRole(claims, "ORG_ADMIN")
   const selectedProject = projects.find(
     (project) => String(project.projectId) === selectedProjectId
   )
+  const isLocked = Boolean(projectScoped && selectedProject?.locked)
+  const canEditProjectEvidence = !projectScoped || (isOrgAdmin && !isLocked)
   const evidencePoints = projectScoped
     ? projectEvidencePoints
     : control?.evidencePoints ?? []
@@ -198,18 +205,29 @@ function ControlManageEvidenceDrawer({
     }
   }
 
-  const handleView = async (evidenceId, fileId) => {
-    const key = fileId != null ? `view-${fileId}` : evidenceId
+  const handleView = async (evidenceId, att) => {
+    const fileId = att?.id
+    const key = fileId != null ? `view-${att?.source ?? "ADMIN"}-${fileId}` : evidenceId
     setActionLoading(key)
     try {
-      const url = projectScoped && selectedProject
-        ? await getProjectControlEvidenceFileBlobUrl(
-            selectedProject.projectId,
-            selectedProject.projectControlId,
-            evidenceId,
-            fileId
-          )
-        : await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
+      let url
+      if (projectScoped && selectedProject && att?.source === "WORKFLOW") {
+        const blob = await workflowApi.getEvidenceFileBlob(
+          selectedProject.projectId,
+          selectedProject.projectControlId,
+          fileId
+        )
+        url = URL.createObjectURL(blob)
+      } else if (projectScoped && selectedProject) {
+        url = await getProjectControlEvidenceFileBlobUrl(
+          selectedProject.projectId,
+          selectedProject.projectControlId,
+          evidenceId,
+          fileId
+        )
+      } else {
+        url = await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
+      }
       window.open(url, "_blank", "noopener,noreferrer")
       setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
@@ -303,7 +321,7 @@ function ControlManageEvidenceDrawer({
         {!loading && (projectScoped || control) && (
             <>
             {projectScoped && projects.length > 0 && (
-              <div className="manage-evidence-project-select">
+              <div className="manage-evidence-project-select" style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
                 <label htmlFor="manage-evidence-project">Project</label>
                 <select
                   id="manage-evidence-project"
@@ -314,10 +332,35 @@ function ControlManageEvidenceDrawer({
                   <option value="">Select a project</option>
                   {projects.map((project) => (
                     <option key={project.projectControlId} value={project.projectId}>
-                      {project.projectName}
+                      {project.projectName}{project.locked ? " (Finalized)" : ""}
                     </option>
                   ))}
                 </select>
+                {selectedProject && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    View Full Timeline
+                  </Button>
+                )}
+              </div>
+            )}
+            {isLocked && (
+              <div
+                role="status"
+                style={{
+                  marginBottom: "1rem",
+                  padding: "0.75rem 1rem",
+                  borderRadius: "8px",
+                  background: "#eef8f1",
+                  border: "1px solid #b7dfc2",
+                  color: "#1f5f34",
+                  fontSize: "0.9rem",
+                  fontWeight: 500,
+                }}
+              >
+                This control is finalized and locked after external audit acceptance. Evidence and timeline are read-only.
               </div>
             )}
             {projectScoped && projects.length === 0 ? (
@@ -401,17 +444,19 @@ function ControlManageEvidenceDrawer({
                               </div>
                             </td>
                             <td className="manage-evidence-cell-add">
-                              <Button
-                                variant="secondary"
-                                onClick={() => handleAttachClick(e.id)}
-                                disabled={isUploading}
-                                loading={isUploading}
-                                className="manage-evidence-btn-add"
-                                aria-label="Attach evidence"
-                                title="Attach evidence"
-                              >
-                                {!isUploading && "+"}
-                              </Button>
+                              {canEditProjectEvidence && (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => handleAttachClick(e.id)}
+                                  disabled={isUploading}
+                                  loading={isUploading}
+                                  className="manage-evidence-btn-add"
+                                  aria-label="Attach evidence"
+                                  title="Attach evidence"
+                                >
+                                  {!isUploading && "+"}
+                                </Button>
+                              )}
                             </td>
                             <td className="manage-evidence-cell-file">
                               {attachments.length === 0 ? (
@@ -466,30 +511,33 @@ function ControlManageEvidenceDrawer({
                               ) : (
                                 <div className="manage-evidence-nested-col">
                                   {attachments.map((att) => {
-                                    const isViewing = actionLoading === `view-${att.id}`
+                                    const isWorkflowFile = att?.source === "WORKFLOW"
+                                    const isViewing = actionLoading === `view-${att?.source ?? "ADMIN"}-${att.id}`
                                     const isDeleting = actionLoading === `delete-${att.id}`
                                     const isBusy = isViewing || isDeleting
                                     return (
-                                      <div key={att.id} className="manage-evidence-nested-row manage-evidence-file-actions-row">
+                                      <div key={`${att?.source ?? "ADMIN"}-${att.id}`} className="manage-evidence-nested-row manage-evidence-file-actions-row">
                                         <Button
                                           variant="icon"
                                           icon={iconEye}
                                           loading={isViewing}
                                           aria-label="View"
                                           title="View"
-                                          onClick={() => handleView(e.id, att.id)}
+                                          onClick={() => handleView(e.id, att)}
                                           disabled={isBusy}
                                           className="manage-evidence-btn-view"
                                         />
-                                        <Button
-                                          variant="icon"
-                                          icon={iconTrash}
-                                          loading={isDeleting}
-                                          aria-label="Delete"
-                                          title="Remove"
-                                          onClick={() => handleDeleteFile(e.id, att.id)}
-                                          disabled={isBusy}
-                                        />
+                                        {canEditProjectEvidence && !isWorkflowFile && (
+                                          <Button
+                                            variant="icon"
+                                            icon={iconTrash}
+                                            loading={isDeleting}
+                                            aria-label="Delete"
+                                            title="Remove"
+                                            onClick={() => handleDeleteFile(e.id, att.id)}
+                                            disabled={isBusy}
+                                          />
+                                        )}
                                       </div>
                                     )
                                   })}
@@ -521,6 +569,17 @@ function ControlManageEvidenceDrawer({
             </>
         )}
       </Drawer>
+
+      <ControlHistoryDrawer
+        control={historyOpen && selectedProject ? {
+          id: selectedProject.projectControlId,
+          projectId: selectedProject.projectId,
+          projectName: selectedProject.projectName,
+          controlCode,
+          currentStatus: selectedProject.currentStatus,
+        } : null}
+        onClose={() => setHistoryOpen(false)}
+      />
 
       <Modal
         open={commentModalOpen}

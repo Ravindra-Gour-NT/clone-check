@@ -75,6 +75,12 @@ export const workflowApi = {
       params: { stage, organizationId: organizationId || undefined },
     })) ?? [],
 
+  /** Returns { [stageKey]: count } for every queue stage the caller can access. */
+  getQueueCounts: async (organizationId) =>
+    data(await api.get("/api/v1/workflow/queue/counts", {
+      params: { organizationId: organizationId || undefined },
+    })) ?? {},
+
   getMyTasks: async () => data(await api.get("/api/v1/tasks/my")) ?? [],
 
   assignCollector: async (projectId, controlId, { collectorUserId, dueDate, comment }) =>

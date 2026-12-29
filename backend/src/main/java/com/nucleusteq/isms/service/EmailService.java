@@ -170,6 +170,50 @@ public class EmailService {
         log.info("Department review completion notification dispatched to {}", toEmail);
     }
 
+    @Async
+    public void sendControlWorkflowNotificationEmail(
+            String toEmail,
+            String recipientFirstName,
+            String subject,
+            String heading,
+            String summaryText,
+            String projectName,
+            String departmentName,
+            String controlCode,
+            String controlName,
+            String statusLabel,
+            String actorName,
+            String comment,
+            String actionLabel,
+            String actionPath
+    ) {
+        String baseUrl = frontendUrl.endsWith("/")
+                ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                : frontendUrl;
+        String safePath = (actionPath != null && actionPath.startsWith("/"))
+                ? actionPath
+                : "/isms/review-queue";
+        sendEmail(
+                toEmail,
+                subject,
+                EmailTemplates.controlWorkflowUpdateHtml(
+                        recipientFirstName,
+                        heading,
+                        summaryText,
+                        projectName,
+                        departmentName,
+                        controlCode,
+                        controlName,
+                        statusLabel,
+                        actorName,
+                        comment,
+                        actionLabel,
+                        baseUrl + safePath
+                )
+        );
+        log.info("Workflow notification '{}' dispatched to {}", subject, toEmail);
+    }
+
     private void sendEmail(String toEmail, String subject, String htmlBody) {
         MimeMessage message = mailSender.createMimeMessage();
         try {

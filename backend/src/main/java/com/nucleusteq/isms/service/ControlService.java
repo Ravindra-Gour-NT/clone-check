@@ -72,6 +72,9 @@ public class ControlService {
     private ProjectControlEvidenceFileRepository projectControlEvidenceFileRepository;
 
     @Autowired
+    private EvidenceRepository evidenceRepository;
+
+    @Autowired
     private FileStorageService fileStorageService;
 
     @Autowired
@@ -96,16 +99,16 @@ public class ControlService {
                         .map(Control::getControlCode)
                         .filter(java.util.Objects::nonNull)
                         .collect(Collectors.toCollection(java.util.LinkedHashSet::new)));
+        boolean useOrgEvidenceCounts = !catalogScope.isPortalAdmin()
+                && (catalogScope.isOrganizationAdmin() || catalogScope.isDepartmentHead());
+        Map<String, Long> orgEvidenceCounts = useOrgEvidenceCounts
+                ? loadCombinedOrgEvidenceCounts(controls)
+                : Map.of();
         return controls.stream()
                 .map(control -> {
-                    long withFile = maps.withFile.getOrDefault(control.getControlId(), 0L);
-                    if (catalogScope.isOrganizationAdmin() && !catalogScope.isPortalAdmin()) {
-                        Long organizationId = catalogScope.currentOrganizationId();
-                        withFile = organizationId == null
-                                ? 0L
-                                : projectControlEvidenceFileRepository.countDistinctEvidencePointsWithFiles(
-                                organizationId, control.getControlCode());
-                    }
+                    long withFile = useOrgEvidenceCounts
+                            ? orgEvidenceCounts.getOrDefault(control.getControlCode(), 0L)
+                            : maps.withFile.getOrDefault(control.getControlId(), 0L);
                     ControlDTO dto = convertToDTO(
                             control,
                             false,
@@ -116,6 +119,31 @@ public class ControlService {
                     return dto;
                 })
                 .collect(Collectors.toList());
+    }
+
+    private Map<String, Long> loadCombinedOrgEvidenceCounts(List<Control> controls) {
+        Long organizationId = catalogScope.currentOrganizationId();
+        java.util.Set<String> controlCodes = controls.stream()
+                .map(Control::getControlCode)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (organizationId == null || controlCodes.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, java.util.Set<Long>> pointsByCode = new HashMap<>();
+        for (Object[] row : projectControlEvidenceFileRepository
+                .findDistinctEvidencePointsWithFilesByControlCode(organizationId, controlCodes)) {
+            pointsByCode.computeIfAbsent((String) row[0], ignored -> new java.util.HashSet<>())
+                    .add(((Number) row[1]).longValue());
+        }
+        for (Object[] row : evidenceRepository
+                .findDistinctSubmittedEvidencePointsByControlCode(organizationId, controlCodes)) {
+            pointsByCode.computeIfAbsent((String) row[0], ignored -> new java.util.HashSet<>())
+                    .add(((Number) row[1]).longValue());
+        }
+        Map<String, Long> counts = new HashMap<>();
+        pointsByCode.forEach((code, ids) -> counts.put(code, (long) ids.size()));
+        return counts;
     }
 
     // GET CONTROLS BY POLICY

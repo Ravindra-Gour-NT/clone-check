@@ -3,16 +3,20 @@ package com.nucleusteq.isms.service;
 import com.nucleusteq.isms.dto.ProjectEvidenceFileDto;
 import com.nucleusteq.isms.dto.ProjectEvidencePointDto;
 import com.nucleusteq.isms.dto.ProjectEvidenceProjectOptionDto;
+import com.nucleusteq.isms.enums.EvidenceStatus;
+import com.nucleusteq.isms.enums.ProjectControlStatus;
 import com.nucleusteq.isms.enums.UserRoleType;
 import com.nucleusteq.isms.exceptionhandler.AccessDeniedException;
 import com.nucleusteq.isms.exceptionhandler.ResourceNotFoundException;
 import com.nucleusteq.isms.model.Control;
 import com.nucleusteq.isms.model.ControlEvidence;
+import com.nucleusteq.isms.model.Evidence;
 import com.nucleusteq.isms.model.ProjectControl;
 import com.nucleusteq.isms.model.ProjectControlEvidenceFile;
 import com.nucleusteq.isms.model.User;
 import com.nucleusteq.isms.repository.ControlEvidenceRepository;
 import com.nucleusteq.isms.repository.ControlRepository;
+import com.nucleusteq.isms.repository.EvidenceRepository;
 import com.nucleusteq.isms.repository.ProjectControlEvidenceFileRepository;
 import com.nucleusteq.isms.repository.ProjectControlRepository;
 import com.nucleusteq.isms.repository.UserRepository;
@@ -34,6 +38,7 @@ public class ProjectControlEvidenceService {
     private final OrganizationCatalogScopeService catalogScope;
     private final ProjectControlRepository projectControlRepository;
     private final ProjectControlEvidenceFileRepository projectEvidenceFileRepository;
+    private final EvidenceRepository evidenceRepository;
     private final ControlRepository controlRepository;
     private final ControlEvidenceRepository controlEvidenceRepository;
     private final UserRepository userRepository;
@@ -42,7 +47,7 @@ public class ProjectControlEvidenceService {
 
     @Transactional(readOnly = true)
     public List<ProjectEvidenceProjectOptionDto> getProjectOptions(Long controlId) {
-        requireOrganizationAdmin();
+        authorizationService.validateAnyRole(UserRoleType.ORG_ADMIN, UserRoleType.DEPT_HEAD);
         Control control = controlRepository.findByIdWithAssociations(controlId)
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found"));
         if (!catalogScope.canViewControl(control)) {
@@ -53,13 +58,20 @@ public class ProjectControlEvidenceService {
         if (organizationId == null) {
             throw new AccessDeniedException("Your account is not associated with an organization");
         }
+        boolean orgAdmin = authorizationService.getCurrentContext().hasRole(UserRoleType.ORG_ADMIN);
+        java.util.Set<Long> deptIds = authorizationService.getCurrentContext().getDepartmentIds();
         return projectControlRepository.findEvidenceProjectOptions(
                         organizationId, control.getControlCode())
                 .stream()
+                .filter(pc -> orgAdmin || (pc.getAssignedDept() != null
+                        && deptIds != null
+                        && deptIds.contains(pc.getAssignedDept().getId())))
                 .map(projectControl -> new ProjectEvidenceProjectOptionDto(
                         projectControl.getProject().getId(),
                         projectControl.getProject().getName(),
-                        projectControl.getId()))
+                        projectControl.getId(),
+                        projectControl.getCurrentStatus(),
+                        isFinalized(projectControl)))
                 .toList();
     }
 
@@ -68,7 +80,10 @@ public class ProjectControlEvidenceService {
             Long projectId,
             Long projectControlId
     ) {
-        ScopedControl scoped = loadScopedControl(projectId, projectControlId);
+        ScopedControl scoped = loadScopedControl(projectId, projectControlId, false);
+        List<Evidence> submittedWorkflowEvidence = evidenceRepository
+                .findByProjectControlIdAndEvidenceStatusOrderByEvidencePoint_SortOrderAscUploadedAtDesc(
+                        scoped.projectControl().getId(), EvidenceStatus.SUBMITTED);
         return controlEvidenceRepository
                 .findByControlControlIdOrderByTypeAscSortOrderAsc(scoped.control().getControlId())
                 .stream()
@@ -77,7 +92,7 @@ public class ProjectControlEvidenceService {
                         point.getType() != null ? point.getType().name() : null,
                         point.getDescription(),
                         point.getSortOrder(),
-                        getAttachments(scoped.projectControl().getId(), point)))
+                        getAttachments(scoped.projectControl().getId(), point, submittedWorkflowEvidence)))
                 .toList();
     }
 
@@ -89,7 +104,8 @@ public class ProjectControlEvidenceService {
             MultipartFile file,
             String comment
     ) throws IOException {
-        ScopedControl scoped = loadScopedControl(projectId, projectControlId);
+        ScopedControl scoped = loadScopedControl(projectId, projectControlId, true);
+        ensureNotFinalized(scoped.projectControl());
         ControlEvidence evidence = loadEvidencePoint(scoped.control(), evidenceId);
         if (comment == null || comment.isBlank()) {
             throw new IllegalArgumentException("Comment is required for evidence upload");
@@ -141,7 +157,7 @@ public class ProjectControlEvidenceService {
             Long evidenceId,
             Long fileId
     ) {
-        ScopedControl scoped = loadScopedControl(projectId, projectControlId);
+        ScopedControl scoped = loadScopedControl(projectId, projectControlId, false);
         ControlEvidence evidence = loadEvidencePoint(scoped.control(), evidenceId);
         return projectEvidenceFileRepository
                 .findByIdAndProjectControlIdAndControlEvidenceIdIn(
@@ -156,7 +172,8 @@ public class ProjectControlEvidenceService {
             Long evidenceId,
             Long fileId
     ) {
-        ScopedControl scoped = loadScopedControl(projectId, projectControlId);
+        ScopedControl scoped = loadScopedControl(projectId, projectControlId, true);
+        ensureNotFinalized(scoped.projectControl());
         ControlEvidence evidence = loadEvidencePoint(scoped.control(), evidenceId);
         ProjectControlEvidenceFile attachment = projectEvidenceFileRepository
                 .findByIdAndProjectControlIdAndControlEvidenceIdIn(
@@ -182,14 +199,29 @@ public class ProjectControlEvidenceService {
     }
 
     private List<ProjectEvidenceFileDto> getAttachments(
-            Long projectControlId, ControlEvidence evidence
+            Long projectControlId,
+            ControlEvidence evidence,
+            List<Evidence> submittedWorkflowEvidence
     ) {
-        return projectEvidenceFileRepository
+        List<Long> matchingIds = evidenceIdsFor(evidence);
+        List<ProjectEvidenceFileDto> adminFiles = projectEvidenceFileRepository
                 .findByProjectControlIdAndControlEvidenceIdInOrderByCreatedAtDesc(
-                        projectControlId, evidenceIdsFor(evidence))
+                        projectControlId, matchingIds)
                 .stream()
                 .map(this::toDto)
                 .toList();
+        List<ProjectEvidenceFileDto> workflowFiles = submittedWorkflowEvidence.stream()
+                .filter(item -> item.getEvidencePoint() != null
+                        && matchingIds.contains(item.getEvidencePoint().getId()))
+                .map(this::toWorkflowDto)
+                .toList();
+        List<ProjectEvidenceFileDto> combined = new java.util.ArrayList<>(adminFiles.size() + workflowFiles.size());
+        combined.addAll(adminFiles);
+        combined.addAll(workflowFiles);
+        combined.sort(java.util.Comparator.comparing(
+                ProjectEvidenceFileDto::getCreatedAt,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        return combined;
     }
 
     private List<Long> evidenceIdsFor(ControlEvidence evidence) {
@@ -199,13 +231,23 @@ public class ProjectControlEvidenceService {
         return List.of(evidence.getId(), evidence.getSourceEvidence().getId());
     }
 
-    private ScopedControl loadScopedControl(Long projectId, Long projectControlId) {
-        requireOrganizationAdmin();
+    private ScopedControl loadScopedControl(Long projectId, Long projectControlId, boolean writeAccess) {
+        if (writeAccess) {
+            requireOrganizationAdmin();
+        } else {
+            authorizationService.validateAnyRole(UserRoleType.ORG_ADMIN, UserRoleType.DEPT_HEAD);
+        }
         ProjectControl projectControl = projectControlRepository
                 .findByIdAndProjectId(projectControlId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project control not found"));
         authorizationService.validateOrganizationAccess(projectControl.getOrganization().getId());
-        if ("ARCHIVED".equalsIgnoreCase(projectControl.getProject().getStatus())) {
+        if (!writeAccess && !authorizationService.getCurrentContext().hasRole(UserRoleType.ORG_ADMIN)) {
+            if (projectControl.getAssignedDept() == null) {
+                throw new AccessDeniedException("You cannot access evidence for this control");
+            }
+            authorizationService.validateDepartmentAccess(projectControl.getAssignedDept().getId());
+        }
+        if (writeAccess && "ARCHIVED".equalsIgnoreCase(projectControl.getProject().getStatus())) {
             throw new AccessDeniedException("Archived project evidence cannot be managed");
         }
         Control control = controlRepository.findByControlCodeAndOrganization_Id(
@@ -215,6 +257,17 @@ public class ProjectControlEvidenceService {
                         projectControl.getControlLibrary().getCode()))
                 .orElseThrow(() -> new ResourceNotFoundException("Control not found for project control"));
         return new ScopedControl(projectControl, control);
+    }
+
+    private boolean isFinalized(ProjectControl projectControl) {
+        return ProjectControlStatus.FINALIZED.name().equalsIgnoreCase(projectControl.getCurrentStatus());
+    }
+
+    private void ensureNotFinalized(ProjectControl projectControl) {
+        if (isFinalized(projectControl)) {
+            throw new IllegalArgumentException(
+                    "Control is FINALIZED and locked; evidence cannot be added or removed");
+        }
     }
 
     private ControlEvidence loadEvidencePoint(Control control, Long evidenceId) {
@@ -252,7 +305,23 @@ public class ProjectControlEvidenceService {
                 attachment.getFileName(),
                 attachment.getContentType(),
                 attachment.getComment(),
-                attachment.getCreatedAt());
+                attachment.getCreatedAt(),
+                "ADMIN");
+    }
+
+    private ProjectEvidenceFileDto toWorkflowDto(Evidence evidence) {
+        String fileName = evidence.getFileName() == null ? "" : evidence.getFileName().toLowerCase(java.util.Locale.ROOT);
+        String contentType = fileName.endsWith(".pdf") ? "application/pdf"
+                : fileName.endsWith(".png") ? "image/png"
+                : (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) ? "image/jpeg"
+                : "application/octet-stream";
+        return new ProjectEvidenceFileDto(
+                evidence.getId(),
+                evidence.getFileName(),
+                contentType,
+                evidence.getDescription(),
+                evidence.getUploadedAt(),
+                "WORKFLOW");
     }
 
     private record ScopedControl(ProjectControl projectControl, Control control) {

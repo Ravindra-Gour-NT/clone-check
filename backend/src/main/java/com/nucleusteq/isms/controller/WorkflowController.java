@@ -85,7 +85,7 @@ public class WorkflowController {
 
     @GetMapping("/projects/{projectId}/controls/{controlId}/evidence/{evidenceId}/file")
     @PreAuthorize("hasAnyRole('EVIDENCE_COLLECTOR', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', "
-            + "'ORG_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+            + "'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
     public ResponseEntity<Resource> downloadEvidence(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -113,7 +113,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/dept-review/accept")
-    @PreAuthorize("hasAnyRole('DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasAnyRole('DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> deptReviewAccept(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -124,7 +124,7 @@ public class WorkflowController {
     }
 
     @PostMapping("/projects/{projectId}/controls/{controlId}/dept-review/reject")
-    @PreAuthorize("hasAnyRole('DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
+    @PreAuthorize("hasAnyRole('DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_ADMIN', 'PORTAL_ADMIN')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> deptReviewReject(
             @PathVariable Long projectId,
             @PathVariable Long controlId,
@@ -198,6 +198,16 @@ public class WorkflowController {
     ) {
         List<ProjectControlDto> queue = workflowService.getQueue(stage, organizationId);
         return ResponseEntity.ok(ApiResponse.success("Workflow queue fetched successfully", queue));
+    }
+
+    /** Counts of controls waiting in each workflow queue stage the caller can access. */
+    @GetMapping("/workflow/queue/counts")
+    @PreAuthorize("hasAnyRole('PORTAL_ADMIN', 'ORG_ADMIN', 'DEPT_HEAD', 'DEPT_INTERNAL_AUDITOR', 'ORG_INTERNAL_AUDITOR', 'EXTERNAL_AUDITOR')")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Long>>> getQueueCounts(
+            @RequestParam(required = false) Long organizationId
+    ) {
+        java.util.Map<String, Long> counts = workflowService.getQueueCounts(organizationId);
+        return ResponseEntity.ok(ApiResponse.success("Workflow queue counts fetched successfully", counts));
     }
 
     @GetMapping("/tasks/my")

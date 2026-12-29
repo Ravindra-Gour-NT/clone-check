@@ -9,7 +9,7 @@ export const STATUS_LABELS = {
   SELF_REVIEW: "Self review",
   SUBMITTED: "Submitted",
   DEPT_REVIEW: "Dept review",
-  DEPT_ACCEPTED: "Dept accepted - waiting for other departments",
+  DEPT_ACCEPTED: "Dept accepted",
   ORG_REVIEW: "Org review",
   INTERNAL_ACCEPTED: "Internally accepted",
   INTERNAL_REJECTED: "Internally rejected",
