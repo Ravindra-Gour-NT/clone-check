@@ -224,13 +224,66 @@ public class WorkflowFsmService {
                 .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
         if (evidence.getEvidenceStatus() == EvidenceStatus.DRAFT
-                && (!ProjectControlStatus.SELF_REVIEW.name().equals(pc.getCurrentStatus())
-                || !authorizationService.getCurrentContext().hasRole(UserRoleType.EVIDENCE_COLLECTOR)
+                && (!authorizationService.getCurrentContext().hasRole(UserRoleType.EVIDENCE_COLLECTOR)
                 || pc.getAssignedUser() == null
                 || !pc.getAssignedUser().getUserId().equals(helper.loadCurrentUser().getUserId()))) {
-            throw new AccessDeniedException("Only the assigned evidence collector can view a draft during self-review");
+            throw new AccessDeniedException("Only the assigned evidence collector can view a draft evidence file");
         }
         return evidence;
+    }
+
+    /** Deletes a draft evidence file uploaded by the assigned collector before submission. */
+    @Transactional
+    public void deleteDraftEvidence(Long projectId, Long controlId, Long evidenceId) {
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+        User actor = helper.loadCurrentUser();
+        if (pc.getAssignedUser() == null
+                || !pc.getAssignedUser().getUserId().equals(actor.getUserId())) {
+            throw new AccessDeniedException("Only the assigned evidence collector can delete draft evidence");
+        }
+        if (!Set.of(
+                ProjectControlStatus.ALLOCATED_COLLECTOR.name(),
+                ProjectControlStatus.IN_PROGRESS.name(),
+                ProjectControlStatus.SELF_REVIEW.name(),
+                ProjectControlStatus.INTERNAL_REJECTED.name()).contains(pc.getCurrentStatus())) {
+            throw new IllegalArgumentException(
+                    "Draft evidence can only be deleted before submission (current: "
+                            + pc.getCurrentStatus() + ")");
+        }
+        Evidence evidence = evidenceRepository.findById(evidenceId)
+                .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
+        if (evidence.getEvidenceStatus() != EvidenceStatus.DRAFT) {
+            throw new IllegalArgumentException("Only draft evidence can be deleted");
+        }
+        String fileUrl = evidence.getFileUrl();
+        String fileName = evidence.getFileName();
+        auditService.record(
+                AuditConstants.ENTITY_EVIDENCE,
+                evidence.getId(),
+                pc.getOrganization().getId(),
+                AuditConstants.ACTION_DELETE,
+                "Draft evidence file deleted by collector",
+                AuditService.values(
+                        "projectControlId", pc.getId(),
+                        "fileName", fileName,
+                        "evidenceStatus", EvidenceStatus.DRAFT.name()
+                ),
+                null
+        );
+        evidenceRepository.delete(evidence);
+        if (fileUrl != null && !fileUrl.isBlank()) {
+            try {
+                fileStorageService.deleteEvidenceFile(fileUrl);
+            } catch (RuntimeException e) {
+                log.warn("Deleted draft evidence id={} from DB, but storage cleanup failed for key={}",
+                        evidenceId, fileUrl, e);
+            }
+        }
+        log.info("Deleted draft evidence id={} for project control id={}", evidenceId, pc.getId());
     }
 
     public Resource loadEvidenceFile(Evidence evidence) {

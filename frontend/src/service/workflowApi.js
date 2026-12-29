@@ -94,14 +94,22 @@ export const workflowApi = {
   selfReview: (projectId, controlId, comment) => transition(projectId, controlId, "self-review", comment),
 
   /** Upload a PDF/JPG/PNG draft (max 5 MB) to a primary or supplementary evidence point. */
-  uploadEvidence: async (projectId, controlId, evidencePointId, file, comment) => {
+  uploadEvidence: async (projectId, controlId, evidencePointId, file, comment, onUploadProgress) => {
     const form = new FormData()
     form.append("file", file)
     form.append("evidencePointId", evidencePointId)
     form.append("comment", comment)
     const result = data(await api.post(`${controlPath(projectId, controlId)}/evidence/upload`, form, {
       headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress,
     }))
+    invalidateProjectControls(projectId)
+    return result
+  },
+
+  /** Delete a draft evidence file uploaded by the assigned collector before submission. */
+  deleteEvidence: async (projectId, controlId, evidenceId) => {
+    const result = data(await api.delete(`${controlPath(projectId, controlId)}/evidence/${evidenceId}`))
     invalidateProjectControls(projectId)
     return result
   },

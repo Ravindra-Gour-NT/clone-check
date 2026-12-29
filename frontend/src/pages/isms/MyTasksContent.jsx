@@ -8,6 +8,8 @@ import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
 import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
 import { ControlDetailsDrawer } from "../../components/control-details-drawer/ControlDetailsDrawer.jsx"
 import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
+import { FileViewerModal } from "../../components/file-viewer/FileViewerModal.jsx"
+import { Modal } from "../../components/modal/Modal.jsx"
 import { Drawer } from "../../components/drawer/Drawer.jsx"
 import { LoadingSpinner } from "../../components/loading-spinner/LoadingSpinner.jsx"
 import { workflowApi } from "../../service/workflowApi.js"
@@ -254,13 +256,48 @@ export function MyTasksContent() {
   )
 }
 
+function formatFileSize(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function toFriendlyUploadError(err) {
+  const raw = getApiErrorMessage(err, "Upload failed. Please try again.")
+  if (!raw || typeof raw !== "string") return "Upload failed. Please try again."
+  if (raw.includes("InvalidKey") || raw.includes("Invalid key")) {
+    return "This file name contains unsupported characters. Please rename the file and retry."
+  }
+  if (raw.includes("Supabase upload failed") || raw.trim().startsWith("{") || raw.includes("statusCode")) {
+    return "Could not upload this file to storage. Please try again."
+  }
+  return raw
+}
+
 function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
   const [points, setPoints] = useState([])
   const [comments, setComments] = useState({})
+  const [selectedFiles, setSelectedFiles] = useState({}) // { [pointId]: Array<{ id, file, status, progress, error }> }
+  const [cardErrors, setCardErrors] = useState({}) // { [pointId]: string[] }
+  const [highlightedPointId, setHighlightedPointId] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busyPointId, setBusyPointId] = useState(null)
+  const [deletingFileId, setDeletingFileId] = useState(null)
   const [savingDraft, setSavingDraft] = useState(false)
   const [error, setError] = useState("")
+  const [successMsg, setSuccessMsg] = useState("")
+  const [viewerState, setViewerState] = useState({
+    open: false,
+    fileName: "",
+    contentType: "",
+    subtitle: "",
+    blobUrl: null,
+    loading: false,
+    error: "",
+  })
+  const fileInputRefs = useRef({})
+  const cardRefs = useRef({})
 
   const loadPoints = useCallback(async () => {
     setLoading(true)
@@ -278,34 +315,272 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
     loadPoints()
   }, [loadPoints])
 
-  const handleFile = async (point, fileInput) => {
-    const file = fileInput.files?.[0]
+  const jumpToPoint = (pointId) => {
+    const el = cardRefs.current[pointId]
+    if (!el) return
+    el.scrollIntoView({ behavior: "smooth", block: "start" })
+    setHighlightedPointId(pointId)
+    setTimeout(() => {
+      setHighlightedPointId((current) => (current === pointId ? null : current))
+    }, 1500)
+  }
+
+  const closeViewer = () => {
+    setViewerState((prev) => {
+      if (prev.blobUrl) URL.revokeObjectURL(prev.blobUrl)
+      return { open: false, fileName: "", contentType: "", subtitle: "", blobUrl: null, loading: false, error: "" }
+    })
+  }
+
+  const handleViewFile = async (file, point) => {
+    setViewerState({
+      open: true,
+      fileName: file.fileName || "Evidence file",
+      contentType: file.contentType || "",
+      subtitle: `${point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"} Evidence · ${task.controlCode}`,
+      blobUrl: null,
+      loading: true,
+      error: "",
+    })
+    try {
+      const blob = await workflowApi.getEvidenceFileBlob(task.projectId, task.id, file.id)
+      const blobUrl = URL.createObjectURL(blob)
+      setViewerState((prev) => ({
+        ...prev,
+        blobUrl,
+        contentType: prev.contentType || blob.type || "",
+        loading: false,
+      }))
+    } catch (err) {
+      setViewerState((prev) => ({
+        ...prev,
+        loading: false,
+        error: getApiErrorMessage(err, "Could not open file preview"),
+      }))
+    }
+  }
+
+  const handleSelectFiles = (point, fileInput) => {
+    const incoming = Array.from(fileInput.files ?? [])
     fileInput.value = ""
-    if (!file) return
-    const extension = file.name.split(".").pop()?.toLowerCase()
-    if (!ACCEPTED_EVIDENCE_EXTENSIONS.has(extension)) {
-      setError("Only PDF, JPG, and PNG files are accepted")
+    if (incoming.length === 0) return
+    setError("")
+    setSuccessMsg("")
+
+    const validationErrors = []
+    const validEntries = []
+    incoming.forEach((file) => {
+      const extension = file.name.split(".").pop()?.toLowerCase()
+      if (!ACCEPTED_EVIDENCE_EXTENSIONS.has(extension)) {
+        validationErrors.push(`"${file.name}": only PDF, JPG, and PNG files are allowed.`)
+      } else if (file.size > MAX_FILE_BYTES) {
+        validationErrors.push(`"${file.name}": exceeds the 5 MB limit (${formatFileSize(file.size)}).`)
+      } else {
+        validEntries.push({
+          id: `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          file,
+          status: "pending",
+          progress: 0,
+          error: "",
+        })
+      }
+    })
+
+    if (validEntries.length > 0) {
+      setSelectedFiles((prev) => ({
+        ...prev,
+        [point.id]: [...(prev[point.id] ?? []), ...validEntries],
+      }))
+    }
+    setCardErrors((prev) => ({
+      ...prev,
+      [point.id]: validationErrors,
+    }))
+  }
+
+  const removeSelectedFile = (pointId, entryId) => {
+    setSelectedFiles((prev) => ({
+      ...prev,
+      [pointId]: (prev[pointId] ?? []).filter((entry) => entry.id !== entryId),
+    }))
+  }
+
+  const handleUploadAndSave = async (point) => {
+    const entries = selectedFiles[point.id] ?? []
+    const comment = (comments[point.id] ?? "").trim()
+    const missingErrors = []
+
+    if (entries.length === 0) {
+      missingErrors.push("Please choose at least one PDF, JPG, or PNG file.")
+    }
+    if (comment.length === 0) {
+      missingErrors.push("Comment is required (5–1000 characters).")
+    } else if (comment.length < 5) {
+      missingErrors.push(`Comment is too short (${comment.length}/5 minimum characters).`)
+    } else if (comment.length > 1000) {
+      missingErrors.push("Comment must not exceed 1000 characters.")
+    }
+
+    if (missingErrors.length > 0) {
+      setCardErrors((prev) => ({ ...prev, [point.id]: missingErrors }))
+      setError(`Please fix the highlighted issue(s) under "${point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"}" evidence.`)
       return
     }
-    if (file.size > MAX_FILE_BYTES) {
-      setError("File size exceeds the 5MB limit")
-      return
+
+    setBusyPointId(point.id)
+    setCardErrors((prev) => ({ ...prev, [point.id]: [] }))
+    setError("")
+    setSuccessMsg("")
+
+    const failedMessages = []
+    let uploadedCount = 0
+
+    for (const entry of entries) {
+      setSelectedFiles((prev) => ({
+        ...prev,
+        [point.id]: (prev[point.id] ?? []).map((item) =>
+          item.id === entry.id ? { ...item, status: "uploading", progress: 0, error: "" } : item
+        ),
+      }))
+      try {
+        await workflowApi.uploadEvidence(
+          task.projectId,
+          task.id,
+          point.id,
+          entry.file,
+          comment,
+          (progressEvent) => {
+            const total = progressEvent.total || entry.file.size || 1
+            const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / total))
+            setSelectedFiles((prev) => ({
+              ...prev,
+              [point.id]: (prev[point.id] ?? []).map((item) =>
+                item.id === entry.id ? { ...item, progress: percent } : item
+              ),
+            }))
+          }
+        )
+        uploadedCount += 1
+        setSelectedFiles((prev) => ({
+          ...prev,
+          [point.id]: (prev[point.id] ?? []).map((item) =>
+            item.id === entry.id ? { ...item, status: "done", progress: 100 } : item
+          ),
+        }))
+      } catch (err) {
+        const message = toFriendlyUploadError(err)
+        failedMessages.push(`"${entry.file.name}": ${message}`)
+        setSelectedFiles((prev) => ({
+          ...prev,
+          [point.id]: (prev[point.id] ?? []).map((item) =>
+            item.id === entry.id ? { ...item, status: "error", error: message } : item
+          ),
+        }))
+      }
     }
+
+    await loadPoints()
+
+    if (failedMessages.length === 0) {
+      setSelectedFiles((prev) => ({ ...prev, [point.id]: [] }))
+      setComments((prev) => ({ ...prev, [point.id]: "" }))
+      setSuccessMsg(`${uploadedCount} file(s) uploaded successfully.`)
+    } else {
+      // Keep only failed entries so user can retry without re-uploading succeeded ones
+      setSelectedFiles((prev) => ({
+        ...prev,
+        [point.id]: (prev[point.id] ?? []).filter((item) => item.status !== "done"),
+      }))
+      setCardErrors((prev) => ({ ...prev, [point.id]: failedMessages }))
+      setError(
+        uploadedCount > 0
+          ? `${uploadedCount} file(s) uploaded, ${failedMessages.length} failed. See errors on the card.`
+          : `${failedMessages.length} file(s) failed to upload. See errors on the card.`
+      )
+    }
+
+    setBusyPointId(null)
+  }
+
+  const handleRetrySingleFile = async (point, entry) => {
     const comment = (comments[point.id] ?? "").trim()
     if (comment.length < 5 || comment.length > 1000) {
-      setError("Add a comment of 5–1000 characters before attaching a file")
+      setCardErrors((prev) => ({
+        ...prev,
+        [point.id]: ["Comment is required (5–1000 characters) to retry this upload."],
+      }))
       return
     }
     setBusyPointId(point.id)
     setError("")
+    setSuccessMsg("")
+    setSelectedFiles((prev) => ({
+      ...prev,
+      [point.id]: (prev[point.id] ?? []).map((item) =>
+        item.id === entry.id ? { ...item, status: "uploading", progress: 0, error: "" } : item
+      ),
+    }))
     try {
-      await workflowApi.uploadEvidence(task.projectId, task.id, point.id, file, comment)
-      setComments((previous) => ({ ...previous, [point.id]: "" }))
+      await workflowApi.uploadEvidence(
+        task.projectId,
+        task.id,
+        point.id,
+        entry.file,
+        comment,
+        (progressEvent) => {
+          const total = progressEvent.total || entry.file.size || 1
+          const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / total))
+          setSelectedFiles((prev) => ({
+            ...prev,
+            [point.id]: (prev[point.id] ?? []).map((item) =>
+              item.id === entry.id ? { ...item, progress: percent } : item
+            ),
+          }))
+        }
+      )
       await loadPoints()
+      setSelectedFiles((prev) => {
+        const remaining = (prev[point.id] ?? []).filter((item) => item.id !== entry.id)
+        if (remaining.length === 0) {
+          setComments((c) => ({ ...c, [point.id]: "" }))
+        }
+        return { ...prev, [point.id]: remaining }
+      })
+      setCardErrors((prev) => ({
+        ...prev,
+        [point.id]: (prev[point.id] ?? []).filter((msg) => !msg.includes(entry.file.name)),
+      }))
+      setSuccessMsg(`"${entry.file.name}" uploaded successfully.`)
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not upload evidence file"))
+      const message = toFriendlyUploadError(err)
+      setSelectedFiles((prev) => ({
+        ...prev,
+        [point.id]: (prev[point.id] ?? []).map((item) =>
+          item.id === entry.id ? { ...item, status: "error", error: message } : item
+        ),
+      }))
+      setError(`Retry failed for "${entry.file.name}". ${message}`)
     } finally {
       setBusyPointId(null)
+    }
+  }
+
+  const confirmDeleteFile = async () => {
+    if (!deleteTarget) return
+    const file = deleteTarget
+    setDeletingFileId(file.id)
+    setError("")
+    setSuccessMsg("")
+    try {
+      await workflowApi.deleteEvidence(task.projectId, task.id, file.id)
+      setDeleteTarget(null)
+      await loadPoints()
+      setSuccessMsg(`"${file.fileName}" deleted.`)
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not delete evidence file"))
+      setDeleteTarget(null)
+    } finally {
+      setDeletingFileId(null)
     }
   }
 
@@ -336,92 +611,332 @@ function CollectorEvidenceDrawer({ task, onClose, onSaved }) {
   const primary = points.filter((point) => point.type === "PRIMARY")
   const supplementary = points.filter((point) => point.type === "SUPPLEMENTARY")
   const hasPrimaryEvidence = primary.some((point) => point.files?.length > 0)
+  const isBusy = Boolean(busyPointId) || Boolean(deletingFileId) || savingDraft
 
   return (
-    <Drawer
-      open
-      onClose={busyPointId || savingDraft ? () => {} : onClose}
-      title={`Manage Evidence — ${task.controlCode}`}
-      panelClassName="drawer-panel--wide drawer-panel--evidence"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={Boolean(busyPointId) || savingDraft}>Cancel</Button>
-          <Button variant="primary" onClick={saveDraft}
-            disabled={loading || Boolean(busyPointId) || savingDraft || !hasPrimaryEvidence}
-            loading={savingDraft}>
-            Save as Draft
-          </Button>
-        </>
-      }
-    >
-      {error && <div className="manage-evidence-error" role="alert">{error}</div>}
-      {!loading && points.length > 0 && !hasPrimaryEvidence && (
-        <div className="manage-evidence-error" role="alert">Primary evidence is required</div>
-      )}
-      {loading ? (
-        <div className="manage-evidence-loading">
-          <LoadingSpinner label="Loading evidence points..." size="large" />
-        </div>
-      ) : points.length === 0 ? (
-        <p className="manage-evidence-empty">No Primary or Supplementary evidence points are configured for this control.</p>
-      ) : (
-        <div className="manage-evidence-layout">
-          <aside className="manage-evidence-guide">
-            <h3 className="manage-evidence-guide-title">GUIDE</h3>
-            <div className="manage-evidence-guide-box">
-              {[[primary, "Primary Evidence"], [supplementary, "Supplementary Evidence"]].map(([group, label]) => (
-                group.length > 0 && (
-                  <section className="manage-evidence-section" key={label}>
-                    <h4 className="manage-evidence-section-title">{label}</h4>
-                    <ul className="manage-evidence-list">
-                      {group.map((point) => <li key={point.id}>{point.description}</li>)}
-                    </ul>
-                  </section>
-                )
-              ))}
-            </div>
-          </aside>
-          <div className="manage-evidence-uploads">
-            <h3 className="manage-evidence-uploads-title">UPLOADS</h3>
-            <div className="manage-evidence-table-wrap">
-              <table className="manage-evidence-table">
-                <thead>
-                  <tr><th>Requirement Point</th><th>Attached Files</th><th>Comment &amp; Upload</th></tr>
-                </thead>
-                <tbody>
-                  {points.map((point) => (
-                    <tr key={point.id}>
-                      <td className="manage-evidence-cell-point">
-                        <strong>{point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"}</strong>
-                        <div className="manage-evidence-point-name">{point.description}</div>
-                      </td>
-                      <td className="manage-evidence-cell-file">
-                        {point.files?.length ? point.files.map((file) => (
-                          <div key={file.id} className="manage-evidence-file-name-text">{file.fileName}</div>
-                        )) : <span className="manage-evidence-no-file">No files yet</span>}
-                      </td>
-                      <td>
-                        <div className="cw-form">
-                          <textarea rows={2} maxLength={1000} placeholder="What does this file demonstrate? (5–1000 characters)"
-                            value={comments[point.id] ?? ""}
-                            onChange={(event) => setComments((previous) => ({ ...previous, [point.id]: event.target.value }))} />
-                          <label className="cw-field">
-                            <span>Attach PDF, JPG, or PNG (max 5 MB)</span>
-                            <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                              disabled={busyPointId === point.id || savingDraft}
-                              onChange={(event) => handleFile(point, event.target)} />
-                          </label>
-                          {busyPointId === point.id && <LoadingSpinner size="small" label="Uploading..." />}
+    <>
+      <Drawer
+        open
+        onClose={isBusy ? () => {} : onClose}
+        title={`Manage Evidence — ${task.controlCode}`}
+        panelClassName="drawer-panel--wide drawer-panel--evidence"
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose} disabled={isBusy}>Cancel</Button>
+            <Button
+              variant="primary"
+              onClick={saveDraft}
+              disabled={loading || isBusy || !hasPrimaryEvidence}
+              loading={savingDraft}
+            >
+              Save as Draft
+            </Button>
+          </>
+        }
+      >
+        {error && <div className="manage-evidence-error" role="alert">{error}</div>}
+        {successMsg && (
+          <div
+            role="status"
+            style={{
+              marginBottom: "12px",
+              padding: "10px 14px",
+              borderRadius: "8px",
+              background: "#f0fdf4",
+              border: "1px solid #bbf7d0",
+              color: "#166534",
+              fontSize: "13px",
+              fontWeight: 500,
+            }}
+          >
+            {successMsg}
+          </div>
+        )}
+        {!loading && points.length > 0 && !hasPrimaryEvidence && (
+          <div className="manage-evidence-error" role="alert">
+            At least one Primary evidence file is required before saving as draft.
+          </div>
+        )}
+        {loading ? (
+          <div className="manage-evidence-loading">
+            <LoadingSpinner label="Loading evidence points..." size="large" />
+          </div>
+        ) : points.length === 0 ? (
+          <p className="manage-evidence-empty">No Primary or Supplementary evidence points are configured for this control.</p>
+        ) : (
+          <div className="manage-evidence-layout">
+            <aside className="manage-evidence-guide">
+              <h3 className="manage-evidence-guide-title">GUIDE</h3>
+              <div className="manage-evidence-guide-box">
+                {[[primary, "Primary Evidence"], [supplementary, "Supplementary Evidence"]].map(([group, label]) => (
+                  group.length > 0 && (
+                    <section className="manage-evidence-section" key={label}>
+                      <h4 className="manage-evidence-section-title">{label}</h4>
+                      <ul className="manage-evidence-list" style={{ listStyle: "none", paddingLeft: 0 }}>
+                        {group.map((point) => {
+                          const count = point.files?.length ?? 0
+                          return (
+                            <li key={point.id}>
+                              <button
+                                type="button"
+                                className="ce-guide-link"
+                                onClick={() => jumpToPoint(point.id)}
+                                title={`Jump to ${point.description}`}
+                              >
+                                <span>{point.description}</span>
+                                <span className={`ce-guide-count ${count > 0 ? "ce-guide-count--done" : ""}`}>
+                                  {count}
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  )
+                ))}
+              </div>
+            </aside>
+            <div className="manage-evidence-uploads">
+              <h3 className="manage-evidence-uploads-title">UPLOADS</h3>
+              <div className="ce-points-list">
+                {points.map((point) => {
+                  const isPrimary = point.type !== "SUPPLEMENTARY"
+                  const fileCount = point.files?.length ?? 0
+                  const commentText = comments[point.id] ?? ""
+                  const trimmedLength = commentText.trim().length
+                  const commentInvalid = trimmedLength > 0 && trimmedLength < 5
+                  const entries = selectedFiles[point.id] ?? []
+                  const errorsForCard = cardErrors[point.id] ?? []
+                  const isUploadingThis = busyPointId === point.id
+
+                  return (
+                    <section
+                      className={`ce-point-card ${highlightedPointId === point.id ? "ce-point-card--highlight" : ""}`}
+                      key={point.id}
+                      ref={(el) => { cardRefs.current[point.id] = el }}
+                    >
+                      <div className="ce-point-header">
+                        <div>
+                          <div className="ce-point-title-row">
+                            <span className={`ce-point-badge ${isPrimary ? "ce-point-badge--primary" : "ce-point-badge--supplementary"}`}>
+                              {isPrimary ? "Primary" : "Supplementary"}
+                            </span>
+                          </div>
+                          <p className="ce-point-desc">{point.description}</p>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <span
+                          className={`ce-point-status ${
+                            fileCount > 0
+                              ? "ce-point-status--done"
+                              : isPrimary
+                                ? "ce-point-status--required"
+                                : "ce-point-status--optional"
+                          }`}
+                        >
+                          {fileCount > 0 ? `Uploaded (${fileCount})` : isPrimary ? "Required" : "Optional"}
+                        </span>
+                      </div>
+
+                      <div className="ce-files-list">
+                        {fileCount === 0 ? (
+                          <span className="ce-empty-files">No files uploaded yet.</span>
+                        ) : (
+                          point.files.map((file) => (
+                            <div className="ce-file-item" key={file.id}>
+                              <div className="ce-file-meta">
+                                <div className="ce-file-name">{file.fileName}</div>
+                                {file.description && <p className="ce-file-comment">{file.description}</p>}
+                                {file.uploadedAt && (
+                                  <span className="ce-file-date">
+                                    {new Date(file.uploadedAt).toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="ce-file-actions">
+                                <Button
+                                  variant="ghost"
+                                  onClick={() => handleViewFile(file, point)}
+                                  disabled={isBusy}
+                                >
+                                  View
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  onClick={() => setDeleteTarget(file)}
+                                  disabled={isBusy}
+                                  loading={deletingFileId === file.id}
+                                >
+                                  Delete
+                                </Button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="ce-upload-box">
+                        <span className="ce-step-label">
+                          1. Choose file(s) <span className="ce-required-star">*</span>
+                        </span>
+                        <input
+                          ref={(el) => { fileInputRefs.current[point.id] = el }}
+                          type="file"
+                          multiple
+                          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                          style={{ display: "none" }}
+                          onChange={(event) => handleSelectFiles(point, event.target)}
+                        />
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                          <Button
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() => fileInputRefs.current[point.id]?.click()}
+                          >
+                            {entries.length > 0 ? "Add More Files" : "Choose File(s)"}
+                          </Button>
+                          <span className="ce-field-hint">Select one or more PDF, JPG, or PNG files (max 5 MB each)</span>
+                        </div>
+
+                        {entries.length > 0 && (
+                          <div className="ce-selected-files-list">
+                            {entries.map((entry) => (
+                              <div
+                                key={entry.id}
+                                className={`ce-selected-file-row ${
+                                  entry.status === "error"
+                                    ? "ce-selected-file-row--error"
+                                    : entry.status === "done"
+                                      ? "ce-selected-file-row--done"
+                                      : ""
+                                }`}
+                              >
+                                <div className="ce-selected-file-info">
+                                  <span>
+                                    <strong>{entry.file.name}</strong> ({formatFileSize(entry.file.size)})
+                                    {entry.status === "done" && " — Uploaded"}
+                                    {entry.status === "error" && ` — ${entry.error}`}
+                                  </span>
+                                  {entry.status === "uploading" && (
+                                    <div className="ce-progress-wrap">
+                                      <div className="ce-progress-label">
+                                        <span>Uploading...</span>
+                                        <span>{entry.progress}%</span>
+                                      </div>
+                                      <div className="ce-progress-track">
+                                        <div className="ce-progress-fill" style={{ width: `${entry.progress}%` }} />
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                                {!isUploadingThis && (
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                                    {entry.status === "error" && (
+                                      <Button
+                                        variant="secondary"
+                                        onClick={() => handleRetrySingleFile(point, entry)}
+                                        disabled={isBusy}
+                                      >
+                                        Retry
+                                      </Button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="ce-selected-file-remove"
+                                      aria-label={`Remove ${entry.file.name}`}
+                                      onClick={() => removeSelectedFile(point.id, entry.id)}
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="ce-label-row">
+                          <label htmlFor={`comment-${point.id}`}>
+                            2. Add comment <span className="ce-required-star">*</span>
+                          </label>
+                          <span className={`ce-char-count ${commentInvalid ? "ce-char-count--invalid" : ""}`}>
+                            {trimmedLength} / 1000
+                          </span>
+                        </div>
+                        <textarea
+                          id={`comment-${point.id}`}
+                          className={`ce-comment-input ${commentInvalid ? "ce-comment-input--error" : ""}`}
+                          rows={2}
+                          maxLength={1000}
+                          disabled={isUploadingThis || savingDraft}
+                          placeholder="Explain what these file(s) demonstrate (required, 5–1000 characters)..."
+                          value={commentText}
+                          onChange={(event) => {
+                            setComments((prev) => ({ ...prev, [point.id]: event.target.value }))
+                            if (cardErrors[point.id]?.length) {
+                              setCardErrors((prev) => ({ ...prev, [point.id]: [] }))
+                            }
+                          }}
+                        />
+
+                        {errorsForCard.length > 0 && (
+                          <ul className="ce-card-errors" role="alert">
+                            {errorsForCard.map((msg, idx) => (
+                              <li key={idx}>{msg}</li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="ce-upload-controls" style={{ justifyContent: "flex-end" }}>
+                          <Button
+                            variant="primary"
+                            onClick={() => handleUploadAndSave(point)}
+                            disabled={isBusy}
+                            loading={isUploadingThis}
+                          >
+                            Upload &amp; Save
+                          </Button>
+                        </div>
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </Drawer>
+        )}
+      </Drawer>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={deletingFileId ? () => {} : () => setDeleteTarget(null)}
+        title="Delete draft evidence?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={Boolean(deletingFileId)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={confirmDeleteFile} loading={Boolean(deletingFileId)}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, color: "#334155", fontSize: "14px", lineHeight: 1.55 }}>
+          Are you sure you want to delete <strong>{deleteTarget?.fileName}</strong>? This action cannot be undone.
+        </p>
+      </Modal>
+
+      <FileViewerModal
+        open={viewerState.open}
+        onClose={closeViewer}
+        fileName={viewerState.fileName}
+        contentType={viewerState.contentType}
+        subtitle={viewerState.subtitle}
+        blobUrl={viewerState.blobUrl}
+        loading={viewerState.loading}
+        error={viewerState.error}
+      />
+    </>
   )
 }

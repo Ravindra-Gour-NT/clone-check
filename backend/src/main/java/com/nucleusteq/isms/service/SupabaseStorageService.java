@@ -77,7 +77,8 @@ public class SupabaseStorageService {
         }
         if (ext.isEmpty() || (originalName != null && !originalName.toLowerCase().endsWith(ext)))
             originalName = (originalName != null ? originalName : "attachment") + ext;
-        String objectPath = storageScope + "/" + UUID.randomUUID() + "_" + originalName;
+        String safeObjectName = sanitizeObjectFileName(originalName, ext);
+        String objectPath = storageScope + "/" + UUID.randomUUID() + "_" + safeObjectName;
 
         String baseUrl = supabaseUrl.replaceAll("/$", "");
         String url = baseUrl + "/storage/v1/object/" + bucket + "/" + objectPath;
@@ -98,14 +99,41 @@ public class SupabaseStorageService {
             log.info("SupabaseStorageService.upload: responseStatus={} responseBody={}",
                     response.getStatusCode(), response.getBody());
             if (!response.getStatusCode().is2xxSuccessful()) {
-                throw new ResourceNotFoundException("Supabase upload failed: " + (response.getBody() != null ? response.getBody() : response.getStatusCode()));
+                log.error("SupabaseStorageService.upload: non-2xx status={} body={}",
+                        response.getStatusCode(), response.getBody());
+                throw new IllegalStateException("Could not upload file to storage. Please try again.");
             }
             return objectPath;
         } catch (HttpStatusCodeException ex) {
             String body = ex.getResponseBodyAsString();
             log.error("SupabaseStorageService.upload: HTTP {} from Supabase. Response body={}", ex.getStatusCode(), body);
-            throw new ResourceNotFoundException("Supabase upload failed: HTTP " + ex.getStatusCode() + " - " + body);
+            if (body != null && body.contains("InvalidKey")) {
+                throw new IllegalArgumentException("This file name contains unsupported characters. Please rename the file and try again.");
+            }
+            throw new IllegalStateException("Could not upload file to storage. Please try again.");
         }
+    }
+
+    /**
+     * Converts a filename to a Supabase-safe ASCII object key segment while preserving the extension.
+     */
+    private String sanitizeObjectFileName(String originalName, String ext) {
+        String normalizedExt = (ext == null ? "" : ext).toLowerCase();
+        String base = originalName == null ? "attachment" : originalName;
+        if (!normalizedExt.isEmpty() && base.toLowerCase().endsWith(normalizedExt)) {
+            base = base.substring(0, base.length() - normalizedExt.length());
+        }
+        String sanitizedBase = base
+                .replaceAll("[^A-Za-z0-9._-]+", "_")
+                .replaceAll("_+", "_")
+                .replaceAll("^[_.-]+|[_.-]+$", "");
+        if (sanitizedBase.isEmpty()) {
+            sanitizedBase = "attachment";
+        }
+        if (sanitizedBase.length() > 120) {
+            sanitizedBase = sanitizedBase.substring(0, 120);
+        }
+        return sanitizedBase + normalizedExt;
     }
 
     /**

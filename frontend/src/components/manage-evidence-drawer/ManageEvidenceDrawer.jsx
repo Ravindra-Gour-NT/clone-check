@@ -5,6 +5,7 @@ import { LoadingSpinner } from "../loading-spinner/LoadingSpinner.jsx"
 import { Modal } from "../modal/Modal.jsx"
 import { DateDisplay } from "../date-display/DateDisplay.jsx"
 import { ControlHistoryDrawer } from "../control-workflow/ControlHistoryDrawer.jsx"
+import { FileViewerModal } from "../file-viewer/FileViewerModal.jsx"
 import { getAuthClaims, hasAnyRole } from "../../utils/authClaims.js"
 import { getControlById, attachEvidenceFile, getEvidenceFileBlobUrl, deleteEvidenceFile } from "../../service/controlApi.js"
 import { workflowApi } from "../../service/workflowApi.js"
@@ -650,26 +651,26 @@ function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, rev
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [evidenceReviewed, setEvidenceReviewed] = useState(false)
+  const [submitComment, setSubmitComment] = useState("")
+  const [highlightedPointId, setHighlightedPointId] = useState(null)
+  const [blobUrls, setBlobUrls] = useState({}) // { [fileId]: { url, contentType, loading, error } }
+  const [viewerFile, setViewerFile] = useState(null)
   const [error, setError] = useState("")
+  const cardRefs = useRef({})
+  const blobUrlsRef = useRef({})
 
   useEffect(() => {
     if (!open || !control) return undefined
     let active = true
-    const objectUrls = []
     setLoading(true)
     setError("")
+    setBlobUrls({})
+    setViewerFile(null)
+    setSubmitComment("")
+    setEvidenceReviewed(false)
     workflowApi.getEvidencePoints(control.projectId, control.id)
-      .then(async (loadedPoints) => {
-        const populated = await Promise.all(loadedPoints.map(async (point) => ({
-          ...point,
-          files: await Promise.all((point.files ?? []).map(async (file) => {
-            const blob = await workflowApi.getEvidenceFileBlob(control.projectId, control.id, file.id)
-            const previewUrl = URL.createObjectURL(blob)
-            objectUrls.push(previewUrl)
-            return { ...file, previewUrl, contentType: blob.type || file.contentType }
-          })),
-        })))
-        if (active) setPoints(populated)
+      .then((loadedPoints) => {
+        if (active) setPoints(loadedPoints)
       })
       .catch((err) => {
         if (active) setError(err.response?.data?.message || err.message || "Failed to load submitted evidence")
@@ -677,9 +678,49 @@ function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, rev
       .finally(() => active && setLoading(false))
     return () => {
       active = false
-      objectUrls.forEach((url) => URL.revokeObjectURL(url))
+      Object.values(blobUrlsRef.current).forEach((entry) => {
+        if (entry?.url) URL.revokeObjectURL(entry.url)
+      })
+      blobUrlsRef.current = {}
     }
   }, [open, control])
+
+  const ensureFileBlob = async (file) => {
+    const existing = blobUrlsRef.current[file.id]
+    if (existing?.url) return existing
+    setBlobUrls((prev) => ({
+      ...prev,
+      [file.id]: { url: null, contentType: file.contentType || "", loading: true, error: "" },
+    }))
+    try {
+      const blob = await workflowApi.getEvidenceFileBlob(control.projectId, control.id, file.id)
+      const url = URL.createObjectURL(blob)
+      const entry = { url, contentType: blob.type || file.contentType || "", loading: false, error: "" }
+      blobUrlsRef.current[file.id] = entry
+      setBlobUrls((prev) => ({ ...prev, [file.id]: entry }))
+      return entry
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || "Could not load file preview"
+      const entry = { url: null, contentType: file.contentType || "", loading: false, error: message }
+      setBlobUrls((prev) => ({ ...prev, [file.id]: entry }))
+      return entry
+    }
+  }
+
+  const openViewer = async (file, point) => {
+    setViewerFile({ file, point })
+    await ensureFileBlob(file)
+  }
+
+  const jumpToPoint = (pointId) => {
+    const el = cardRefs.current[pointId]
+    if (!el) return
+    el.scrollIntoView({ behavior: "smooth", block: "start" })
+    setHighlightedPointId(pointId)
+    setTimeout(() => {
+      setHighlightedPointId((current) => (current === pointId ? null : current))
+    }, 1500)
+  }
 
   const submit = async () => {
     if (!evidenceReviewed) {
@@ -689,7 +730,9 @@ function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, rev
     setSubmitting(true)
     setError("")
     try {
-      const updated = await workflowApi.submitEvidence(control.projectId, control.id)
+      const updated = await workflowApi.submitEvidence(control.projectId, control.id, {
+        comment: submitComment.trim() || undefined,
+      })
       onSubmitted?.(updated)
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Could not submit evidence")
@@ -701,98 +744,233 @@ function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, rev
   const isCollectorReview = Boolean(onSubmitted)
   const primary = points.filter((point) => point.type === "PRIMARY")
   const supplementary = points.filter((point) => point.type === "SUPPLEMENTARY")
+  const activeViewerEntry = viewerFile ? blobUrls[viewerFile.file.id] : null
 
   return (
-    <Drawer
-      open={open}
-      onClose={submitting ? () => {} : onClose}
-      title={`${isCollectorReview ? "Self Review" : "Manage Evidence"} — ${control?.controlCode ?? ""}`}
-      panelClassName="drawer-panel--wide drawer-panel--evidence"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>Close</Button>
-          {reviewActions.map((action) => (
-            <Button
-              key={action.key}
-              variant={action.variant}
-              onClick={() => onReviewAction?.(action.key)}
-              disabled={loading || submitting}
-            >
-              {action.label}
-            </Button>
-          ))}
-          {isCollectorReview && (
-            <Button variant="primary" onClick={submit}
-                disabled={loading || submitting || points.every((point) => !point.files?.length)}
-              loading={submitting}>
-              Upload &amp; Submit
-            </Button>
-          )}
-        </>
-      }
-    >
-      {error && <div className="manage-evidence-error" role="alert">{error}</div>}
-      {loading ? (
-        <div className="manage-evidence-loading">
-          <LoadingSpinner label="Loading evidence..." size="large" />
-        </div>
-      ) : points.length === 0 ? (
-        <p className="manage-evidence-empty">No Primary or Supplementary evidence points are configured for this control.</p>
-      ) : (
-        <div className="manage-evidence-layout manage-evidence-layout--readonly">
-          <aside className="manage-evidence-guide">
-            <h3 className="manage-evidence-guide-title">GUIDE</h3>
-            <div className="manage-evidence-guide-box">
-              {[[primary, "Primary Evidence"], [supplementary, "Supplementary Evidence"]].map(([group, label]) => (
-                group.length > 0 && (
-                  <section className="manage-evidence-section" key={label}>
-                    <h4 className="manage-evidence-section-title">{label}</h4>
-                    <ul className="manage-evidence-list">
-                      {group.map((point) => <li key={point.id}>{point.description}</li>)}
-                    </ul>
-                  </section>
-                )
-              ))}
-            </div>
-          </aside>
-          <div className="manage-evidence-uploads">
-            <h3 className="manage-evidence-uploads-title">UPLOADED DOCUMENTS</h3>
-            {points.map((point) => (
-              <section className="manage-evidence-review-point" key={point.id}>
-                <h4>{point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"} evidence</h4>
-                <p>{point.description}</p>
-                {point.files?.length ? point.files.map((file) => (
-                  <article className="manage-evidence-review-file" key={file.id}>
-                    <strong>{file.fileName || "Evidence file"}</strong>
-                    {file.description && <p>{file.description}</p>}
-                    {file.contentType?.startsWith("image/") ? (
-                      <img src={file.previewUrl} alt={file.fileName || "Evidence image"} />
-                    ) : file.contentType === "application/pdf" ? (
-                      <iframe title={`${file.fileName || "Evidence"} preview`} src={file.previewUrl} />
-                    ) : (
-                      <a href={file.previewUrl} target="_blank" rel="noreferrer">Open document</a>
-                    )}
-                  </article>
-                )) : <p className="manage-evidence-no-file">No files attached to this point.</p>}
-              </section>
+    <>
+      <Drawer
+        open={open}
+        onClose={submitting ? () => {} : onClose}
+        title={`${isCollectorReview ? "Self Review" : "Manage Evidence"} — ${control?.controlCode ?? ""}`}
+        panelClassName="drawer-panel--wide drawer-panel--evidence"
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={submitting}>Close</Button>
+            {reviewActions.map((action) => (
+              <Button
+                key={action.key}
+                variant={action.variant}
+                onClick={() => onReviewAction?.(action.key)}
+                disabled={loading || submitting}
+              >
+                {action.label}
+              </Button>
             ))}
+            {isCollectorReview && (
+              <Button
+                variant="primary"
+                onClick={submit}
+                disabled={loading || submitting || points.every((point) => !point.files?.length)}
+                loading={submitting}
+              >
+                Upload &amp; Submit
+              </Button>
+            )}
+          </>
+        }
+      >
+        {error && <div className="manage-evidence-error" role="alert">{error}</div>}
+        {loading ? (
+          <div className="manage-evidence-loading">
+            <LoadingSpinner label="Loading evidence..." size="large" />
           </div>
-        </div>
-      )}
-      {isCollectorReview && !loading && points.some((point) => point.files?.length) && (
-        <label className="manage-evidence-review-acknowledgement">
-          <input
-            type="checkbox"
-            checked={evidenceReviewed}
-            onChange={(event) => {
-              setEvidenceReviewed(event.target.checked)
-              setError("")
-            }}
-            disabled={submitting}
-          />
-          <span>I have carefully read and reviewed all the evidence above before submitting it.</span>
-        </label>
-      )}
-    </Drawer>
+        ) : points.length === 0 ? (
+          <p className="manage-evidence-empty">No Primary or Supplementary evidence points are configured for this control.</p>
+        ) : (
+          <div className="manage-evidence-layout manage-evidence-layout--readonly">
+            <aside className="manage-evidence-guide">
+              <h3 className="manage-evidence-guide-title">GUIDE</h3>
+              <div className="manage-evidence-guide-box">
+                {[[primary, "Primary Evidence"], [supplementary, "Supplementary Evidence"]].map(([group, label]) => (
+                  group.length > 0 && (
+                    <section className="manage-evidence-section" key={label}>
+                      <h4 className="manage-evidence-section-title">{label}</h4>
+                      <ul className="manage-evidence-list" style={{ listStyle: "none", paddingLeft: 0 }}>
+                        {group.map((point) => {
+                          const count = point.files?.length ?? 0
+                          return (
+                            <li key={point.id}>
+                              <button
+                                type="button"
+                                className="ce-guide-link"
+                                onClick={() => jumpToPoint(point.id)}
+                                title={`Jump to ${point.description}`}
+                              >
+                                <span>{point.description}</span>
+                                <span className={`ce-guide-count ${count > 0 ? "ce-guide-count--done" : ""}`}>
+                                  {count}
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  )
+                ))}
+              </div>
+            </aside>
+            <div className="manage-evidence-uploads">
+              <h3 className="manage-evidence-uploads-title">UPLOADED DOCUMENTS</h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                {points.map((point) => {
+                  const isHighlighted = highlightedPointId === point.id
+                  const isPrimary = point.type !== "SUPPLEMENTARY"
+                  const fileCount = point.files?.length ?? 0
+                  return (
+                    <section
+                      key={point.id}
+                      ref={(el) => { cardRefs.current[point.id] = el }}
+                      className="manage-evidence-review-point"
+                      style={{
+                        border: isHighlighted ? "1.5px solid #991b1b" : "1px solid #e2e8f0",
+                        borderRadius: "12px",
+                        padding: "14px 16px",
+                        background: "#fff",
+                        boxShadow: isHighlighted ? "0 0 0 3px rgb(153 27 27 / 12%)" : "none",
+                        transition: "border-color 200ms ease, box-shadow 200ms ease",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", marginBottom: "8px" }}>
+                        <div>
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              padding: "2px 9px",
+                              borderRadius: "999px",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              textTransform: "uppercase",
+                              letterSpacing: "0.03em",
+                              background: isPrimary ? "#fee2e2" : "#f1f5f9",
+                              color: isPrimary ? "#991b1b" : "#475569",
+                              marginBottom: "4px",
+                            }}
+                          >
+                            {isPrimary ? "Primary" : "Supplementary"}
+                          </span>
+                          <p style={{ margin: 0, color: "#334155", fontSize: "14px" }}>{point.description}</p>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            padding: "2px 10px",
+                            borderRadius: "999px",
+                            background: fileCount > 0 ? "#dcfce7" : "#f1f5f9",
+                            color: fileCount > 0 ? "#166534" : "#64748b",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {fileCount > 0 ? `${fileCount} file(s)` : "No files"}
+                        </span>
+                      </div>
+
+                      {fileCount === 0 ? (
+                        <p className="manage-evidence-no-file" style={{ margin: 0 }}>No files attached to this point.</p>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                          {point.files.map((file) => (
+                            <article
+                              key={file.id}
+                              style={{
+                                border: "1px solid #e2e8f0",
+                                borderRadius: "8px",
+                                background: "#f8fafc",
+                                padding: "10px 12px",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ fontWeight: 600, fontSize: "13px", color: "#0f172a", wordBreak: "break-word" }}>
+                                    {file.fileName || "Evidence file"}
+                                  </div>
+                                  {file.description && (
+                                    <p style={{ margin: "3px 0 0", fontSize: "12px", color: "#475569" }}>{file.description}</p>
+                                  )}
+                                  {file.uploadedAt && (
+                                    <span style={{ display: "block", marginTop: "2px", fontSize: "11px", color: "#94a3b8" }}>
+                                      {new Date(file.uploadedAt).toLocaleString()}
+                                    </span>
+                                  )}
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                                  <Button variant="secondary" onClick={() => openViewer(file, point)}>
+                                    View
+                                  </Button>
+                                </div>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isCollectorReview && !loading && points.some((point) => point.files?.length) && (
+          <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "13px", fontWeight: 600, color: "#1e293b" }}>
+              <span>Submission comment (optional)</span>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={submitComment}
+                onChange={(event) => setSubmitComment(event.target.value)}
+                disabled={submitting}
+                placeholder="Add any context or notes for the reviewer..."
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "8px",
+                  padding: "8px 10px",
+                  fontFamily: "inherit",
+                  fontSize: "13px",
+                  resize: "vertical",
+                }}
+              />
+            </label>
+            <label className="manage-evidence-review-acknowledgement" style={{ marginTop: 0 }}>
+              <input
+                type="checkbox"
+                checked={evidenceReviewed}
+                onChange={(event) => {
+                  setEvidenceReviewed(event.target.checked)
+                  setError("")
+                }}
+                disabled={submitting}
+              />
+              <span>I have carefully read and reviewed all the evidence above before submitting it.</span>
+            </label>
+          </div>
+        )}
+      </Drawer>
+
+      <FileViewerModal
+        open={Boolean(viewerFile)}
+        onClose={() => setViewerFile(null)}
+        fileName={viewerFile?.file?.fileName || "Evidence file"}
+        contentType={activeViewerEntry?.contentType || viewerFile?.file?.contentType || ""}
+        subtitle={viewerFile ? `${viewerFile.point.type === "SUPPLEMENTARY" ? "Supplementary" : "Primary"} Evidence · ${control?.controlCode ?? ""}` : ""}
+        blobUrl={activeViewerEntry?.url || null}
+        loading={Boolean(activeViewerEntry?.loading)}
+        error={activeViewerEntry?.error || ""}
+      />
+    </>
   )
 }

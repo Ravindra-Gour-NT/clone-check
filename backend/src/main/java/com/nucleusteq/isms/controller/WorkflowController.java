@@ -101,6 +101,17 @@ public class WorkflowController {
                 .body(file);
     }
 
+    @DeleteMapping("/projects/{projectId}/controls/{controlId}/evidence/{evidenceId}")
+    @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
+    public ResponseEntity<ApiResponse<Void>> deleteDraftEvidence(
+            @PathVariable Long projectId,
+            @PathVariable Long controlId,
+            @PathVariable Long evidenceId
+    ) {
+        workflowService.deleteDraftEvidence(projectId, controlId, evidenceId);
+        return ResponseEntity.ok(ApiResponse.success("Draft evidence deleted", null));
+    }
+
     @PostMapping("/projects/{projectId}/controls/{controlId}/submit-evidence")
     @PreAuthorize("hasRole('EVIDENCE_COLLECTOR')")
     public ResponseEntity<ApiResponse<ProjectControlDto>> submitEvidence(
