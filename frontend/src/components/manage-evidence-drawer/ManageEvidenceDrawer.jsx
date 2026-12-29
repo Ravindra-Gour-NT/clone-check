@@ -66,6 +66,17 @@ function ControlManageEvidenceDrawer({
   const [commentModalEvidenceId, setCommentModalEvidenceId] = useState(null)
   const [commentDraft, setCommentDraft] = useState("")
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [highlightedPointId, setHighlightedPointId] = useState(null)
+  const [viewerState, setViewerState] = useState({
+    open: false,
+    fileName: "",
+    contentType: "",
+    subtitle: "",
+    blobUrl: null,
+    loading: false,
+    error: "",
+  })
+  const rowRefs = useRef({})
 
   useEffect(() => {
     if (!open || !controlId) {
@@ -206,18 +217,48 @@ function ControlManageEvidenceDrawer({
     }
   }
 
-  const handleView = async (evidenceId, att) => {
+  const jumpToPoint = (pointId) => {
+    const row = rowRefs.current[pointId]
+    if (!row) return
+    row.scrollIntoView({ behavior: "smooth", block: "center" })
+    setHighlightedPointId(pointId)
+    setTimeout(() => {
+      setHighlightedPointId((current) => (current === pointId ? null : current))
+    }, 1500)
+  }
+
+  const closeViewer = () => {
+    setViewerState((prev) => {
+      if (prev.blobUrl) URL.revokeObjectURL(prev.blobUrl)
+      return { open: false, fileName: "", contentType: "", subtitle: "", blobUrl: null, loading: false, error: "" }
+    })
+  }
+
+  const handleView = async (evidencePoint, att) => {
+    const evidenceId = evidencePoint?.id
     const fileId = att?.id
+    const displayName = getFileDisplayName(att)
     const key = fileId != null ? `view-${att?.source ?? "ADMIN"}-${fileId}` : evidenceId
     setActionLoading(key)
+    setViewerState({
+      open: true,
+      fileName: displayName,
+      contentType: att?.contentType || "",
+      subtitle: `${(evidencePoint?.type || "").toUpperCase() === "SUPPLEMENTARY" ? "Supplementary" : "Primary"} Evidence · ${controlCode || ""}`,
+      blobUrl: null,
+      loading: true,
+      error: "",
+    })
     try {
       let url
+      let resolvedType = att?.contentType || ""
       if (projectScoped && selectedProject && att?.source === "WORKFLOW") {
         const blob = await workflowApi.getEvidenceFileBlob(
           selectedProject.projectId,
           selectedProject.projectControlId,
           fileId
         )
+        resolvedType = resolvedType || blob.type || ""
         url = URL.createObjectURL(blob)
       } else if (projectScoped && selectedProject) {
         url = await getProjectControlEvidenceFileBlobUrl(
@@ -229,10 +270,18 @@ function ControlManageEvidenceDrawer({
       } else {
         url = await getEvidenceFileBlobUrl(controlId, evidenceId, fileId)
       }
-      window.open(url, "_blank", "noopener,noreferrer")
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      setViewerState((prev) => ({
+        ...prev,
+        blobUrl: url,
+        contentType: resolvedType,
+        loading: false,
+      }))
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Failed to open file")
+      setViewerState((prev) => ({
+        ...prev,
+        loading: false,
+        error: err.response?.data?.message || err.message || "Failed to open file",
+      }))
     } finally {
       setActionLoading(null)
     }
@@ -386,20 +435,48 @@ function ControlManageEvidenceDrawer({
                   {primary.length > 0 && (
                       <section className="manage-evidence-section">
                         <h4 className="manage-evidence-section-title">Primary Evidence</h4>
-                        <ul className="manage-evidence-list">
-                          {primary.map((e, i) => (
-                              <li key={e.id ?? i}>{e.description || "—"}</li>
-                          ))}
+                        <ul className="med-guide-list">
+                          {primary.map((e, i) => {
+                            const count = Array.isArray(e.attachments) ? e.attachments.length : 0
+                            return (
+                              <li key={e.id ?? i}>
+                                <button
+                                  type="button"
+                                  className="med-guide-link"
+                                  onClick={() => jumpToPoint(e.id)}
+                                >
+                                  <span className="med-guide-text">{e.description || "—"}</span>
+                                  <span className={`med-guide-count ${count > 0 ? "med-guide-count--done" : ""}`}>
+                                    {count}
+                                  </span>
+                                </button>
+                              </li>
+                            )
+                          })}
                         </ul>
                       </section>
                   )}
                   {supplementary.length > 0 && (
                       <section className="manage-evidence-section">
                         <h4 className="manage-evidence-section-title">Supplementary Evidence</h4>
-                        <ul className="manage-evidence-list">
-                          {supplementary.map((e, i) => (
-                              <li key={e.id ?? i}>{e.description || "—"}</li>
-                          ))}
+                        <ul className="med-guide-list">
+                          {supplementary.map((e, i) => {
+                            const count = Array.isArray(e.attachments) ? e.attachments.length : 0
+                            return (
+                              <li key={e.id ?? i}>
+                                <button
+                                  type="button"
+                                  className="med-guide-link"
+                                  onClick={() => jumpToPoint(e.id)}
+                                >
+                                  <span className="med-guide-text">{e.description || "—"}</span>
+                                  <span className={`med-guide-count ${count > 0 ? "med-guide-count--done" : ""}`}>
+                                    {count}
+                                  </span>
+                                </button>
+                              </li>
+                            )
+                          })}
                         </ul>
                       </section>
                   )}
@@ -415,7 +492,7 @@ function ControlManageEvidenceDrawer({
                     <thead>
                     <tr>
                       <th>Requirement Point</th>
-                      <th></th>
+                      {canEditProjectEvidence && <th></th>}
                       <th>Attached File</th>
                       <th>Comment</th>
                       <th>Uploaded At</th>
@@ -428,24 +505,30 @@ function ControlManageEvidenceDrawer({
                           ? [...e.attachments].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))
                           : []
                       const hasFiles = attachments.length > 0
+                      const isPrimary = (e.type || "").toUpperCase() !== "SUPPLEMENTARY"
+                      const isHighlighted = highlightedPointId === e.id
                       const isUploading = actionLoading === `upload-${e.id}`
                       const pointName = getRequirementPointName(e.description)
                       return (
-                          <tr key={e.id ?? i}>
-                            <td className="manage-evidence-cell-point" title={e.description}>
-                              <div className="manage-evidence-point-name">{pointName}</div>
-                              <div className="manage-evidence-point-status">
+                          <tr
+                            key={e.id ?? i}
+                            ref={(el) => { rowRefs.current[e.id] = el }}
+                            style={isHighlighted ? { background: "#fef2f2", transition: "background 250ms ease" } : { transition: "background 250ms ease" }}
+                          >
+                            <td className="manage-evidence-cell-point">
+                              <div className="med-point-badge-row">
                                 <span
-                                  className={`manage-evidence-status-badge ${
-                                    hasFiles ? "manage-evidence-status-badge--uploaded" : "manage-evidence-status-badge--pending"
+                                  className={`med-type-pill ${
+                                    isPrimary ? "med-type-pill--primary" : "med-type-pill--supplementary"
                                   }`}
                                 >
-                                  {hasFiles ? "Uploaded" : "Pending"}
+                                  {isPrimary ? "Primary" : "Supplementary"} ({attachments.length})
                                 </span>
                               </div>
+                              <div className="manage-evidence-point-name">{pointName}</div>
                             </td>
-                            <td className="manage-evidence-cell-add">
-                              {canEditProjectEvidence && (
+                            {canEditProjectEvidence && (
+                              <td className="manage-evidence-cell-add">
                                 <Button
                                   variant="secondary"
                                   onClick={() => handleAttachClick(e.id)}
@@ -457,24 +540,37 @@ function ControlManageEvidenceDrawer({
                                 >
                                   {!isUploading && "+"}
                                 </Button>
-                              )}
-                            </td>
+                              </td>
+                            )}
                             <td className="manage-evidence-cell-file">
                               {attachments.length === 0 ? (
                                 <span className="manage-evidence-no-file">—</span>
                               ) : (
                                 <div className="manage-evidence-nested-col">
                                   {attachments.map((att) => (
-                                    <div key={att.id} className="manage-evidence-nested-row">
+                                    <div key={`${att?.source ?? "ADMIN"}-${att.id}`} className="manage-evidence-nested-row">
                                       <img
                                         src={iconDocument}
                                         alt=""
                                         className="manage-evidence-file-icon"
                                         aria-hidden="true"
                                       />
-                                      <span className="manage-evidence-file-name-text">
+                                      <button
+                                        type="button"
+                                        className="manage-evidence-file-name-text"
+                                        onClick={() => handleView(e, att)}
+                                        style={{
+                                          border: 0,
+                                          background: "transparent",
+                                          padding: 0,
+                                          color: "#1d4ed8",
+                                          cursor: "pointer",
+                                          textAlign: "left",
+                                          font: "inherit",
+                                        }}
+                                      >
                                         {getFileDisplayName(att)}
-                                      </span>
+                                      </button>
                                     </div>
                                   ))}
                                 </div>
@@ -486,7 +582,7 @@ function ControlManageEvidenceDrawer({
                               ) : (
                                 <div className="manage-evidence-nested-col">
                                   {attachments.map((att) => (
-                                    <div key={att.id} className="manage-evidence-nested-row">
+                                    <div key={`${att?.source ?? "ADMIN"}-${att.id}`} className="manage-evidence-nested-row">
                                       {att.comment || "—"}
                                     </div>
                                   ))}
@@ -499,7 +595,7 @@ function ControlManageEvidenceDrawer({
                               ) : (
                                 <div className="manage-evidence-nested-col">
                                   {attachments.map((att) => (
-                                    <div key={att.id} className="manage-evidence-nested-row">
+                                    <div key={`${att?.source ?? "ADMIN"}-${att.id}`} className="manage-evidence-nested-row">
                                       <DateDisplay value={att.createdAt} emptyLabel="—" />
                                     </div>
                                   ))}
@@ -524,7 +620,7 @@ function ControlManageEvidenceDrawer({
                                           loading={isViewing}
                                           aria-label="View"
                                           title="View"
-                                          onClick={() => handleView(e.id, att)}
+                                          onClick={() => handleView(e, att)}
                                           disabled={isBusy}
                                           className="manage-evidence-btn-view"
                                         />
@@ -580,6 +676,17 @@ function ControlManageEvidenceDrawer({
           currentStatus: selectedProject.currentStatus,
         } : null}
         onClose={() => setHistoryOpen(false)}
+      />
+
+      <FileViewerModal
+        open={viewerState.open}
+        onClose={closeViewer}
+        fileName={viewerState.fileName}
+        contentType={viewerState.contentType}
+        subtitle={viewerState.subtitle}
+        blobUrl={viewerState.blobUrl}
+        loading={viewerState.loading}
+        error={viewerState.error}
       />
 
       <Modal
@@ -802,12 +909,11 @@ function WorkflowManageEvidenceDrawer({ open, onClose, control, onSubmitted, rev
                             <li key={point.id}>
                               <button
                                 type="button"
-                                className="ce-guide-link"
+                                className="med-guide-link"
                                 onClick={() => jumpToPoint(point.id)}
-                                title={`Jump to ${point.description}`}
                               >
-                                <span>{point.description}</span>
-                                <span className={`ce-guide-count ${count > 0 ? "ce-guide-count--done" : ""}`}>
+                                <span className="med-guide-text">{point.description}</span>
+                                <span className={`med-guide-count ${count > 0 ? "med-guide-count--done" : ""}`}>
                                   {count}
                                 </span>
                               </button>
