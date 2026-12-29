@@ -12,10 +12,12 @@ public enum WorkflowQueueStage {
     ASSIGNMENT(Set.of(ProjectControlStatus.ALLOCATED_DEPT, ProjectControlStatus.ALLOCATED_COLLECTOR), true),
     /** Dept Head / Dept Internal Auditor review submitted evidence. */
     DEPT_REVIEW(Set.of(ProjectControlStatus.SUBMITTED, ProjectControlStatus.DEPT_REVIEW), true),
-    /** Org Internal Auditor / Org Admin perform the org-level internal review. */
-    ORG_REVIEW(Set.of(ProjectControlStatus.ORG_REVIEW), false),
+    /** Org Internal Auditor / Org Admin perform the org-level internal review. Includes legacy DEPT_ACCEPTED rows. */
+    ORG_REVIEW(Set.of(ProjectControlStatus.DEPT_ACCEPTED, ProjectControlStatus.ORG_REVIEW), false),
     /** External Auditor starts and completes the external review. */
-    EXTERNAL_REVIEW(Set.of(ProjectControlStatus.INTERNAL_ACCEPTED, ProjectControlStatus.EXTERNAL_REVIEW), false);
+    EXTERNAL_REVIEW(Set.of(ProjectControlStatus.INTERNAL_ACCEPTED, ProjectControlStatus.EXTERNAL_REVIEW), false),
+    /** Completed and locked controls; department-scoped for dept roles, org-wide for org/auditor roles. */
+    COMPLETED(Set.of(ProjectControlStatus.FINALIZED), true);
 
     private final Set<ProjectControlStatus> statuses;
     private final boolean departmentScoped;

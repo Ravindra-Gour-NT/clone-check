@@ -660,7 +660,7 @@ export function ControlsContent() {
         controlId={controlForEvidence?.id}
         controlCode={controlForEvidence?.controlCode}
         onEvidenceUpdated={refreshControlsAfterEvidence}
-        projectScoped={isOrgAdmin}
+        projectScoped={isOrgAdmin || isDepartmentHead}
       />
 
       <DeleteConfirmationModal

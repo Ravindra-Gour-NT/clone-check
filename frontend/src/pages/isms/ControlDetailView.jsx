@@ -723,7 +723,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
           </main>
         </div>
 
-        {isDepartmentHead && (
+        {isDepartmentHead && !control.projectNames?.length && (
         <Drawer
             open={evidencesDrawerOpen}
             onClose={() => setEvidencesDrawerOpen(false)}
@@ -859,7 +859,7 @@ export function ControlDetailView({ controlId: controlIdProp, onStatusChange, st
         </Drawer>
         )}
 
-        {isOrgAdmin && (
+        {(isOrgAdmin || (isDepartmentHead && Boolean(control.projectNames?.length))) && (
           <ManageEvidenceDrawer
             open={evidencesDrawerOpen}
             onClose={() => setEvidencesDrawerOpen(false)}

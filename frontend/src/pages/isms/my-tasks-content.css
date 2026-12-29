@@ -204,3 +204,391 @@
     min-width: 850px;
   }
 }
+
+/* Collector Evidence Drawer — friendly card layout with progress bar */
+.ce-points-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ce-point-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ce-point-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ce-point-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ce-point-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ce-point-badge--primary {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.ce-point-badge--supplementary {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.ce-point-status {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.ce-point-status--done {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.ce-point-status--required {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ce-point-status--optional {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.ce-point-desc {
+  margin: 4px 0 0;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ce-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-file-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.ce-file-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.ce-file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.ce-file-comment {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.ce-file-date {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.ce-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ce-empty-files {
+  font-size: 13px;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.ce-upload-box {
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ce-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.ce-required-star {
+  color: #b91c1c;
+  margin-left: 2px;
+}
+
+.ce-char-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.ce-char-count--invalid {
+  color: #b91c1c;
+}
+
+.ce-comment-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 13px;
+  color: #0f172a;
+  resize: vertical;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.ce-comment-input:focus {
+  outline: none;
+  border-color: #991b1b;
+  box-shadow: 0 0 0 3px rgb(153 27 27 / 12%);
+}
+
+.ce-upload-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ce-selected-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+  background: #f1f5f9;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+
+.ce-selected-file button {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.ce-selected-file button:hover {
+  color: #b91c1c;
+}
+
+.ce-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ce-progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.ce-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.ce-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #991b1b, #dc2626);
+  border-radius: 999px;
+  transition: width 150ms ease;
+}
+
+.ce-field-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.ce-field-hint--error {
+  color: #b91c1c;
+  font-weight: 500;
+}
+
+.ce-guide-link {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ce-guide-link:hover {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.ce-guide-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.ce-guide-count--done {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.ce-point-card--highlight {
+  border-color: #991b1b;
+  box-shadow: 0 0 0 3px rgb(153 27 27 / 14%);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.ce-step-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.ce-selected-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ce-selected-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: #334155;
+}
+
+.ce-selected-file-row--error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.ce-selected-file-row--done {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+
+.ce-selected-file-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ce-selected-file-remove {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+.ce-selected-file-remove:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ce-card-errors {
+  margin: 0;
+  padding: 9px 12px 9px 26px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ce-card-errors li + li {
+  margin-top: 2px;
+}
+
+.ce-comment-input--error {
+  border-color: #dc2626;
+}

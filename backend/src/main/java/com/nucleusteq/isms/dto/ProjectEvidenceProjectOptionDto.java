@@ -11,4 +11,6 @@ public class ProjectEvidenceProjectOptionDto {
     private Long projectId;
     private String projectName;
     private Long projectControlId;
+    private String currentStatus;
+    private boolean locked;
 }

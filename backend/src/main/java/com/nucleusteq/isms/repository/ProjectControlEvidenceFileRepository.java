@@ -53,4 +53,15 @@ public interface ProjectControlEvidenceFileRepository
     List<Object[]> countDistinctEvidencePointsWithFilesByControlCode(
             @Param("organizationId") Long organizationId,
             @Param("controlCodes") Collection<String> controlCodes);
+
+    @Query("""
+            SELECT DISTINCT file.projectControl.controlLibrary.code, file.controlEvidence.id
+            FROM ProjectControlEvidenceFile file
+            WHERE file.projectControl.organization.id = :organizationId
+              AND file.projectControl.controlLibrary.code IN :controlCodes
+              AND file.projectControl.project.status <> 'ARCHIVED'
+            """)
+    List<Object[]> findDistinctEvidencePointsWithFilesByControlCode(
+            @Param("organizationId") Long organizationId,
+            @Param("controlCodes") Collection<String> controlCodes);
 }

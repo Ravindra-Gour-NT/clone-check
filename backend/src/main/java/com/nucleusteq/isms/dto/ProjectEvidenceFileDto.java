@@ -15,4 +15,6 @@ public class ProjectEvidenceFileDto {
     private String contentType;
     private String comment;
     private OffsetDateTime createdAt;
+    /** "ADMIN" for project_control_evidence_files, "WORKFLOW" for submitted workflow evidence. */
+    private String source;
 }

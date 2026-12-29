@@ -217,20 +217,73 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR, UserRoleType.ORG_INTERNAL_AUDITOR,
-                UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+                UserRoleType.EXTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
         validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
         validateDeptScopeIfDeptScoped(pc);
         Evidence evidence = evidenceRepository.findById(evidenceId)
                 .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
         if (evidence.getEvidenceStatus() == EvidenceStatus.DRAFT
-                && (!ProjectControlStatus.SELF_REVIEW.name().equals(pc.getCurrentStatus())
-                || !authorizationService.getCurrentContext().hasRole(UserRoleType.EVIDENCE_COLLECTOR)
+                && (!authorizationService.getCurrentContext().hasRole(UserRoleType.EVIDENCE_COLLECTOR)
                 || pc.getAssignedUser() == null
                 || !pc.getAssignedUser().getUserId().equals(helper.loadCurrentUser().getUserId()))) {
-            throw new AccessDeniedException("Only the assigned evidence collector can view a draft during self-review");
+            throw new AccessDeniedException("Only the assigned evidence collector can view a draft evidence file");
         }
         return evidence;
+    }
+
+    /** Deletes a draft evidence file uploaded by the assigned collector before submission. */
+    @Transactional
+    public void deleteDraftEvidence(Long projectId, Long controlId, Long evidenceId) {
+        authorizationService.validateRole(UserRoleType.EVIDENCE_COLLECTOR);
+        ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
+        helper.ensureNotFinalized(pc);
+        helper.ensureNotDisabled(pc);
+        User actor = helper.loadCurrentUser();
+        if (pc.getAssignedUser() == null
+                || !pc.getAssignedUser().getUserId().equals(actor.getUserId())) {
+            throw new AccessDeniedException("Only the assigned evidence collector can delete draft evidence");
+        }
+        if (!Set.of(
+                ProjectControlStatus.ALLOCATED_COLLECTOR.name(),
+                ProjectControlStatus.IN_PROGRESS.name(),
+                ProjectControlStatus.SELF_REVIEW.name(),
+                ProjectControlStatus.INTERNAL_REJECTED.name()).contains(pc.getCurrentStatus())) {
+            throw new IllegalArgumentException(
+                    "Draft evidence can only be deleted before submission (current: "
+                            + pc.getCurrentStatus() + ")");
+        }
+        Evidence evidence = evidenceRepository.findById(evidenceId)
+                .filter(e -> e.getProjectControl() != null && controlId.equals(e.getProjectControl().getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Evidence not found with id: " + evidenceId));
+        if (evidence.getEvidenceStatus() != EvidenceStatus.DRAFT) {
+            throw new IllegalArgumentException("Only draft evidence can be deleted");
+        }
+        String fileUrl = evidence.getFileUrl();
+        String fileName = evidence.getFileName();
+        auditService.record(
+                AuditConstants.ENTITY_EVIDENCE,
+                evidence.getId(),
+                pc.getOrganization().getId(),
+                AuditConstants.ACTION_DELETE,
+                "Draft evidence file deleted by collector",
+                AuditService.values(
+                        "projectControlId", pc.getId(),
+                        "fileName", fileName,
+                        "evidenceStatus", EvidenceStatus.DRAFT.name()
+                ),
+                null
+        );
+        evidenceRepository.delete(evidence);
+        if (fileUrl != null && !fileUrl.isBlank()) {
+            try {
+                fileStorageService.deleteEvidenceFile(fileUrl);
+            } catch (RuntimeException e) {
+                log.warn("Deleted draft evidence id={} from DB, but storage cleanup failed for key={}",
+                        evidenceId, fileUrl, e);
+            }
+        }
+        log.info("Deleted draft evidence id={} for project control id={}", evidenceId, pc.getId());
     }
 
     public Resource loadEvidenceFile(Evidence evidence) {
@@ -320,6 +373,19 @@ public class WorkflowFsmService {
         helper.recordStatusHistory(pc, current, ProjectControlStatus.ALLOCATED_COLLECTOR.name(), actor, comment);
 
         log.info("Assigned collector userId={} to controlId={} in projectId={}", collector.getUserId(), controlId, projectId);
+        scheduleWorkflowUpdate(
+                List.of(collector),
+                pc,
+                actor,
+                "ISMS - Control Assigned to You (" + pc.getControlLibrary().getCode() + ")",
+                "Control Assigned",
+                "You have been assigned to collect and submit evidence for this control."
+                        + (pc.getDueDate() != null ? " Due date: " + pc.getDueDate() + "." : ""),
+                ProjectControlStatus.ALLOCATED_COLLECTOR.name(),
+                request.getComment(),
+                "Open My Tasks",
+                "/isms/my-tasks"
+        );
         return helper.mapToDto(pc);
     }
 
@@ -433,7 +499,21 @@ public class WorkflowFsmService {
                 false,
                 "Evidence submitted"
         );
-        scheduleDepartmentHeadNotification(pc);
+        User deptHead = findActiveDeptHead(pc);
+        if (deptHead != null) {
+            scheduleWorkflowUpdate(
+                    List.of(deptHead),
+                    pc,
+                    actor,
+                    "ISMS - Evidence Submitted for Review (" + pc.getControlLibrary().getCode() + ")",
+                    "Evidence Submitted",
+                    "Evidence has been submitted for your department review.",
+                    ProjectControlStatus.SUBMITTED.name(),
+                    auditComment,
+                    "Open Review Queue",
+                    "/isms/review-queue"
+            );
+        }
         return result;
     }
 
@@ -449,23 +529,44 @@ public class WorkflowFsmService {
         validateDeptScopeIfDeptScoped(pc);
         User actor = helper.loadCurrentUser();
 
-        boolean orgReviewAlreadyReleased = Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete());
+        String acceptComment = request != null ? request.getComment() : null;
         ProjectControlDto accepted = transitionState(
                 pc,
                 Set.of(ProjectControlStatus.SUBMITTED.name(), ProjectControlStatus.DEPT_REVIEW.name()),
-                orgReviewAlreadyReleased ? ProjectControlStatus.ORG_REVIEW : ProjectControlStatus.DEPT_ACCEPTED,
+                ProjectControlStatus.ORG_REVIEW,
                 actor,
-                request != null ? request.getComment() : null,
+                acceptComment,
                 false,
-                orgReviewAlreadyReleased
-                        ? "Accepted by department review; sent to org-level internal review"
-                        : "Accepted by department review; waiting for other departments to complete internal review"
+                "Accepted by department review; sent to org-level internal review"
         );
-        if (!orgReviewAlreadyReleased && releaseOrgReviewWhenAllDepartmentsComplete(pc.getProject(), actor)) {
-            accepted = helper.mapToDto(pc);
+        if (!Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete())) {
+            releaseOrgReviewWhenAllDepartmentsComplete(pc.getProject(), actor);
         }
-        scheduleCollectorAcceptanceNotification(
-                pc, actor, Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete()));
+        scheduleWorkflowUpdate(
+                collectorList(pc),
+                pc,
+                actor,
+                "ISMS - Evidence Accepted by Department (" + pc.getControlLibrary().getCode() + ")",
+                "Department Accepted",
+                "Your submitted evidence has been accepted by department review and moved to Org Review.",
+                ProjectControlStatus.ORG_REVIEW.name(),
+                acceptComment,
+                "Open My Tasks",
+                "/isms/my-tasks"
+        );
+        scheduleWorkflowUpdate(
+                findActiveOrgUsersByRoles(pc.getOrganization().getId(),
+                        UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN),
+                pc,
+                actor,
+                "ISMS - Control Ready for Org Review (" + pc.getControlLibrary().getCode() + ")",
+                "Ready for Org Review",
+                "A control has been accepted by department review and is now ready for Org Review.",
+                ProjectControlStatus.ORG_REVIEW.name(),
+                acceptComment,
+                "Open Review Queue",
+                "/isms/review-queue"
+        );
         return accepted;
     }
 
@@ -477,15 +578,41 @@ public class WorkflowFsmService {
         validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
-        return transitionState(
+        String acceptComment = request != null ? request.getComment() : null;
+        ProjectControlDto accepted = transitionState(
                 pc,
-                Set.of(ProjectControlStatus.ORG_REVIEW.name()),
+                Set.of(ProjectControlStatus.ORG_REVIEW.name(), ProjectControlStatus.DEPT_ACCEPTED.name()),
                 ProjectControlStatus.INTERNAL_ACCEPTED,
                 actor,
-                request != null ? request.getComment() : null,
+                acceptComment,
                 false,
                 "Accepted by org-level internal review"
         );
+        scheduleWorkflowUpdate(
+                findActiveOrgUsersByRoles(pc.getOrganization().getId(), UserRoleType.EXTERNAL_AUDITOR),
+                pc,
+                actor,
+                "ISMS - Control Ready for External Audit (" + pc.getControlLibrary().getCode() + ")",
+                "Ready for External Audit",
+                "A control has passed org-level internal review and is ready for external audit.",
+                ProjectControlStatus.INTERNAL_ACCEPTED.name(),
+                acceptComment,
+                "Open Review Queue",
+                "/isms/review-queue"
+        );
+        scheduleWorkflowUpdate(
+                deptHeadAndCollector(pc),
+                pc,
+                actor,
+                "ISMS - Control Accepted by Org Review (" + pc.getControlLibrary().getCode() + ")",
+                "Org Review Accepted",
+                "This control has been accepted by org-level internal review and moved to External Audit.",
+                ProjectControlStatus.INTERNAL_ACCEPTED.name(),
+                acceptComment,
+                "Open Review Queue",
+                "/isms/review-queue"
+        );
+        return accepted;
     }
 
     @Transactional
@@ -495,16 +622,30 @@ public class WorkflowFsmService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
+        String rejectComment = request != null ? request.getComment() : null;
 
-        return transitionState(
+        ProjectControlDto rejected = transitionState(
                 pc,
-                Set.of(ProjectControlStatus.ORG_REVIEW.name()),
+                Set.of(ProjectControlStatus.ORG_REVIEW.name(), ProjectControlStatus.DEPT_ACCEPTED.name()),
                 ProjectControlStatus.INTERNAL_REJECTED,
                 actor,
-                request != null ? request.getComment() : null,
+                rejectComment,
                 true,
                 null
         );
+        scheduleWorkflowUpdate(
+                deptHeadAndCollector(pc),
+                pc,
+                actor,
+                "ISMS - Control Rejected by Org Review (" + pc.getControlLibrary().getCode() + ")",
+                "Org Review Rejected",
+                "This control was rejected during org-level internal review. Rework is required before resubmission.",
+                ProjectControlStatus.INTERNAL_REJECTED.name(),
+                rejectComment,
+                "Open My Tasks",
+                "/isms/my-tasks"
+        );
+        return rejected;
     }
 
     @Transactional
@@ -513,16 +654,36 @@ public class WorkflowFsmService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
+        String comment = request != null ? request.getComment() : null;
 
-        return transitionState(
+        ProjectControlDto started = transitionState(
                 pc,
                 Set.of(ProjectControlStatus.INTERNAL_ACCEPTED.name()),
                 ProjectControlStatus.EXTERNAL_REVIEW,
                 actor,
-                request != null ? request.getComment() : null,
+                comment,
                 false,
                 "External review started"
         );
+        List<User> recipients = new java.util.ArrayList<>(
+                findActiveOrgUsersByRoles(pc.getOrganization().getId(), UserRoleType.ORG_ADMIN));
+        User deptHead = findActiveDeptHead(pc);
+        if (deptHead != null) {
+            recipients.add(deptHead);
+        }
+        scheduleWorkflowUpdate(
+                recipients,
+                pc,
+                actor,
+                "ISMS - External Review Started (" + pc.getControlLibrary().getCode() + ")",
+                "External Review Started",
+                "An external auditor has started reviewing this control.",
+                ProjectControlStatus.EXTERNAL_REVIEW.name(),
+                comment,
+                "Open Review Queue",
+                "/isms/review-queue"
+        );
+        return started;
     }
 
     @Transactional
@@ -558,17 +719,18 @@ public class WorkflowFsmService {
         validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
 
+        String acceptComment = request != null ? request.getComment() : null;
         transitionState(
                 pc,
                 Set.of(ProjectControlStatus.EXTERNAL_REVIEW.name()),
                 ProjectControlStatus.EXTERNAL_ACCEPTED,
                 actor,
-                request != null ? request.getComment() : null,
+                acceptComment,
                 false,
                 "Accepted by external auditor"
         );
         // Step 12: the system locks the accepted control for the audit period
-        return transitionState(
+        ProjectControlDto finalized = transitionState(
                 pc,
                 Set.of(ProjectControlStatus.EXTERNAL_ACCEPTED.name()),
                 ProjectControlStatus.FINALIZED,
@@ -577,6 +739,21 @@ public class WorkflowFsmService {
                 false,
                 "Finalized and locked after external acceptance"
         );
+        List<User> recipients = new java.util.ArrayList<>(deptHeadAndCollector(pc));
+        recipients.addAll(findActiveOrgUsersByRoles(pc.getOrganization().getId(), UserRoleType.ORG_ADMIN));
+        scheduleWorkflowUpdate(
+                recipients,
+                pc,
+                actor,
+                "ISMS - Control Finalized & Locked (" + pc.getControlLibrary().getCode() + ")",
+                "Control Finalized & Locked",
+                "This control has been accepted by the external auditor and is now finalized and locked for the audit period.",
+                ProjectControlStatus.FINALIZED.name(),
+                acceptComment,
+                "View Completed Controls",
+                "/isms/review-queue"
+        );
+        return finalized;
     }
 
     @Transactional
@@ -585,16 +762,30 @@ public class WorkflowFsmService {
         ProjectControl pc = helper.loadControlAndValidateAccess(projectId, controlId);
         validateOrgReviewGate(pc);
         User actor = helper.loadCurrentUser();
+        String gapComment = request != null ? request.getComment() : null;
 
-        return transitionState(
+        ProjectControlDto reverted = transitionState(
                 pc,
                 Set.of(ProjectControlStatus.EXTERNAL_REVIEW.name()),
                 ProjectControlStatus.DEPT_REVIEW,
                 actor,
-                request != null ? request.getComment() : null,
+                gapComment,
                 true,
                 null
         );
+        scheduleWorkflowUpdate(
+                deptHeadAndCollector(pc),
+                pc,
+                actor,
+                "ISMS - External Audit Gap Logged (" + pc.getControlLibrary().getCode() + ")",
+                "Audit Gap Logged",
+                "An external auditor logged a gap and returned this control to Department Review.",
+                ProjectControlStatus.DEPT_REVIEW.name(),
+                gapComment,
+                "Open Review Queue",
+                "/isms/review-queue"
+        );
+        return reverted;
     }
 
     @Transactional(readOnly = true)
@@ -621,8 +812,7 @@ public class WorkflowFsmService {
         }
 
         Set<String> statuses = stage.getStatuses().stream().map(Enum::name).collect(Collectors.toSet());
-        boolean orgWide = !stage.isDepartmentScoped()
-                || ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN);
+        boolean orgWide = isOrgWideForStage(stage, ctx);
 
         List<ProjectControl> controls;
         if (orgWide) {
@@ -638,10 +828,46 @@ public class WorkflowFsmService {
         List<ProjectControl> visibleControls = controls.stream()
                 // assignment needs a department first (allotment leaves it empty)
                 .filter(pc -> stage != WorkflowQueueStage.ASSIGNMENT || pc.getAssignedDept() != null)
-                .filter(pc -> !requiresDepartmentReviewGate(stage)
-                        || Boolean.TRUE.equals(pc.getProject().getDepartmentReviewComplete()))
                 .toList();
         return helper.mapToDtos(visibleControls);
+    }
+
+    /**
+     * Counts of controls currently waiting in each workflow queue stage the caller can access.
+     *
+     * @param organizationId required for Portal Admin (no own organization); ignored for others
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Long> getQueueCounts(Long organizationId) {
+        AuthorizationContext ctx = authorizationService.getCurrentContext();
+        Long orgId = ctx.hasRole(UserRoleType.PORTAL_ADMIN) ? organizationId : ctx.getOrganizationId();
+        if (orgId == null) {
+            throw new IllegalArgumentException("organizationId is required");
+        }
+
+        Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        for (WorkflowQueueStage stage : WorkflowQueueStage.values()) {
+            if (!canViewQueue(stage, ctx)) {
+                continue;
+            }
+            Set<String> statuses = stage.getStatuses().stream().map(Enum::name).collect(Collectors.toSet());
+            boolean orgWide = isOrgWideForStage(stage, ctx);
+
+            List<ProjectControl> controls;
+            if (orgWide) {
+                controls = projectControlRepository.findQueue(orgId, statuses);
+            } else {
+                Set<Long> deptIds = ctx.getDepartmentIds();
+                controls = (deptIds == null || deptIds.isEmpty())
+                        ? List.of()
+                        : projectControlRepository.findQueueForDepartments(orgId, statuses, deptIds);
+            }
+            long count = controls.stream()
+                    .filter(pc -> stage != WorkflowQueueStage.ASSIGNMENT || pc.getAssignedDept() != null)
+                    .count();
+            counts.put(stage.name(), count);
+        }
+        return counts;
     }
 
     @Transactional(readOnly = true)
@@ -669,7 +895,7 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR, UserRoleType.ORG_INTERNAL_AUDITOR,
-                UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+                UserRoleType.EXTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
         validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
         validateDeptScopeIfDeptScoped(pc);
         return evidenceRepository.findByProjectControlIdAndEvidenceStatusOrderByUploadedAtDesc(
@@ -687,7 +913,7 @@ public class WorkflowFsmService {
         authorizationService.validateAnyRole(
                 UserRoleType.EVIDENCE_COLLECTOR, UserRoleType.DEPT_HEAD,
                 UserRoleType.DEPT_INTERNAL_AUDITOR, UserRoleType.ORG_INTERNAL_AUDITOR,
-                UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
+                UserRoleType.EXTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN);
         validateCollectorOwnershipIfCollectorOnly(pc, helper.loadCurrentUser());
         validateDeptScopeIfDeptScoped(pc);
 
@@ -1074,7 +1300,18 @@ public class WorkflowFsmService {
         return helper.mapToDto(pc);
     }
 
-    private void validateQueueRole(WorkflowQueueStage stage, AuthorizationContext ctx) {
+    private boolean isOrgWideForStage(WorkflowQueueStage stage, AuthorizationContext ctx) {
+        if (!stage.isDepartmentScoped()) {
+            return true;
+        }
+        if (ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN)) {
+            return true;
+        }
+        return stage == WorkflowQueueStage.COMPLETED
+                && ctx.hasAnyRole(UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.EXTERNAL_AUDITOR);
+    }
+
+    private boolean canViewQueue(WorkflowQueueStage stage, AuthorizationContext ctx) {
         UserRoleType[] allowed = switch (stage) {
             case ASSIGNMENT -> new UserRoleType[]{
                     UserRoleType.DEPT_HEAD, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
@@ -1085,22 +1322,24 @@ public class WorkflowFsmService {
                     UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
             case EXTERNAL_REVIEW -> new UserRoleType[]{
                     UserRoleType.EXTERNAL_AUDITOR, UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
+            case COMPLETED -> new UserRoleType[]{
+                    UserRoleType.DEPT_HEAD, UserRoleType.DEPT_INTERNAL_AUDITOR,
+                    UserRoleType.ORG_INTERNAL_AUDITOR, UserRoleType.EXTERNAL_AUDITOR,
+                    UserRoleType.ORG_ADMIN, UserRoleType.PORTAL_ADMIN};
         };
-        if (!ctx.hasAnyRole(allowed)) {
+        return ctx.hasAnyRole(allowed);
+    }
+
+    private void validateQueueRole(WorkflowQueueStage stage, AuthorizationContext ctx) {
+        if (!canViewQueue(stage, ctx)) {
             throw new AccessDeniedException("You do not have access to the " + stage.name() + " queue");
         }
     }
 
     private void validateOrgReviewGate(ProjectControl control) {
-        if (control.getProject() == null
-                || !Boolean.TRUE.equals(control.getProject().getDepartmentReviewComplete())) {
-            throw new IllegalArgumentException(
-                    "Org Review is unavailable until every department with assigned controls completes internal review");
+        if (control.getProject() == null) {
+            throw new IllegalArgumentException("Project context is missing for this control");
         }
-    }
-
-    private boolean requiresDepartmentReviewGate(WorkflowQueueStage stage) {
-        return stage == WorkflowQueueStage.ORG_REVIEW || stage == WorkflowQueueStage.EXTERNAL_REVIEW;
     }
 
     /** Edge cases #31/#32: the collector must hold EVIDENCE_COLLECTOR in the control's department. */
@@ -1119,9 +1358,141 @@ public class WorkflowFsmService {
         }
     }
 
+    private List<User> collectorList(ProjectControl pc) {
+        return pc.getAssignedUser() == null ? List.of() : List.of(pc.getAssignedUser());
+    }
+
+    private List<User> deptHeadAndCollector(ProjectControl pc) {
+        List<User> recipients = new java.util.ArrayList<>();
+        User deptHead = findActiveDeptHead(pc);
+        if (deptHead != null) {
+            recipients.add(deptHead);
+        }
+        if (pc.getAssignedUser() != null) {
+            recipients.add(pc.getAssignedUser());
+        }
+        return recipients;
+    }
+
+    private User findActiveDeptHead(ProjectControl pc) {
+        if (pc.getAssignedDept() == null || pc.getOrganization() == null) {
+            return null;
+        }
+        OrganizationDepartment orgDept = organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(
+                        pc.getAssignedDept().getId(),
+                        pc.getOrganization().getId())
+                .orElse(null);
+        User head = orgDept == null ? null : orgDept.getHeadUser();
+        if (head == null
+                || !Boolean.TRUE.equals(head.getIsActive())
+                || head.getEmail() == null
+                || head.getEmail().isBlank()) {
+            return null;
+        }
+        return head;
+    }
+
+    private List<User> findActiveOrgUsersByRoles(Long organizationId, UserRoleType... roles) {
+        if (organizationId == null || roles == null || roles.length == 0) {
+            return List.of();
+        }
+        List<User> recipients = new java.util.ArrayList<>();
+        for (UserRoleType role : roles) {
+            List<UserRoleMapping> mappings = userRoleMappingRepository
+                    .findByOrganization_IdAndRole_Name(organizationId, role.name());
+            for (UserRoleMapping mapping : mappings) {
+                User user = mapping.getUser();
+                if (user != null && Boolean.TRUE.equals(user.getIsActive())
+                        && user.getEmail() != null && !user.getEmail().isBlank()) {
+                    recipients.add(user);
+                }
+            }
+        }
+        return recipients;
+    }
+
+    private void scheduleWorkflowUpdate(
+            List<User> recipients,
+            ProjectControl pc,
+            User actor,
+            String subject,
+            String heading,
+            String summaryText,
+            String statusLabel,
+            String comment,
+            String actionLabel,
+            String actionPath
+    ) {
+        if (recipients == null || recipients.isEmpty()
+                || pc == null || pc.getProject() == null || pc.getControlLibrary() == null) {
+            return;
+        }
+        Set<String> seenEmails = new java.util.HashSet<>();
+        List<User> uniqueRecipients = recipients.stream()
+                .filter(u -> u != null
+                        && Boolean.TRUE.equals(u.getIsActive())
+                        && u.getEmail() != null
+                        && !u.getEmail().isBlank())
+                .filter(u -> seenEmails.add(u.getEmail().trim().toLowerCase(Locale.ROOT)))
+                .toList();
+        if (uniqueRecipients.isEmpty()) {
+            return;
+        }
+        String projectName = pc.getProject().getName();
+        String departmentName = pc.getAssignedDept() != null ? pc.getAssignedDept().getName() : "—";
+        String controlCode = pc.getControlLibrary().getCode();
+        String controlName = pc.getControlLibrary().getName();
+        String actorName = actor != null ? actor.getFullName() : "System";
+
+        Runnable dispatch = () -> uniqueRecipients.forEach(recipient -> {
+            try {
+                emailService.sendControlWorkflowNotificationEmail(
+                        recipient.getEmail().trim(),
+                        recipient.getFirstName(),
+                        subject,
+                        heading,
+                        summaryText,
+                        projectName,
+                        departmentName,
+                        controlCode,
+                        controlName,
+                        statusLabel,
+                        actorName,
+                        comment,
+                        actionLabel,
+                        actionPath
+                );
+            } catch (RuntimeException e) {
+                log.error("Failed to dispatch '{}' notification for control {} to {}",
+                        heading, controlCode, recipient.getEmail(), e);
+            }
+        });
+        dispatchAfterCommit(dispatch);
+    }
+
+    private void dispatchAfterCommit(Runnable dispatch) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+    }
+
     private void validateCollectorOwnershipIfCollectorOnly(ProjectControl pc, User actor) {
         AuthorizationContext ctx = authorizationService.getCurrentContext();
-        if (ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN, UserRoleType.DEPT_HEAD)) {
+        if (ctx.hasAnyRole(
+                UserRoleType.PORTAL_ADMIN,
+                UserRoleType.ORG_ADMIN,
+                UserRoleType.DEPT_HEAD,
+                UserRoleType.DEPT_INTERNAL_AUDITOR,
+                UserRoleType.ORG_INTERNAL_AUDITOR,
+                UserRoleType.EXTERNAL_AUDITOR)) {
             return;
         }
         if (pc.getAssignedUser() == null || !pc.getAssignedUser().getUserId().equals(actor.getUserId())) {
@@ -1131,7 +1502,11 @@ public class WorkflowFsmService {
 
     private void validateDeptScopeIfDeptScoped(ProjectControl pc) {
         AuthorizationContext ctx = authorizationService.getCurrentContext();
-        if (ctx.hasAnyRole(UserRoleType.PORTAL_ADMIN, UserRoleType.ORG_ADMIN, UserRoleType.ORG_INTERNAL_AUDITOR)) {
+        if (ctx.hasAnyRole(
+                UserRoleType.PORTAL_ADMIN,
+                UserRoleType.ORG_ADMIN,
+                UserRoleType.ORG_INTERNAL_AUDITOR,
+                UserRoleType.EXTERNAL_AUDITOR)) {
             return;
         }
         if (pc.getAssignedDept() != null) {

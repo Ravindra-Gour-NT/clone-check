@@ -9,7 +9,6 @@ import { StatusPill } from "../../components/control-workflow/StatusPill.jsx"
 import { CommentModal } from "../../components/control-workflow/CommentModal.jsx"
 import { ControlHistoryDrawer } from "../../components/control-workflow/ControlHistoryDrawer.jsx"
 import { ControlDetailsDrawer } from "../../components/control-details-drawer/ControlDetailsDrawer.jsx"
-import { ManageEvidenceDrawer } from "../../components/manage-evidence-drawer/ManageEvidenceDrawer.jsx"
 import { useWorkflowOrganization } from "../../components/control-workflow/useWorkflowOrganization.js"
 import { workflowApi } from "../../service/workflowApi.js"
 import { getUsersByDepartment } from "../../service/usersApi.js"
@@ -33,14 +32,14 @@ const STAGES = [
   {
     key: "DEPT_REVIEW",
     label: "Department Review",
-    help: "Submitted evidence waiting for department review. Accepted controls stay on hold until every department with assigned controls completes its internal review; rejected controls return to the collector.",
+    help: "Submitted evidence waiting for department review. Accepted controls move straight to Org Review; rejected controls return to the collector.",
     viewRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
     actRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
   },
   {
     key: "ORG_REVIEW",
     label: "Org Review",
-    help: "Department-approved evidence becomes available here only after every department with active assigned controls completes its internal review.",
+    help: "Department-accepted controls waiting for org-level internal review. Accepted controls move to External Audit; rejected controls return to the collector.",
     viewRoles: ["ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
     actRoles: ["ORG_INTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
   },
@@ -50,6 +49,13 @@ const STAGES = [
     help: "Internally accepted controls. Start the external review, then accept (finalizes and locks) or log a gap (back to department review).",
     viewRoles: ["EXTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
     actRoles: ["EXTERNAL_AUDITOR", "PORTAL_ADMIN"],
+  },
+  {
+    key: "COMPLETED",
+    label: "Completed",
+    help: "Finalized and locked controls. View all submitted evidence and the complete approval timeline (read-only).",
+    viewRoles: ["DEPT_HEAD", "DEPT_INTERNAL_AUDITOR", "ORG_INTERNAL_AUDITOR", "EXTERNAL_AUDITOR", "ORG_ADMIN", "PORTAL_ADMIN"],
+    actRoles: [],
   },
 ]
 
@@ -72,6 +78,7 @@ function actionsFor(control) {
     case "SUBMITTED":
     case "DEPT_REVIEW":
       return ["deptAccept", "deptReject"]
+    case "DEPT_ACCEPTED":
     case "ORG_REVIEW":
       return ["orgAccept", "orgReject"]
     case "INTERNAL_ACCEPTED":
@@ -89,6 +96,7 @@ export function ReviewQueueContent() {
 
   const [stageKey, setStageKey] = useState(stages[0]?.key ?? null)
   const [queue, setQueue] = useState([])
+  const [queueCounts, setQueueCounts] = useState({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
@@ -96,26 +104,39 @@ export function ReviewQueueContent() {
   const [assignTarget, setAssignTarget] = useState(null)
   const [historyTarget, setHistoryTarget] = useState(null)
   const [detailsTarget, setDetailsTarget] = useState(null)
-  const [evidenceTarget, setEvidenceTarget] = useState(null)
   const [openMenuControlId, setOpenMenuControlId] = useState(null)
   const actionsMenuRef = useRef(null)
 
   const stage = stages.find((s) => s.key === stageKey)
   const canAct = stage ? hasAnyRole(claims, ...stage.actRoles) : false
 
+  const loadCounts = useCallback(async () => {
+    if (!orgId) return
+    try {
+      const counts = await workflowApi.getQueueCounts(needsPicker ? orgId : undefined)
+      setQueueCounts(counts ?? {})
+    } catch {
+      // keep existing counts if the summary refresh fails
+    }
+  }, [orgId, needsPicker])
+
   const loadQueue = useCallback(async () => {
     if (!stageKey || !orgId) return
     setLoading(true)
     setError("")
     try {
-      setQueue(await workflowApi.getQueue(stageKey, needsPicker ? orgId : undefined))
+      const [items] = await Promise.all([
+        workflowApi.getQueue(stageKey, needsPicker ? orgId : undefined),
+        loadCounts(),
+      ])
+      setQueue(items)
     } catch (err) {
       setError(getApiErrorMessage(err, "Could not load the queue"))
       setQueue([])
     } finally {
       setLoading(false)
     }
-  }, [stageKey, orgId, needsPicker])
+  }, [stageKey, orgId, needsPicker, loadCounts])
 
   useEffect(() => {
     loadQueue()
@@ -141,7 +162,7 @@ export function ReviewQueueContent() {
   }, [openMenuControlId])
 
   const runAction = async (comment) => {
-    const { control, actionKey, fromEvidenceDrawer } = pending
+    const { control, actionKey } = pending
     try {
       const updated = await ACTIONS[actionKey].call(control.projectId, control.id, comment)
       // keep the row only while the control is still waiting in this queue (e.g. external start → external review)
@@ -152,7 +173,7 @@ export function ReviewQueueContent() {
       )
       setToast(`${control.controlCode}: ${updated.currentStatus.replaceAll("_", " ").toLowerCase()}`)
       setPending(null)
-      if (fromEvidenceDrawer) setEvidenceTarget(null)
+      loadCounts()
     } catch (err) {
       setError(getApiErrorMessage(err, "Action failed"))
       throw err
@@ -206,7 +227,11 @@ export function ReviewQueueContent() {
             }}
           >
             {s.label}
-            {s.key === stageKey && !loading && <span className="cw-tab-count">{queue.length}</span>}
+            {typeof (s.key === stageKey && !loading ? queue.length : queueCounts[s.key]) === "number" && (
+              <span className="cw-tab-count">
+                {s.key === stageKey && !loading ? queue.length : queueCounts[s.key]}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -241,14 +266,7 @@ export function ReviewQueueContent() {
               </tr>
             </thead>
             <tbody>
-              {queue.map((control) => {
-                const moveDeptActionsToDrawer = stageKey === "DEPT_REVIEW"
-                  && canAct
-                  && hasAnyRole(claims, "ORG_ADMIN", "DEPT_HEAD")
-                const rowActions = moveDeptActionsToDrawer
-                  ? []
-                  : actionsFor(control)
-                return (
+              {queue.map((control) => (
                 <tr key={control.id}>
                   <td className="review-queue-control-cell">
                     <button
@@ -334,8 +352,7 @@ export function ReviewQueueContent() {
                     )}
                   </td>
                 </tr>
-                )
-              })}
+              ))}
             </tbody>
           </table>
         </div>
@@ -360,27 +377,11 @@ export function ReviewQueueContent() {
             setQueue((list) => list.map((c) => (c.id === updated.id ? updated : c)))
             setAssignTarget(null)
             setToast(`${updated.controlCode} assigned to ${updated.assignedUserName}`)
+            loadCounts()
           }}
         />
       )}
 
-      {evidenceTarget && (
-        <ManageEvidenceDrawer
-          open
-          workflowControl={evidenceTarget}
-          onClose={() => setEvidenceTarget(null)}
-          reviewActions={stageKey === "DEPT_REVIEW" && canAct && hasAnyRole(claims, "ORG_ADMIN", "DEPT_HEAD")
-            ? actionsFor(evidenceTarget)
-                .filter((key) => key === "deptAccept" || key === "deptReject")
-                .map((key) => ({ key, ...ACTIONS[key] }))
-            : []}
-          onReviewAction={(actionKey) => setPending({
-            control: evidenceTarget,
-            actionKey,
-            fromEvidenceDrawer: true,
-          })}
-        />
-      )}
       <ControlHistoryDrawer control={historyTarget} onClose={() => setHistoryTarget(null)} />
       <ControlDetailsDrawer control={detailsTarget} onClose={() => setDetailsTarget(null)} />
       <Toast visible={Boolean(toast)} message={toast} onClose={() => setToast("")} />
@@ -393,8 +394,9 @@ function stageMatches(stageKey, control) {
   const byStage = {
     ASSIGNMENT: ["ALLOCATED_DEPT", "ALLOCATED_COLLECTOR"],
     DEPT_REVIEW: ["SUBMITTED", "DEPT_REVIEW"],
-    ORG_REVIEW: ["ORG_REVIEW"],
+    ORG_REVIEW: ["DEPT_ACCEPTED", "ORG_REVIEW"],
     EXTERNAL_REVIEW: ["INTERNAL_ACCEPTED", "EXTERNAL_REVIEW"],
+    COMPLETED: ["FINALIZED"],
   }
   return (byStage[stageKey] ?? []).includes(control.currentStatus)
 }

@@ -179,7 +179,19 @@ function ISMS() {
 
   const claims = getAuthClaims()
   const isPortalAdmin = hasAnyRole(claims, "ADMIN", "PORTAL_ADMIN")
+  const isOrgAdmin = hasAnyRole(claims, "ORG_ADMIN")
   const isDepartmentHead = hasAnyRole(claims, "DEPT_HEAD")
+  const isDepartmentHeadOnly = isDepartmentHead && !isPortalAdmin && !isOrgAdmin
+  const isExternalAuditorOnly =
+    hasAnyRole(claims, "EXTERNAL_AUDITOR") &&
+    !hasAnyRole(
+      claims,
+      "ADMIN",
+      "PORTAL_ADMIN",
+      "ORG_ADMIN",
+      "DEPT_HEAD",
+      "ORG_INTERNAL_AUDITOR"
+    )
   const isEvidenceCollectorOnly =
     hasAnyRole(claims, "EVIDENCE_COLLECTOR") &&
     !hasAnyRole(
@@ -214,6 +226,19 @@ function ISMS() {
     isEvidenceCollectorOnly
   ) {
     return <Navigate to="/isms/my-tasks" replace />
+  }
+  if (
+    location.pathname.startsWith("/isms/project-scoping") &&
+    isDepartmentHeadOnly
+  ) {
+    return <Navigate to="/isms/dashboard" replace />
+  }
+  if (
+    (location.pathname.startsWith("/isms/project-scoping") ||
+      location.pathname.startsWith("/isms/reports")) &&
+    isExternalAuditorOnly
+  ) {
+    return <Navigate to="/isms/review-queue" replace />
   }
 
   const pathname =
@@ -281,7 +306,9 @@ function ISMS() {
                   !(item.hideFromPortalAdmin && isPortalAdmin) &&
                   !(item.key === "project-scoping" && isEvidenceCollectorOnly) &&
                   !(item.key === "review-queue" && isEvidenceCollectorOnly) &&
-                  !(isDepartmentHead && ["projects", "departments"].includes(item.key))
+                  !(isDepartmentHead && ["projects", "departments"].includes(item.key)) &&
+                  !(isDepartmentHeadOnly && item.key === "project-scoping") &&
+                  !(isExternalAuditorOnly && ["project-scoping", "reports"].includes(item.key))
               )
               .map((item) => {
                 const iconSrc =

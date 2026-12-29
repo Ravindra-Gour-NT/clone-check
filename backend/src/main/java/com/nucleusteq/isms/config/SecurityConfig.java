@@ -101,7 +101,7 @@ public class SecurityConfig {
                                 "/api/controls/*/evidence/*/files/*")
                                 .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
                         .requestMatchers("/api/v1/project-control-evidence/**")
-                                .hasRole("ORG_ADMIN")
+                                .hasAnyRole("ORG_ADMIN", "DEPT_HEAD")
 
                         // Catalog endpoints enforce role and record ownership in their services.
                         .requestMatchers("/api/controls/**", "/api/policies/**",

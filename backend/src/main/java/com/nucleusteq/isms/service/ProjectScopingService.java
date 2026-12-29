@@ -16,6 +16,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,7 @@ public class ProjectScopingService {
     private final ProjectControlHelper helper;
     private final OrganizationCatalogScopeService catalogScope;
     private final AuditService auditService;
+    private final EmailService emailService;
 
     @Transactional(readOnly = true)
     public Page<ProjectControlDto> getProjectControls(
@@ -241,6 +244,9 @@ public class ProjectScopingService {
                 )
         );
         log.info("Added supplemental control {} to project id={}", controlLib.getCode(), projectId);
+        if (dept != null) {
+            scheduleDepartmentAssignmentNotification(project, orgId, dept, actor, List.of(pc));
+        }
 
         return helper.mapToDto(pc);
     }
@@ -302,8 +308,75 @@ public class ProjectScopingService {
         controlAssignmentRepository.saveAll(assignments);
         log.info("Bulk assigned {} controls in project id={} to department id={}",
                 controls.size(), projectId, department.getId());
+        scheduleDepartmentAssignmentNotification(project, orgId, department, actor, controls);
 
         return controls.stream().map(helper::mapToDto).toList();
+    }
+
+    private void scheduleDepartmentAssignmentNotification(
+            Project project,
+            Long orgId,
+            Department department,
+            User actor,
+            List<ProjectControl> controls
+    ) {
+        OrganizationDepartment orgDept = organizationDepartmentRepository
+                .findByDepartment_IdAndOrganization_Id(department.getId(), orgId)
+                .orElse(null);
+        User deptHead = orgDept == null ? null : orgDept.getHeadUser();
+        if (deptHead == null
+                || !Boolean.TRUE.equals(deptHead.getIsActive())
+                || deptHead.getEmail() == null
+                || deptHead.getEmail().isBlank()) {
+            log.warn("Controls assigned to departmentId={} in projectId={} but no active department head with email is configured",
+                    department.getId(), project.getId());
+            return;
+        }
+        String recipientEmail = deptHead.getEmail();
+        String recipientFirstName = deptHead.getFirstName();
+        String projectName = project.getName();
+        String departmentName = department.getName();
+        String actorName = actor != null ? actor.getFullName() : "Org Admin";
+
+        List<Runnable> dispatches = new ArrayList<>(controls.size());
+        for (ProjectControl pc : controls) {
+            String controlCode = pc.getControlLibrary().getCode();
+            String controlName = pc.getControlLibrary().getName();
+            String status = pc.getCurrentStatus();
+            dispatches.add(() -> {
+                try {
+                    emailService.sendControlWorkflowNotificationEmail(
+                            recipientEmail,
+                            recipientFirstName,
+                            "ISMS - Control Assigned to " + departmentName + " (" + controlCode + ")",
+                            "Control Assigned to Department",
+                            "A control has been assigned to your department. Please assign an evidence collector to begin work.",
+                            projectName,
+                            departmentName,
+                            controlCode,
+                            controlName,
+                            status,
+                            actorName,
+                            null,
+                            "Open Review Queue",
+                            "/isms/review-queue"
+                    );
+                } catch (RuntimeException e) {
+                    log.error("Failed to send department assignment email for control {} to {}", controlCode, recipientEmail, e);
+                }
+            });
+        }
+        Runnable dispatchAll = () -> dispatches.forEach(Runnable::run);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatchAll.run();
+                }
+            });
+        } else {
+            dispatchAll.run();
+        }
     }
 
     private Department loadActiveOrgDepartment(Long orgId, Long deptId) {
