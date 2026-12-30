@@ -85,6 +85,21 @@ public class ProjectScopingController {
     ) {
         List<ProjectControlDto> updated = scopingService.bulkAssignDepartment(projectId, request);
         return ResponseEntity.ok(ApiResponse.success(
-                "Assigned " + updated.size() + " controls to department successfully", updated));
+                "Assigned " + updated.size() + " control instance(s) to department(s) successfully", updated));
+    }
+
+    /** Option B: sync the exact list of departments assigned to a control within a project. */
+    @PutMapping("/library/{controlLibraryId}/departments")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<ApiResponse<List<ProjectControlDto>>> syncControlDepartments(
+            @PathVariable Long projectId,
+            @PathVariable Long controlLibraryId,
+            @RequestBody java.util.Map<String, List<Long>> body
+    ) {
+        List<Long> departmentIds = body != null ? body.getOrDefault("departmentIds", List.of()) : List.of();
+        List<ProjectControlDto> updated = scopingService.syncControlDepartments(
+                projectId, controlLibraryId, departmentIds);
+        return ResponseEntity.ok(ApiResponse.success(
+                "Updated department assignments successfully", updated));
     }
 }

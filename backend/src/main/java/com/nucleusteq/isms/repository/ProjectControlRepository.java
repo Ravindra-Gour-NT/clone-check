@@ -182,6 +182,10 @@ public interface ProjectControlRepository extends JpaRepository<ProjectControl, 
 
     boolean existsByProjectIdAndControlLibraryId(Long projectId, Long controlLibId);
 
+    boolean existsByProjectIdAndControlLibraryIdAndAssignedDeptId(Long projectId, Long controlLibId, Long deptId);
+
+    List<ProjectControl> findAllByProjectIdAndControlLibraryId(Long projectId, Long controlLibId);
+
     @Query("SELECT pc FROM ProjectControl pc WHERE pc.project.id = :projectId AND pc.controlLibrary.id = :controlLibId")
     Optional<ProjectControl> findByProjectIdAndControlLibraryId(@Param("projectId") Long projectId, @Param("controlLibId") Long controlLibId);
 

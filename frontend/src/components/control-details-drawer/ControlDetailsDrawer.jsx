@@ -6,7 +6,7 @@ function formatStatus(status) {
   return status ? status.replaceAll("_", " ") : null
 }
 
-export function ControlDetailsDrawer({ control, onClose, projectName }) {
+export function ControlDetailsDrawer({ control, instances, onClose, projectName }) {
   if (!control) return null
 
   const controlCode = control.controlCode ?? control.controlId ?? "—"
@@ -20,13 +20,23 @@ export function ControlDetailsDrawer({ control, onClose, projectName }) {
     : control.isActive != null
       ? (control.isActive ? "Enabled" : "Disabled")
       : null
+
+  const deptInstances = Array.isArray(instances)
+    ? instances.filter((inst) => inst && inst.assignedDeptName)
+    : []
+  const isMultiDept = deptInstances.length > 1
+
   const details = [
     ["Project", projectName ?? control.projectName],
     ["Framework", control.framework],
     ["Category", control.category],
     ["Policy", control.policyName],
-    ["Department", control.assignedDeptName],
-    ["Workflow status", formatStatus(control.currentStatus)],
+    ...(!isMultiDept
+      ? [
+          ["Department", deptInstances[0]?.assignedDeptName ?? control.assignedDeptName],
+          ["Workflow status", formatStatus(deptInstances[0]?.currentStatus ?? control.currentStatus)],
+        ]
+      : []),
     ["Scope status", scopeStatus],
     ["Priority", control.priority],
     ["Due date", control.dueDate],
@@ -49,6 +59,35 @@ export function ControlDetailsDrawer({ control, onClose, projectName }) {
               </div>
             ))}
           </dl>
+        )}
+        {isMultiDept && (
+          <div className="control-details__depts">
+            <div className="control-details__depts-title">
+              Assigned Departments ({deptInstances.length})
+            </div>
+            <div className="control-details__dept-list">
+              {deptInstances.map((inst) => {
+                const status = formatStatus(inst.currentStatus) ?? "—"
+                const isFinalized = inst.currentStatus === "FINALIZED"
+                const isEnabled = inst.isDisabled !== true && inst.isActive !== false
+                return (
+                  <div key={inst.id ?? inst.assignedDeptName} className="control-details__dept-row">
+                    <div className="control-details__dept-name">
+                      <span>{inst.assignedDeptName}</span>
+                      {!isEnabled && (
+                        <span className="control-details__dept-disabled">Disabled</span>
+                      )}
+                    </div>
+                    <span
+                      className={`control-details__status-pill ${isFinalized ? "is-finalized" : ""}`}
+                    >
+                      {status}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         )}
       </div>
     </Drawer>

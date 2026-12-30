@@ -44,19 +44,37 @@ export const scopingApi = {
     return result
   },
 
-  addSupplementalControl: async (projectId, { controlLibraryId, departmentId }) => {
+  addSupplementalControl: async (projectId, { controlLibraryId, departmentId, departmentIds, dueDate, priority }) => {
     const result = data(await api.post(`/api/v1/projects/${projectId}/controls/supplemental`, {
       controlLibraryId,
       departmentId: departmentId || null,
+      departmentIds: Array.isArray(departmentIds) && departmentIds.length ? departmentIds : null,
+      dueDate: dueDate || null,
+      priority: priority || undefined,
     }))
     invalidateProjectControls(projectId)
     return result
   },
 
-  assignDepartment: async (projectId, { projectControlIds, departmentId, dueDate }) => {
+  syncControlDepartments: async (projectId, controlLibraryId, departmentIds) => {
+    const result = data(await api.put(
+      `/api/v1/projects/${projectId}/controls/library/${controlLibraryId}/departments`,
+      { departmentIds }
+    ))
+    invalidateProjectControls(projectId)
+    return result
+  },
+
+  listLibraryControls: async (framework) =>
+    data(await api.get("/api/v1/controls-library", {
+      params: framework ? { framework } : undefined,
+    })) ?? [],
+
+  assignDepartment: async (projectId, { projectControlIds, departmentId, departmentIds, dueDate }) => {
     const result = data(await api.post(`/api/v1/projects/${projectId}/controls/assign-departments`, {
       projectControlIds,
-      departmentId,
+      departmentId: departmentId || null,
+      departmentIds: Array.isArray(departmentIds) && departmentIds.length ? departmentIds : null,
       dueDate: dueDate || null,
     }))
     invalidateProjectControls(projectId)

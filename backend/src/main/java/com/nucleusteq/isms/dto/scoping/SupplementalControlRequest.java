@@ -8,9 +8,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Request DTO to add a supplemental control from controls_library to an existing project.
+ * Supports either a single {@code departmentId} or multiple {@code departmentIds} (Option B).
  */
 @Data
 @Builder
@@ -22,6 +24,8 @@ public class SupplementalControlRequest {
     private Long controlLibraryId;
 
     private Long departmentId;
+
+    private List<Long> departmentIds;
 
     private LocalDate dueDate;
 

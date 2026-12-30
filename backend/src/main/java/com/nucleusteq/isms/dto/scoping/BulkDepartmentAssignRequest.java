@@ -1,7 +1,6 @@
 package com.nucleusteq.isms.dto.scoping;
 
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -11,7 +10,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Request DTO to bulk-assign multiple project controls to a department.
+ * Request DTO to assign one or more project controls to one or more departments (Option B).
  */
 @Data
 @Builder
@@ -22,8 +21,9 @@ public class BulkDepartmentAssignRequest {
     @NotEmpty(message = "At least one project control ID is required")
     private List<Long> projectControlIds;
 
-    @NotNull(message = "Department ID is required")
     private Long departmentId;
+
+    private List<Long> departmentIds;
 
     private LocalDate dueDate;
 }

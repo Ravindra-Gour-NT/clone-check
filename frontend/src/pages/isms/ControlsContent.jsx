@@ -70,8 +70,7 @@ export function ControlsContent() {
     claims,
     "ADMIN",
     "PORTAL_ADMIN",
-    "ORG_ADMIN",
-    "DEPT_HEAD"
+    "ORG_ADMIN"
   )
 
   const [controlsList, setControlsList] = useState(EMPTY_CONTROLS)
